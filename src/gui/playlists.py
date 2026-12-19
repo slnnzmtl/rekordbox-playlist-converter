@@ -676,6 +676,7 @@ class PlaylistsMixin:
                 tracks, playlists, loaded=self._active_view_root() is not None
             )
         )
+        self._sync_convert_button()
 
     def _show_tracklist_hint(self, text: str) -> None:
         """Text over the empty tracklist; an empty string removes it."""

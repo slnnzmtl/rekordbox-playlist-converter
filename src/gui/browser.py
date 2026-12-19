@@ -364,11 +364,26 @@ def build_progress_convert_row(
     pad: dict[str, Any],
     on_convert: Callable[[], None],
     on_cancel: Callable[[], None],
-) -> tuple[ttk.Progressbar, ttk.Button, ttk.Button]:
-    """Progress bar + Convert/Cancel buttons on row 7."""
+    reason_var: tk.StringVar,
+) -> tuple[ttk.Progressbar, ttk.Button, ttk.Button, ttk.Label]:
+    """Progress bar + Convert/Cancel buttons on row 7.
+
+    The returned label shares the progress bar's cell: the caller shows it in
+    place of the idle bar to say why Convert is disabled.
+    """
     progress = ttk.Progressbar(frm, mode="determinate", maximum=100)
     progress.grid(row=7, column=0, columnspan=2, sticky="ew", **pad)
     progress["value"] = 0
+    reason = ttk.Label(
+        frm,
+        textvariable=reason_var,
+        foreground=PLACEHOLDER_FOREGROUND,
+        anchor="e",
+        justify=tk.RIGHT,
+    )
+    reason.grid(row=7, column=0, columnspan=2, sticky="ew", **pad)
+    reason.grid_remove()
+    bind_wraplength(reason, frm, inset=140)
     convert_btn = ttk.Button(
         frm,
         text="Convert",
@@ -385,7 +400,7 @@ def build_progress_convert_row(
     )
     cancel_btn.grid(row=7, column=2, sticky="e", **pad)
     cancel_btn.grid_remove()
-    return progress, convert_btn, cancel_btn
+    return progress, convert_btn, cancel_btn, reason
 
 
 def build_status_row(

@@ -325,11 +325,17 @@ class ShellMixin:
             on_sample_rate=self._on_sample_rate_selected,
         )
 
-        self.progress, self.convert_btn, self.cancel_btn = build_progress_convert_row(
+        (
+            self.progress,
+            self.convert_btn,
+            self.cancel_btn,
+            self.convert_reason_label,
+        ) = build_progress_convert_row(
             frm,
             pad=pad,
             on_convert=self._start_convert,
             on_cancel=self._request_cancel,
+            reason_var=self.convert_reason_var,
         )
         build_status_row(
             frm,
@@ -697,6 +703,7 @@ class ShellMixin:
             self.convert_btn.grid_remove()
             self.cancel_btn.configure(state=tk.NORMAL)
             self.cancel_btn.grid()
+            self._sync_convert_button()
             self._sync_scan_indicator()
             self._update_import_edit_button()
         else:
@@ -716,13 +723,27 @@ class ShellMixin:
             button.configure(state=state)
 
     def _update_convert_enabled(self) -> None:
+        self._sync_convert_button()
         if self._busy or self._import_edit_active():
             return
-        enabled = (
-            self._wav_dir_valid and not self._wav_dir_checking and not self._xml_loading
-        )
-        self.convert_btn.configure(state=tk.NORMAL if enabled else tk.DISABLED)
         self._update_import_edit_button()
+
+    def _sync_convert_button(self) -> None:
+        """Enable Convert, or disable it and say why in place of the idle bar."""
+        if not hasattr(self, "convert_reason_label"):
+            return  # still building the window
+        reason = ""
+        if not (self._busy or self._import_edit_active()):
+            why = self._convert_block_reason()
+            self.convert_btn.configure(state=tk.NORMAL if why is None else tk.DISABLED)
+            reason = why or ""
+        self.convert_reason_var.set(reason)
+        if reason:
+            self.progress.grid_remove()
+            self.convert_reason_label.grid()
+        else:
+            self.convert_reason_label.grid_remove()
+            self.progress.grid()
 
     def _set_wav_dir_error(self, message: str) -> None:
         self.wav_dir_error_var.set(message)

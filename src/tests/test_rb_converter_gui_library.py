@@ -44,6 +44,7 @@ class GuiLibraryValidationTests(unittest.TestCase):
                     root = tk.Tk()
                     root.withdraw()
                     app = ConverterApp(root, documents_accessible=False)
+                    app.xml_var.set(str(Path(tmp) / "rekordbox.xml"))
                     app.library_dir_var.set(str(legacy))
                     after_id = app._wav_dir_validate_after_id
                     if after_id is not None:
@@ -58,6 +59,10 @@ class GuiLibraryValidationTests(unittest.TestCase):
                     app._set_wav_dir_error(err)
                     app._update_convert_enabled()
                     self.assertEqual(str(app.convert_btn.cget("state")), "disabled")
+                    self.assertEqual(
+                        app.convert_reason_var.get(),
+                        "Choose a usable output folder.",
+                    )
                     self.assertIn(
                         "new empty output folder",
                         app.wav_dir_error_var.get().lower(),

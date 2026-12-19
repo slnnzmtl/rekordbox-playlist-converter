@@ -19,6 +19,21 @@ TRACKLIST_FIRST_RUN_HINT = (
 TRACKLIST_SELECT_HINT = "Select a playlist to see its tracks."
 TRACKLIST_NO_MATCH_HINT = "No tracks match “{query}”."
 TRACKLIST_NO_TRACKS_HINT = "The selected playlists have no tracks to convert."
+# Beside a disabled Convert button: why it cannot run yet.
+CONVERT_NEEDS_XML = "Choose a Rekordbox XML export first."
+CONVERT_NEEDS_PLAYLIST = "Select a playlist to convert."
+CONVERT_UNKNOWN_ONLY = (
+    "“Unknown” lists tracks that are in no playlist; select another playlist."
+)
+CONVERT_NEEDS_TRACK = "Select at least one track."
+CONVERT_AMBIGUOUS = (
+    "Two playlists in one folder are named “{name}”: rename one in Rekordbox "
+    "and export again."
+)
+CONVERT_DUPLICATE_NAMES = (
+    "Two selected playlists are named “{names}”: select only one of them."
+)
+CONVERT_BAD_OUTPUT_FOLDER = "Choose a usable output folder."
 
 # Tracklist playlist-group highlight when any of its tracks are selected
 # (darker than the Treeview selection blue used on leaf rows).

@@ -44,6 +44,7 @@ class ConverterApp(ImportEditMixin, ConvertFlowMixin, PlaylistsMixin, ShellMixin
         self.logo_image = self._apply_window_icon()
 
         self.xml_var = tk.StringVar()
+        self.convert_reason_var = tk.StringVar()
         self.library_dir_var = tk.StringVar()
         self.output_var = tk.StringVar()
         # Start with home fallback so the window can appear before Documents TCC.
@@ -164,6 +165,7 @@ class ConverterApp(ImportEditMixin, ConvertFlowMixin, PlaylistsMixin, ShellMixin
             "write",
             lambda *_: self._on_wav_dir_changed(),
         )
+        self.xml_var.trace_add("write", lambda *_: self._sync_convert_button())
         if not self.search_var.get():
             self._playlist_search.show()
         if not self.track_search_var.get():

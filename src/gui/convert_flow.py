@@ -50,7 +50,78 @@ class _PrepareHandoff:
     source_root: ET.Element | None
 
 
+@dataclass(frozen=True)
+class _ConvertSelection:
+    """The playlists and tracks Convert would use, in playlist order."""
+
+    selected: tuple[tuple[str, str], ...]
+    keys_by_playlist: Mapping[tuple[str, str], tuple[str, ...]]
+
+
 class ConvertFlowMixin:
+    def _convert_selection(self) -> _ConvertSelection | str:
+        """What Convert would convert now, or why there is nothing to."""
+        selected = [
+            pair
+            for pair in self._selected_playlists(unique_names=False)
+            if not self._playlist_is_virtual(*pair)
+        ]
+        if not selected:
+            if self._selected_playlists(unique_names=False):
+                return constants.CONVERT_UNKNOWN_ONLY
+            return constants.CONVERT_NEEDS_PLAYLIST
+        keys_by_playlist: dict[tuple[str, str], list[str]] = {}
+        for iid in self.tracklist_tree.selection():
+            meta = self._tracklist_iids.get(iid)
+            if meta is not None and meta.key:
+                pair = (meta.folder, meta.name)
+                keys_by_playlist.setdefault(pair, []).append(meta.key)
+        selected = [pair for pair in selected if keys_by_playlist.get(pair)]
+        if not selected:
+            return constants.CONVERT_NEEDS_TRACK
+        for pair in selected:
+            original = self._ambiguous_playlists.get(pair)
+            if original is not None:
+                return constants.CONVERT_AMBIGUOUS.format(name=original)
+        names = [name for _folder, name in selected]
+        dupes = sorted({name for name in names if names.count(name) > 1})
+        if dupes:
+            return constants.CONVERT_DUPLICATE_NAMES.format(
+                names="”, “".join(dupes)
+            )
+        return _ConvertSelection(
+            selected=tuple(selected),
+            keys_by_playlist=MappingProxyType(
+                {pair: tuple(keys_by_playlist[pair]) for pair in selected}
+            ),
+        )
+
+    def _convert_block_reason(self) -> str | None:
+        """Why Convert cannot run now; None when it can.
+
+        An empty string disables it without a word: the status line already
+        says what is going on (loading, or checking the output folder).
+        """
+        if self._xml_loading:
+            return ""
+        xml_s = self.xml_var.get().strip()
+        if not xml_s:
+            return constants.CONVERT_NEEDS_XML
+        loaded = (
+            self._source_root is not None
+            and Path(xml_s).expanduser() == self._loaded_xml_path
+        )
+        if loaded:
+            # Not loaded (or another path typed): Convert loads it first.
+            chosen = self._convert_selection()
+            if isinstance(chosen, str):
+                return chosen
+        if self._wav_dir_checking:
+            return ""
+        if not self._wav_dir_valid:
+            return constants.CONVERT_BAD_OUTPUT_FOLDER
+        return None
+
     def _start_convert(self) -> None:
         if self._selection_locked():
             return
@@ -63,83 +134,25 @@ class ConvertFlowMixin:
                 "Finish or cancel Import XML editing before converting.",
             )
             return
-        if not self._wav_dir_valid or self._wav_dir_checking:
+        # The button is disabled with the reason beside it; this is the guard
+        # for a click that raced a change.
+        if self._convert_block_reason() is not None:
+            self._update_convert_enabled()
             return
         xml_s = self.xml_var.get().strip()
-        if not xml_s:
-            runtime.show_centered_message(
-                self.root, "Missing XML", "Choose a Rekordbox XML export."
-            )
-            return
         if (
             self._source_root is not None
-            and self._loaded_xml_path is not None
             and Path(xml_s).expanduser() != self._loaded_xml_path
         ):
             # Path edited since loading: the lists on screen are another file's.
             self._load_typed_xml()
             return
-        try:
-            selected = self._selected_playlists(unique_names=False)
-        except runtime.CliError as exc:
-            runtime.show_centered_message(self.root, "Selection", str(exc))
+        chosen = self._convert_selection()
+        if isinstance(chosen, str):
+            if self._source_root is None:
+                self._load_typed_xml()  # typed or corrected, never loaded
             return
-        if not selected and self._source_root is None:
-            self._load_typed_xml()  # typed or corrected, never loaded
-            return
-        if not selected:
-            runtime.show_centered_message(
-                self.root, "Selection", "Select at least one playlist."
-            )
-            return
-        selected = [
-            pair
-            for pair in selected
-            if not self._playlist_is_virtual(pair[0], pair[1])
-        ]
-        if not selected:
-            runtime.show_centered_message(
-                self.root,
-                "Selection",
-                "Unknown lists collection tracks that are not in a playlist. "
-                "Select another playlist to convert.",
-            )
-            return
-
-        keys_by_playlist: dict[tuple[str, str], list[str]] = {}
-        for iid in self.tracklist_tree.selection():
-            meta = self._tracklist_iids.get(iid)
-            if meta is None:
-                continue
-            folder, name, key = meta.folder, meta.name, meta.key
-            if not key:
-                continue
-            keys_by_playlist.setdefault((folder, name), []).append(key)
-        selected = [
-            (folder, name)
-            for folder, name in selected
-            if keys_by_playlist.get((folder, name))
-        ]
-        if not selected:
-            runtime.show_centered_message(
-                self.root, "Selection", "Select at least one track."
-            )
-            return
-        for pair in selected:
-            original = self._ambiguous_playlists.get(pair)
-            if original is not None:
-                runtime.show_centered_message(
-                    self.root,
-                    "Selection",
-                    f"Two playlists in the same folder are named “{original}”. "
-                    "Rename one in Rekordbox, export the XML again, then convert.",
-                )
-                return
-        names = [name for _folder, name in selected]
-        dupe_error = runtime.duplicate_playlist_name_error(names)
-        if dupe_error is not None:
-            runtime.show_centered_message(self.root, "Selection", dupe_error)
-            return
+        selected = list(chosen.selected)
 
         wav_dir, output = self._resolved_output_paths()
         self._persist_output_preferences()
@@ -155,9 +168,7 @@ class ConvertFlowMixin:
 
         handoff = _PrepareHandoff(
             selected=tuple(selected),
-            keys_by_playlist=MappingProxyType(
-                {key: tuple(keys) for key, keys in keys_by_playlist.items()}
-            ),
+            keys_by_playlist=chosen.keys_by_playlist,
             wav_dir=wav_dir,
             output=output,
             output_format=output_format,
