@@ -4,9 +4,11 @@ from __future__ import annotations
 import json
 import sys
 import tempfile
+import unicodedata
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest.mock import patch
 
 _SRC = Path(__file__).resolve().parents[1]
 if str(_SRC) not in sys.path:
@@ -682,6 +684,57 @@ class SaveImportEditDraftTests(unittest.TestCase):
         )
         self.assertTrue((library / "WAV" / "Artist - Track.wav").is_file())
         self.assertTrue(draft.dirty)
+
+    def _draft_without_staging(self, library: Path):
+        draft = import_edit.load_import_edit_draft(library)
+        import_edit.remove_track_from_playlist(
+            draft, folder="", name="Night Set [WAV]", track_id="1"
+        )
+        self.assertEqual(draft.trash_relative_dests, set())
+        return draft
+
+    def test_failed_manifest_write_restores_xml_and_allows_retry(self) -> None:
+        library = _valid_library(self.root)
+        xml_path = library / "rekordbox-import.xml"
+        original = xml_path.read_bytes()
+        draft = self._draft_without_staging(library)
+        with patch.object(cm, "save_manifest", side_effect=OSError("disk full")):
+            with self.assertRaisesRegex(CliError, "manifest.*disk full"):
+                import_edit.save_import_edit_draft(draft)
+        self.assertEqual(xml_path.read_bytes(), original)
+        self.assertEqual(list(library.glob("import-edit-trash-*")), [])
+        self.assertTrue(draft.dirty)
+
+        import_edit.save_import_edit_draft(draft)
+        self.assertFalse(draft.dirty)
+        self.assertNotEqual(xml_path.read_bytes(), original)
+
+    def test_audio_that_cannot_be_put_back_is_kept_and_named(self) -> None:
+        library = _valid_library(self.root)
+        draft = import_edit.load_import_edit_draft(library)
+        import_edit.remove_playlist(draft, folder="", name="Night Set [WAV]")
+
+        def fail(*_args) -> None:
+            raise OSError("no")
+
+        with patch.object(import_edit, "_unstage_files", fail):
+            with self.assertRaisesRegex(CliError, "audio files are in"):
+                import_edit.save_import_edit_draft(draft, move_to_trash=fail)
+        kept = list(library.glob("import-edit-trash-*/WAV/*.wav"))
+        self.assertEqual([p.name for p in kept], ["Artist - Track.wav"])
+
+    def test_library_folder_spelled_differently_in_xml_loads(self) -> None:
+        """XML may hold NFC while the chosen folder path is NFD, or vice versa."""
+        accented = self.root / unicodedata.normalize("NFC", "Müsik")
+        accented.mkdir()
+        library = _valid_library(accented)
+        other = self.root / unicodedata.normalize("NFD", "Müsik") / "lib"
+        if not other.is_dir():
+            self.skipTest("file system tells the two spellings apart")
+        draft = import_edit.load_import_edit_draft(other)
+        import_edit.remove_playlist(draft, folder="", name="Night Set [WAV]")
+        self.assertEqual(draft.trash_relative_dests, {"WAV/Artist - Track.wav"})
+        self.assertTrue(library.is_dir())
 
     def test_save_ambiguous_trash_does_not_claim_success(self) -> None:
         library = _valid_library(self.root)

@@ -77,7 +77,7 @@ DUP_NAME_XML = """\
 class GuiPlaylistExplorerTests(unittest.TestCase):
     def _make_app(self, source: Path):
         import tkinter as tk
-        from rb_converter_gui import DEFAULT_OUTPUT, DEFAULT_WAV_DIR, ConverterApp
+        from rb_converter_gui import ConverterApp
 
         with app_patches(
             **startup_patches(preferences={"source_xml": str(source)}),
@@ -171,7 +171,6 @@ class GuiPlaylistExplorerTests(unittest.TestCase):
             self.skipTest("_tkinter not available")
 
         import tkinter as tk
-        from unittest.mock import patch
 
         root = None
         try:
@@ -309,7 +308,7 @@ class GuiPlaylistExplorerTests(unittest.TestCase):
             self.skipTest("_tkinter not available")
 
         import tkinter as tk
-        from unittest.mock import MagicMock, patch
+        from unittest.mock import MagicMock
 
         root = None
         try:
@@ -367,7 +366,6 @@ class GuiPlaylistExplorerTests(unittest.TestCase):
             self.skipTest("_tkinter not available")
 
         import tkinter as tk
-        from unittest.mock import patch
 
         root = None
         try:

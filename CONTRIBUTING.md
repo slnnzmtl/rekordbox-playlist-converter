@@ -19,6 +19,14 @@ python3 -m unittest discover -s src/tests -v
 ./scripts/build-macos-app.sh
 ```
 
+Check that the result opens (CI does the same on every push to `master` and every PR):
+
+```bash
+python3 scripts/smoke-macos-app.py
+```
+
+The version comes from `src/version.py`.
+
 The `.app` icon is `assets/app.icns`, built from `assets/rpc-logo-white.png`. The generator insets the mark to Apple's 824/1024 Dock grid, clips it to a macOS squircle, writes the 256px Tk window icon, and uses `iconutil` on macOS (or a handmade PNG+ARGB `.icns` elsewhere) so Finder list view still gets `ic04`/`ic05`:
 
 ```bash
@@ -31,7 +39,8 @@ Do not commit `dist/`, `build/`, `vendor/`, or `.venv/` (they are gitignored).
 
 - Keep changes focused; match existing style in `src/`.
 - Add or update tests under `src/tests/` when behavior changes.
-- Run the unittest suite before opening a PR.
+- Run the unittest suite before opening a PR, and the code checks CI runs:
+  `pip install -r requirements-dev.txt`, then `ruff check .` and `mypy`.
 - After Import XML or library-layout changes, update
   [docs/rekordbox-xml-import-checklist.md](docs/rekordbox-xml-import-checklist.md)
   only from recorded human Rekordbox / packaged-app runs. Empty cells mean

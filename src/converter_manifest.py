@@ -34,7 +34,10 @@ MANIFEST_LAYOUT = "format-flat"
 ROOT_KEYS = frozenset({"version", "layout", "tracks"})
 SUPPORTED_FORMATS = OUTPUT_FORMATS
 _FORMAT_DIRS = FORMAT_DIR_NAMES
-RECORD_KEYS = frozenset({"dest", "state", "source", "metadata", "output", "recipe"})
+# kept: the user chose to keep their own edit of this output.
+RECORD_KEYS = frozenset(
+    {"dest", "state", "source", "metadata", "output", "recipe", "kept"}
+)
 SOURCE_OUTPUT_KEYS = frozenset({"size", "mtime_ns", "hash"})
 METADATA_KEYS = frozenset({"signature"})
 RECIPE_KEYS = frozenset(
@@ -254,17 +257,21 @@ def _validate_optional_hash(value: object, where: str) -> str | None:
     return None
 
 
-def _is_int(value: object) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
+def _is_int_from(value: object, minimum: int) -> bool:
+    return (
+        isinstance(value, int)
+        and not isinstance(value, bool)
+        and value >= minimum
+    )
 
 
 def _validate_stat_object(obj: dict[str, Any], where: str) -> list[str]:
     errors = _unknown_field_errors(obj, SOURCE_OUTPUT_KEYS, where)
     size = obj.get("size")
-    if "size" in obj and (not _is_int(size) or size < 0):
+    if "size" in obj and not _is_int_from(size, 0):
         errors.append(f"manifest {where} size must be a non-negative integer")
     mtime_ns = obj.get("mtime_ns")
-    if "mtime_ns" in obj and (not _is_int(mtime_ns) or mtime_ns < 0):
+    if "mtime_ns" in obj and not _is_int_from(mtime_ns, 0):
         errors.append(f"manifest {where} mtime_ns must be a non-negative integer")
     hash_err = _validate_optional_hash(obj.get("hash"), where)
     if hash_err:
@@ -297,7 +304,7 @@ def _validate_recipe(recipe: dict[str, Any], assignment_format: str) -> list[str
     if "channels" in recipe and channels not in ALLOWED_CHANNELS:
         errors.append(f"manifest recipe channels must be 2, got {channels!r}")
     revision = recipe.get("revision")
-    if "revision" in recipe and (not _is_int(revision) or revision < 1):
+    if "revision" in recipe and not _is_int_from(revision, 1):
         errors.append(
             "manifest recipe revision must be a positive integer, "
             f"got {revision!r}"
@@ -315,6 +322,8 @@ def _validate_optional_freshness(
             "manifest state must be complete, incomplete, or unverified, "
             f"got {state!r}"
         )
+    if not isinstance(record.get("kept", False), bool):
+        errors.append("manifest kept must be true or false")
     source = record.get("source")
     if "source" in record:
         if not isinstance(source, dict):

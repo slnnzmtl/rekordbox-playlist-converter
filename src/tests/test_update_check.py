@@ -14,7 +14,6 @@ if str(_SRC) not in sys.path:
 
 from update_check import (
     ReleaseInfo,
-    UpdateCheckResult,
     check_for_update,
     fetch_latest_release,
     is_newer,
@@ -131,6 +130,20 @@ class CheckForUpdateTests(unittest.TestCase):
 
         self.assertTrue(result.is_error)
         self.assertIn("timed out", result.message)
+
+
+class PrereleaseOrderTests(unittest.TestCase):
+    def test_versions_sort_in_release_order(self) -> None:
+        order = [
+            "2.0.1", "2.1.0-alpha", "2.1.0-beta", "2.1.0-beta.2",
+            "2.1.0-beta.10", "2.1.0rc1", "2.1.0", "2.1.1-rc.1", "v2.1.1",
+        ]
+        for i, older in enumerate(order):
+            for newer in order[i + 1 :]:
+                self.assertTrue(is_newer(older, newer), (older, newer))
+                self.assertFalse(is_newer(newer, older), (newer, older))
+        self.assertFalse(is_newer("2.1.0", "2.1.0+build.5"))
+        self.assertFalse(is_newer("2.1", "2.1.0"))
 
 
 if __name__ == "__main__":

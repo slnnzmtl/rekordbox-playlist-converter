@@ -10,7 +10,6 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,11 +71,10 @@ def _window_id(title_substr: str) -> int | None:
         v = c_double()
         return v.value if cf.CFNumberGetValue(ref, 13, byref(v)) else None
 
-    owner_k = cfstr("kCGWindowOwnerName")
     name_k = cfstr("kCGWindowName")
     num_k = cfstr("kCGWindowNumber")
     bounds_k = cfstr("kCGWindowBounds")
-    xk, yk, wk, hk = cfstr("X"), cfstr("Y"), cfstr("Width"), cfstr("Height")
+    wk, hk = cfstr("Width"), cfstr("Height")
     arr = cg.CGWindowListCopyWindowInfo(0, 0)
     best = None
     best_area = 0.0

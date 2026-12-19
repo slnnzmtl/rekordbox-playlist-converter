@@ -24,10 +24,7 @@ import converter_manifest
 import ffmpeg_tools
 import xml_output
 from convert_fixtures import (
-    FIXTURE,
     XmlFixtureTests as XmlFixtureBase,
-    flac_probe,
-    wav_probe,
     write_flac,
 )
 from rekordbox_xml import encode_location, find_playlists_by_name
@@ -259,7 +256,7 @@ class XmlFixtureTests(XmlFixtureBase):
         ), patch.object(convert.plan, "run_ffmpeg", side_effect=fake_ffmpeg), patch.object(
             cdj_wav, "is_cdj_safe_wav", return_value=False
         ), patch.object(sys.stdin, "isatty", return_value=True), patch.object(
-            rb, "prompt_wizard", return_value=wizard
+            rb, "prompt_wizard", return_value=(*wizard, rb.load_dj_playlists(wizard[0]))
         ):
             self.assertEqual(rb.main([]), 0)
 
@@ -319,7 +316,7 @@ class XmlFixtureTests(XmlFixtureBase):
         ), patch.object(convert.plan, "run_ffmpeg", side_effect=fake_ffmpeg), patch.object(
             cdj_wav, "is_cdj_safe_wav", return_value=False
         ), patch.object(sys.stdin, "isatty", return_value=True), patch.object(
-            rb, "prompt_wizard", return_value=wizard
+            rb, "prompt_wizard", return_value=(*wizard, rb.load_dj_playlists(wizard[0]))
         ), patch.object(xml_output, "atomic_write_xml", side_effect=spy_write):
             self.assertEqual(rb.main([]), 0)
 
@@ -893,9 +890,10 @@ class XmlFixtureTests(XmlFixtureBase):
             ffmpeg_tools, "run_ffprobe", side_effect=probe
         ):
             plan, errors = rb.prepare(path, "Bad", self.wav_dir, self.output)
-        joined = "\n".join(errors)
-        self.assertIn("unsupported format", joined)
-        self.assertNotIn("unknown bit depth", joined)
+        self.assertEqual(errors, [])
+        reasons = [track.reason for track in plan.unreadable]
+        self.assertEqual(len(reasons), 1)
+        self.assertIn("unsupported format", reasons[0])
         # FLAC without bits_per_raw_sample still plans under the default ceiling.
         assert plan is not None
         flac_items = [t for t in plan.unique if t.source_path == mystery]

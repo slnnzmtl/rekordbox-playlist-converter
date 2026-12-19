@@ -377,7 +377,6 @@ class GuiImportEditMenusTests(unittest.TestCase):
         if not tk_available():
             self.skipTest("_tkinter not available")
         import tkinter as tk
-        from unittest.mock import patch
         from rb_converter_gui import ConverterApp
 
         library = _seed_library(self.root_dir)
@@ -416,7 +415,6 @@ class GuiImportEditMenusTests(unittest.TestCase):
         if not tk_available():
             self.skipTest("_tkinter not available")
         import tkinter as tk
-        from unittest.mock import patch
         from rb_converter_gui import ConverterApp
 
         library = _seed_library(self.root_dir)
@@ -499,7 +497,6 @@ class GuiImportEditMenusTests(unittest.TestCase):
         if not tk_available():
             self.skipTest("_tkinter not available")
         import tkinter as tk
-        from unittest.mock import patch
         from rb_converter_gui import ConverterApp
 
         library = _seed_library(self.root_dir)

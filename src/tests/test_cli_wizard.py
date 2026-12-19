@@ -15,7 +15,7 @@ for _p in (_SRC, _TESTS):
 
 import ffmpeg_tools
 import rb_playlist_to_wav as rb
-from cli_error import CancelledError, CliError
+from cli_error import CancelledError
 import convert.format_policy
 import convert.plan
 from convert_fixtures import write_flac

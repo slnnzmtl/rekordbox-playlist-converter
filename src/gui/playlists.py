@@ -9,7 +9,7 @@ from pathlib import Path
 from gui import constants
 from gui import runtime
 from gui import tracklist as gui_tracklist
-from gui.types import PlaylistEntry, PlaylistNodeKind, PlaylistRef, TrackLeafRef
+from gui.types import PlaylistEntry, PlaylistNodeKind, TrackLeafRef
 from preview_bit_depth import (
     PREVIEW_BIT_DEPTH_BATCH,
     PREVIEW_BIT_DEPTH_YIELD_S,

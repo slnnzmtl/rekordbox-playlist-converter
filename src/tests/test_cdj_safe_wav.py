@@ -371,8 +371,6 @@ class RunFfmpegRewriteGateTests(unittest.TestCase):
             ), mock.patch.object(
                 ffmpeg_tools, "tool_path", return_value="/bin/ffmpeg"
             ), mock.patch.object(
-                ffmpeg_tools, "ffmpeg_supports_soxr", return_value=False
-            ), mock.patch.object(
                 encode, "rewrite_wav_pcm", side_effect=tracking_rewrite
             ):
                 convert.plan.run_ffmpeg(

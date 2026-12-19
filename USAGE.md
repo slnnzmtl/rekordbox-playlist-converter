@@ -51,7 +51,7 @@ This app does not open Rekordbox’s internal database. It only reads an XML exp
 
 ![Conversion preview — actions, reasons, missing rows](docs/images/macos-app-v2/03-convert-preview.png)
 
-**Conflicts** (destination changed outside this app) block Convert until you resolve them — the app does not overwrite those dests. Convert is also refused when disk space is insufficient or there is nothing to convert.
+**Conflicts** (destination changed outside this app) block Convert until you choose **Keep my file** or **Overwrite** for the selected rows. A kept file is never written to, and the app asks again if its source or your settings change. Overwrite replaces it with a new conversion. Convert is also refused when disk space is insufficient or there is nothing to convert.
 
 Preview **Action** / **Reason** (first write is **Convert** / Not converted yet):
 
@@ -66,7 +66,8 @@ Preview **Action** / **Reason** (first write is **Convert** / Not converted yet)
 | Transcode | Source file changed; or output quality recipe changed; or Forced rebuild |
 | In-place skip | Source and destination are the same file |
 | Missing | Source file is missing |
-| Conflict | Destination was changed outside this app |
+| Conflict | Destination was changed outside this app; or you kept your own version and its source or settings changed |
+| Keep my file / Overwrite | Your choice for a conflict |
 
 **What you get**
 
@@ -153,7 +154,7 @@ When the output folder already contains `rekordbox-import.xml` and `.rekordbox-c
 | --- | --- |
 | Gatekeeper blocks the app | Right-click → **Open** (ad-hoc signed build). |
 | Documents access denied | App still runs; default output is `~/rekordbox-converter`. Browse… can prompt again. |
-| Convert disabled / blocked in preview | Resolve **conflicts**, free disk space, or fix **Missing** sources; then preview again. Conflicts are never overwritten. |
+| Convert disabled / blocked in preview | Choose **Keep my file** or **Overwrite** for conflicts. Otherwise free disk space or fix **Missing** sources, then preview again. |
 | Help → Check for Updates… | Contacts GitHub Releases; may say up to date vs the latest **published** tag. See [SECURITY.md](SECURITY.md). |
 | Folder refused / “unmanaged” | Do **not** delete only `.rekordbox-converter-manifest.json`. Back up or recreate the **whole** output library, or choose a new empty folder. |
 | Old development v1 library | Refused the same way — no migration to manifest v2. Copy audio you need, then recreate the folder. |
@@ -208,5 +209,6 @@ CLI `--dry-run` prints the same conversion plan the GUI preview shows. Preview a
 | `--wav-dir` | `./output` | Shared library (`WAV\|AIFF/<artist> - <track>`) |
 | `--output` | `<wav-dir>/rekordbox-import.xml` | Optional override |
 | `--force` | off | Rebuild files that already match the profile |
+| `--on-conflict` | stop | `keep` or `overwrite` converted files changed outside this app |
 | `--dry-run` | off | Print the conversion plan; write nothing |
 | `--analytics` | unset | `on` or `off`; persist consent (alone exits after saving) |

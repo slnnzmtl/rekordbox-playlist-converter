@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 import urllib.request
 from dataclasses import dataclass
 from enum import Enum
@@ -99,29 +100,26 @@ def _normalize_version(version: str) -> str:
     return version
 
 
-def _version_tuple(version: str) -> tuple[int, ...]:
-    """Parse dot-separated numeric semver segments; non-numeric parts become 0."""
-    normalized = _normalize_version(version)
-    parts: list[int] = []
-    for segment in normalized.split("."):
-        digits = ""
-        for ch in segment:
-            if ch.isdigit():
-                digits += ch
-            else:
-                break
-        parts.append(int(digits) if digits else 0)
-    return tuple(parts)
+def _version_key(version: str) -> tuple[tuple[int, ...], tuple]:
+    """Sortable key: 2.1-beta.2 < 2.1-beta.10 < 2.1rc1 < 2.1 == 2.1.0."""
+    text = _normalize_version(version).split("+", 1)[0]
+    found = re.match(r"\d+(?:\.\d+)*", text)
+    number = found.group() if found else ""
+    numbers = [int(part) for part in number.split(".") if part]
+    while numbers and numbers[-1] == 0:
+        numbers.pop()
+    words = re.findall(r"\d+|[a-z]+", text[len(number) :].lower())
+    if not words:
+        return tuple(numbers), (1,)  # a release beats its own prereleases
+    return tuple(numbers), (
+        0,
+        *((0, int(w), "") if w.isdigit() else (1, 0, w) for w in words),
+    )
 
 
 def is_newer(current: str, latest: str) -> bool:
     """Return True when latest is a newer semver than current."""
-    cur = _version_tuple(current)
-    lat = _version_tuple(latest)
-    length = max(len(cur), len(lat))
-    cur = cur + (0,) * (length - len(cur))
-    lat = lat + (0,) * (length - len(lat))
-    return lat > cur
+    return _version_key(latest) > _version_key(current)
 
 
 def check_for_update(current_version: str, timeout: float = 10.0) -> UpdateCheckResult:

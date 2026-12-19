@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import xml.etree.ElementTree as ET
 from collections import Counter
 from collections.abc import Callable
@@ -18,6 +19,7 @@ import converter_manifest as cm
 from cli_error import CliError
 from convert.paths import abs_path, collision_key
 from gui_prefs.paths import import_xml_path
+from library_lock import library_lock
 from rekordbox_xml import (
     UNKNOWN_PLAYLIST_NAME,
     decode_location,
@@ -128,9 +130,14 @@ def build_dest_owner_index(
     return index
 
 
+def _nfc_path(path: Path) -> Path:
+    """One spelling for accented folder names, which XML and disk may differ on."""
+    return Path(unicodedata.normalize("NFC", str(path)))
+
+
 def _relative_dest_under_library(library_dir: Path, path: Path) -> str:
     """Return POSIX relative dest under library, or raise CliError."""
-    root = abs_path(library_dir).resolve()
+    root = _nfc_path(abs_path(library_dir).resolve())
     try:
         resolved = path.expanduser().resolve()
     except OSError as exc:
@@ -138,7 +145,7 @@ def _relative_dest_under_library(library_dir: Path, path: Path) -> str:
     if path.is_symlink() or resolved.is_symlink():
         raise CliError(f"collection Location must not be a symlink: {path}")
     try:
-        rel = resolved.relative_to(root)
+        rel = _nfc_path(resolved).relative_to(root)
     except ValueError as exc:
         raise CliError(
             f"collection Location resolves outside library: {path}"
@@ -633,6 +640,13 @@ def save_import_edit_draft(
     """Persist draft with staging-before-Trash caught-failure atomicity."""
     if not draft.dirty:
         return
+    with library_lock(abs_path(draft.library_dir)):
+        _save_locked(draft, move_to_trash)
+
+
+def _save_locked(
+    draft: ImportEditDraft, move_to_trash: Callable[[Path], None] | None
+) -> None:
     trash_fn = move_to_trash or move_path_to_trash
     library = abs_path(draft.library_dir)
     scheduled = sorted(draft.trash_relative_dests)
@@ -683,7 +697,6 @@ def save_import_edit_draft(
         tempfile.mkdtemp(prefix=STAGING_PREFIX, dir=str(library))
     )
     staged: list[str] = []
-    metadata_written = False
     try:
         for rel in existing_to_stage:
             src = library.joinpath(*PurePosixPath(rel).parts)
@@ -697,11 +710,8 @@ def save_import_edit_draft(
 
         try:
             write_import_xml(draft.root, draft.xml_path)
-        except CliError as exc:
+        except (CliError, OSError) as exc:
             raise CliError(f"Save failed (XML): {exc}") from exc
-        except OSError as exc:
-            raise CliError(f"Save failed (XML): {exc}") from exc
-        metadata_written = True
 
         try:
             cm.save_manifest(draft.manifest, library)
@@ -713,14 +723,6 @@ def save_import_edit_draft(
                 trash_fn(staging_dir)
             except Exception as exc:
                 if staging_dir.exists():
-                    # Caught Trash failure with staging present → full rollback.
-                    _restore_bytes(draft.xml_path, xml_backup)
-                    _restore_bytes(draft.manifest_path, manifest_backup)
-                    _unstage_files(library, staging_dir, staged)
-                    try:
-                        shutil.rmtree(staging_dir, ignore_errors=True)
-                    except OSError:
-                        pass
                     raise CliError(f"Save failed (Trash): {exc}") from exc
                 # Staging gone but Trash reported failure → ambiguous.
                 raise CliError(
@@ -728,11 +730,7 @@ def save_import_edit_draft(
                     f"Trash error: {exc}"
                 ) from exc
             if staging_dir.exists():
-                # Trash returned without error but left staging → treat as failure.
-                _restore_bytes(draft.xml_path, xml_backup)
-                _restore_bytes(draft.manifest_path, manifest_backup)
-                _unstage_files(library, staging_dir, staged)
-                shutil.rmtree(staging_dir, ignore_errors=True)
+                # Trash returned without error but left staging → failure.
                 raise CliError(
                     "Save failed (Trash): staging directory still present"
                 )
@@ -743,32 +741,44 @@ def save_import_edit_draft(
         draft.trash_relative_dests.clear()
         draft.xml_fingerprint = fingerprint_file(draft.xml_path)
         draft.manifest_fingerprint = fingerprint_file(draft.manifest_path)
-    except CliError:
-        if metadata_written and staging_dir.exists() and staged:
-            # Failure after metadata write but before Trash handling above
-            # (e.g. XML ok, manifest fail): restore.
-            try:
-                _restore_bytes(draft.xml_path, xml_backup)
-                _restore_bytes(draft.manifest_path, manifest_backup)
-                _unstage_files(library, staging_dir, staged)
-                shutil.rmtree(staging_dir, ignore_errors=True)
-            except OSError:
-                pass
-        elif not metadata_written and staging_dir.exists():
-            try:
-                _unstage_files(library, staging_dir, staged)
-                shutil.rmtree(staging_dir, ignore_errors=True)
-            except OSError:
-                pass
-        raise
     except Exception as exc:
-        # Unexpected: best-effort rollback when staging still present.
+        message = str(exc) if isinstance(exc, CliError) else f"Save failed: {exc}"
+        # Staging gone means the files already left: the new metadata is right.
+        problems = []
         if staging_dir.exists():
-            try:
-                _restore_bytes(draft.xml_path, xml_backup)
-                _restore_bytes(draft.manifest_path, manifest_backup)
-                _unstage_files(library, staging_dir, staged)
-                shutil.rmtree(staging_dir, ignore_errors=True)
-            except OSError:
-                pass
-        raise CliError(f"Save failed: {exc}") from exc
+            problems = _roll_back_save(
+                library,
+                staging_dir,
+                staged,
+                {draft.xml_path: xml_backup, draft.manifest_path: manifest_backup},
+            )
+        try:
+            # Our own writes must not read as outside changes on the next Save.
+            draft.xml_fingerprint = fingerprint_file(draft.xml_path)
+            draft.manifest_fingerprint = fingerprint_file(draft.manifest_path)
+        except (CliError, OSError):
+            pass
+        if problems:
+            message += "\nCould not undo everything:\n" + "\n".join(problems)
+        raise CliError(message) from exc
+
+
+def _roll_back_save(
+    library: Path, staging_dir: Path, staged: list[str], backups: dict[Path, bytes]
+) -> list[str]:
+    """Undo a failed save; return what could not be undone."""
+    problems: list[str] = []
+    for path, data in backups.items():
+        try:
+            if path.read_bytes() != data:
+                _restore_bytes(path, data)
+        except OSError as exc:
+            problems.append(f"{path.name}: {exc}")
+    try:
+        _unstage_files(library, staging_dir, staged)
+    except OSError as exc:
+        # Keep the folder: it still holds the only copy of these files.
+        problems.append(f"audio files are in {staging_dir}: {exc}")
+    else:
+        shutil.rmtree(staging_dir, ignore_errors=True)
+    return problems

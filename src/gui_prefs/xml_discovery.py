@@ -10,6 +10,7 @@ from pathlib import Path
 from gui_prefs.paths import IMPORT_XML_NAME
 
 FIND_REKORDBOX_XML_FLAG = "--find-rekordbox-xml"
+FIND_TIMEOUT_SECONDS = 30.0  # a huge or stalled drive must not hang startup
 SKIP_DIR_NAMES = frozenset(
     {
         "Library",
@@ -57,7 +58,8 @@ def _collect_rekordbox_xml(
         for entry in entries:
             try:
                 if entry.is_dir():
-                    if recurse and not _should_skip_dir(entry.name):
+                    # A linked folder can loop back or leave Documents.
+                    if recurse and not entry.is_symlink() and not _should_skip_dir(entry.name):
                         stack.append(entry)
                     continue
                 if entry.is_file() and _is_rekordbox_xml_filename(entry.name):
@@ -72,8 +74,7 @@ def iter_rekordbox_xml_files(root: Path) -> list[Path]:
     found: list[Path] = []
     _collect_rekordbox_xml(base, found, recurse=False)
     _collect_rekordbox_xml(base / "Documents", found, recurse=True)
-    found.sort(key=lambda p: str(p).casefold())
-    return found
+    return sorted(set(found), key=lambda p: str(p).casefold())
 
 
 def _app_probe_command(flag: str, path: Path) -> list[str]:
@@ -102,7 +103,7 @@ def run_find_rekordbox_xml_cli(argv: list[str]) -> int:
 def find_rekordbox_xml_via_child(
     root: Path,
     *,
-    timeout_seconds: float | None = None,
+    timeout_seconds: float | None = FIND_TIMEOUT_SECONDS,
     run: Callable[..., subprocess.CompletedProcess[str]] | None = None,
 ) -> list[Path]:
     """Walk *root* in a same-app child; return matching XML paths."""

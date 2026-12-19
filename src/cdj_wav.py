@@ -284,5 +284,5 @@ def rewrite_wav_pcm(source: Path, dest: Path) -> None:
     except OSError as exc:
         raise CliError(f"cannot read WAV: {source}: {exc}") from exc
     except ValueError as exc:
-        raise CliError(f"truncated WAV data while streaming copy") from exc
+        raise CliError("truncated WAV data while streaming copy") from exc
 

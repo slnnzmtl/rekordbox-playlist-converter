@@ -16,12 +16,11 @@ for _p in (_SRC, _TESTS):
         sys.path.insert(0, str(_p))
 
 import rb_playlist_to_wav as rb
-from cli_error import CancelledError, CliError
+from cli_error import CliError
 import ffmpeg_tools
 from convert.paths import collision_key, same_file
 from rekordbox_xml import find_playlists_by_name, load_dj_playlists
 from convert_fixtures import XmlFixtureTests as XmlFixtureBase
-from convert_fixtures import FIXTURE, flac_probe, wav_probe, write_flac
 
 
 class CodecMapTests(unittest.TestCase):
@@ -198,8 +197,9 @@ class XmlFixtureTests(XmlFixtureBase):
         with patch.object(ffmpeg_tools, "require_tools", return_value=[]), patch.object(
             ffmpeg_tools, "run_ffprobe", side_effect=self._probe
         ):
-            _, errors = rb.prepare(bad, "Untitled Intelligent List", self.wav_dir, self.output)
-        self.assertTrue(any("invalid Rekordbox file URL" in e for e in errors))
+            plan, errors = rb.prepare(bad, "Untitled Intelligent List", self.wav_dir, self.output)
+        self.assertEqual(errors, [])
+        self.assertIn("invalid Rekordbox file URL", plan.unreadable[0].reason)
 
 
 class PrintSummaryTests(unittest.TestCase):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import queue
 import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
@@ -814,10 +815,26 @@ class ShellMixin:
             self.status_var.set(f"Working… {current}/{total} ({int(pct)}%)")
 
     def _ui(self, fn) -> None:
+        """Run *fn* on the window's thread; safe to call from any thread.
+
+        Other threads must not call Tk at all: Tk 9 crashes when they do.
+        """
+        if runtime.threading.get_ident() != self._ui_thread_id:
+            self._ui_queue.put(fn)
+            return
         try:
             self.root.after(0, fn)
         except tk.TclError:
             pass
+
+    def _drain_ui_queue(self) -> None:
+        self.root.after(constants.UI_QUEUE_POLL_MS, self._drain_ui_queue)
+        while True:
+            try:
+                fn = self._ui_queue.get_nowait()
+            except queue.Empty:
+                return
+            self._ui(fn)
 
     def _start_update_check(self, *, manual: bool) -> None:
         if self._update_check_running:

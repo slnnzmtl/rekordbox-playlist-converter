@@ -13,14 +13,11 @@ if str(_SRC) not in sys.path:
 if str(_TESTS) not in sys.path:
     sys.path.insert(0, str(_TESTS))
 
-from cli_error import CancelledError, CliError
-import converter_manifest
+from cli_error import CancelledError
 from convert.models import ConvertStats
 
 from gui_tk import (
     app_patches,
-    empty_conversion_preview,
-    find_listbox,
     list_dialog_text,
     mark_output_folder_valid,
     merge_patches,

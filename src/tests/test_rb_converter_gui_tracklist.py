@@ -54,7 +54,7 @@ class TrackPreviewLabelTests(unittest.TestCase):
 class GuiTracklistTests(unittest.TestCase):
     def _make_app(self, source: Path):
         import tkinter as tk
-        from rb_converter_gui import DEFAULT_OUTPUT, DEFAULT_WAV_DIR, ConverterApp
+        from rb_converter_gui import ConverterApp
 
         with app_patches(
             **startup_patches(preferences={"source_xml": str(source)}),
@@ -385,7 +385,6 @@ class GuiTracklistTests(unittest.TestCase):
             self.skipTest("_tkinter not available")
 
         import tkinter as tk
-        from unittest.mock import patch
 
         root = None
         try:
@@ -460,7 +459,6 @@ class GuiTracklistTests(unittest.TestCase):
             self.skipTest("_tkinter not available")
 
         import tkinter as tk
-        from unittest.mock import patch
 
         root = None
         try:
@@ -518,7 +516,6 @@ class GuiTracklistTests(unittest.TestCase):
             self.skipTest("_tkinter not available")
 
         import tkinter as tk
-        from unittest.mock import patch
 
         MIXED_XML = """\
 <?xml version="1.0" encoding="UTF-8"?>
@@ -876,7 +873,6 @@ class GuiTracklistTests(unittest.TestCase):
             self.skipTest("_tkinter not available")
 
         import tkinter as tk
-        from unittest.mock import patch
 
         root = None
         try:

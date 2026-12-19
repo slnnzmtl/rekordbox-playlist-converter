@@ -260,7 +260,6 @@ class EnqueueCacheTests(unittest.TestCase):
     def test_failed_post_leaves_event_in_queue_file(self) -> None:
         """Given analytics on and urlopen fails: When enqueue runs: Then the
         payload remains in analytics_queue.json beside preferences."""
-        import analytics
         from gui_prefs import save_preferences
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -831,6 +830,28 @@ class EnableAnalyticsTests(unittest.TestCase):
             queue_path = config.parent / "analytics_queue.json"
             data = json.loads(queue_path.read_text(encoding="utf-8"))
             self.assertEqual(data["events"], [payload])
+
+
+class CliCompletionEventTests(unittest.TestCase):
+    def test_cli_waits_for_its_completion_event(self) -> None:
+        import analytics
+
+        prefs = {"analytics": "on", "install_id": "x"}
+        for surface, waits in (("cli", 1), ("gui", 0)):
+            with self.subTest(surface=surface), patch.object(
+                analytics, "load_preferences", return_value=prefs
+            ), patch.object(
+                analytics, "build_conversion_payload", return_value={}
+            ), patch.object(analytics, "enqueue") as enqueue, patch.object(
+                analytics, "_flush_sync"
+            ) as flush:
+                analytics.report_conversion(
+                    surface=surface, source_root=None, output_format="wav",
+                    bit_depth=16, sample_rate=44100, stats=ConvertStats(),
+                    source_paths=(),
+                )
+                enqueue.assert_called_once()
+                self.assertEqual(flush.call_count, waits)
 
 
 if __name__ == "__main__":

@@ -11,6 +11,10 @@ root = Path(SPECPATH).resolve()
 src = root / "src"
 vendor_ffmpeg = root / "vendor" / "ffmpeg"
 
+version_ns: dict = {}
+exec((src / "version.py").read_text(), version_ns)
+app_version = version_ns["__version__"]
+
 
 def require_universal2(path: Path) -> None:
     """Abort unless path is a fat Mach-O with x86_64 and arm64."""
@@ -130,8 +134,8 @@ app = BUNDLE(
     info_plist={
         "NSHighResolutionCapable": True,
         "CFBundleDisplayName": "Simple Rekordbox Converter",
-        "CFBundleShortVersionString": "2.0.1",
-        "CFBundleVersion": "2.0.1",
+        "CFBundleShortVersionString": app_version,
+        "CFBundleVersion": app_version,
         "NSDocumentsFolderUsageDescription": (
             "Writes converted audio files and the Rekordbox import XML."
         ),

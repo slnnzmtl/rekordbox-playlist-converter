@@ -69,37 +69,37 @@ Bugs that silently produce wrong audio, a wrong selection, or a blocked first ru
 
 ## 2.1 — Resilience and scale
 
-- [ ] Demote unsupported or unprobeable tracks to per-item rows instead of
+- [x] Demote unsupported or unprobeable tracks to per-item rows instead of
       aborting the batch (`src/convert/plan.py:244`,
       `src/convert/prepare.py:190`).
-- [ ] In-app conflict resolution (adopt or overwrite) for outputs changed
+- [x] In-app conflict resolution (adopt or overwrite) for outputs changed
       outside the app; tolerate coarse mtimes on exFAT/FAT32
       (`src/convert/rerun.py:212`, `src/convert/preview.py:345`).
-- [ ] Cache one directory listing for the pre-run inventory check; it is
+- [x] Cache one directory listing for the pre-run inventory check; it is
       O(n²) today, 143 s at 4,000 files (`src/convert/write.py:847`).
       **(reproduced)**
-- [ ] Batch-level ffprobe cache across playlists (`src/convert/plan.py:295`).
-- [ ] Rerun-aware disk estimate that subtracts files being replaced
+- [x] Batch-level ffprobe cache across playlists (`src/convert/plan.py:295`).
+- [x] Rerun-aware disk estimate that subtracts files being replaced
       (`src/convert/preview.py:266`).
-- [ ] Sweep stale temp files at library open; add a library lock file.
-- [ ] Take manifest snapshots under the stats lock
+- [x] Sweep stale temp files at library open; add a library lock file.
+- [x] Take manifest snapshots under the stats lock
       (`src/convert/write.py:346`, `:384`).
-- [ ] Edit mode: roll back the XML when the manifest write fails with
+- [x] Edit mode: roll back the XML when the manifest write fails with
       nothing staged; re-fingerprint after rollback; NFC-normalise both
       sides of the library-root check (`src/import_edit.py:141`, `:717`,
       `:746`). **(reproduced)**
-- [ ] XML discovery: do not follow symlinks, dedupe hits, add a startup
+- [x] XML discovery: do not follow symlinks, dedupe hits, add a startup
       timeout (`src/gui_prefs/xml_discovery.py:59`). **(reproduced)**
-- [ ] Preferences: refuse to overwrite a newer version, keep unknown keys,
+- [x] Preferences: refuse to overwrite a newer version, keep unknown keys,
       back up corrupt files (`src/gui_prefs/storage.py:59`). **(reproduced)**
-- [ ] Update check: compare prerelease segments (`src/update_check.py:96`).
-- [ ] Audio quality: pin and checksum the bundled ffmpeg, build it with
-      libsoxr and detect it correctly (`src/ffmpeg_tools.py:188`), dither
-      on 24→16 (`src/convert/encode.py:131`).
-- [ ] Pre-flight the 4 GB RIFF and FAT32 limits with a clear message.
-- [ ] CLI: non-zero exit for a blocked `--dry-run`; send the completion
+- [x] Update check: compare prerelease segments (`src/update_check.py:96`).
+- [x] Audio quality: pin and checksum the bundled ffmpeg, dither on 24→16,
+      keep mono at full level. A tuned ffmpeg resampler measures the same as
+      libsoxr at 24 bits, so no custom ffmpeg build is needed.
+- [x] Pre-flight the 4 GB RIFF and FAT32 limits with a clear message.
+- [x] CLI: non-zero exit for a blocked `--dry-run`; send the completion
       event before exit; parse the XML once in wizard mode.
-- [ ] CI: macOS runner, Python 3.13, ruff and mypy, a build-and-smoke job;
+- [x] CI: macOS runner, Python 3.13, ruff and mypy, a build-and-smoke job;
       derive the spec version from `src/version.py`.
 
 ## 2.2 — UX

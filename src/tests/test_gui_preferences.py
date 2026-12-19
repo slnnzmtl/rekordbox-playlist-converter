@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -134,6 +135,41 @@ class LoadPreferencesTests(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(load_preferences(config_path=config), {})
+
+    def test_save_leaves_a_newer_version_alone(self) -> None:
+        from gui_prefs import save_preferences
+
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "preferences.json"
+            config.write_text('{"version": 2, "theme": "x"}', encoding="utf-8")
+            save_preferences(analytics="off", config_path=config)
+            self.assertEqual(config.read_text(), '{"version": 2, "theme": "x"}')
+
+    def test_save_keeps_unknown_keys(self) -> None:
+        from gui_prefs import save_preferences
+
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "preferences.json"
+            config.write_text(
+                '{"version": 1, "window": [1, 2], "bit_depth": "16"}', encoding="utf-8"
+            )
+            save_preferences(analytics="off", config_path=config)
+            self.assertEqual(
+                json.loads(config.read_text()),
+                {"version": 1, "window": [1, 2], "bit_depth": "16", "analytics": "off"},
+            )
+
+    def test_save_moves_a_corrupt_file_aside(self) -> None:
+        from gui_prefs import load_preferences, save_preferences
+
+        for content in (b"{not json", b"[]", b"\xff\xfe"):
+            with self.subTest(content=content), tempfile.TemporaryDirectory() as tmp:
+                config = Path(tmp) / "preferences.json"
+                config.write_bytes(content)
+                save_preferences(analytics="off", config_path=config)
+                backup = Path(tmp) / "preferences.json.corrupt"
+                self.assertEqual(backup.read_bytes(), content)
+                self.assertEqual(load_preferences(config_path=config)["analytics"], "off")
 
 
 class AnalyticsPreferencesTests(unittest.TestCase):
@@ -424,7 +460,6 @@ class FindRekordboxXmlChildTests(unittest.TestCase):
 
     def test_find_rekordbox_xml_via_child_returns_empty_on_error(self) -> None:
         from gui_prefs import find_rekordbox_xml_via_child
-        import subprocess
 
         def boom(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
             raise OSError("fail")
@@ -534,6 +569,40 @@ class ResolveStartupPathsTests(unittest.TestCase):
             )
             self.assertEqual(wav, wav_dir.resolve())
             self.assertEqual(xml, (wav_dir / "rekordbox-import.xml").resolve())
+
+
+class XmlDiscoverySafetyTests(unittest.TestCase):
+    def test_linked_folders_are_not_followed_and_hits_are_unique(self) -> None:
+        from gui_prefs import iter_rekordbox_xml_files
+
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            docs = home / "Documents"
+            (docs / "sub").mkdir(parents=True)
+            export = docs / "sub" / "rekordbox.xml"
+            export.write_text("<x/>", encoding="utf-8")
+            outside = home / "elsewhere"
+            outside.mkdir()
+            (outside / "rekordbox-other.xml").write_text("<x/>", encoding="utf-8")
+            try:
+                (docs / "loop").symlink_to(docs)
+                (docs / "out").symlink_to(outside)
+                (docs / "rekordbox-link.xml").symlink_to(export)
+            except OSError:
+                self.skipTest("cannot create links here")
+            self.assertEqual(iter_rekordbox_xml_files(home), [export])
+
+    def test_search_has_a_time_limit_by_default(self) -> None:
+        from gui_prefs import find_rekordbox_xml_via_child
+
+        seen: list[object] = []
+
+        def run(*_args, timeout, **_kwargs):
+            seen.append(timeout)
+            raise subprocess.TimeoutExpired("x", timeout)
+
+        self.assertEqual(find_rekordbox_xml_via_child(Path("/tmp"), run=run), [])
+        self.assertIsNotNone(seen[0])
 
 
 if __name__ == "__main__":

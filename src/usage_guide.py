@@ -18,7 +18,8 @@ your originals. The import playlist is named {your playlist} [WAV] or
    folder, choose Format and Maximum output quality, then Convert. Review
    the preview (action, reason, quality, size) and confirm. Import XML is
    always <output folder>/rekordbox-import.xml. Cancel keeps files already
-   written. Conflicts (dest changed outside this app) block Convert.
+   written. For files changed outside this app, choose Keep my file or
+   Overwrite.
 
 3. Bring it into Rekordbox
    Do not use File → Import. Show the rekordbox xml pane
@@ -84,15 +85,15 @@ contact GitHub Releases on launch (separate from analytics).
    WAV is stereo WAVE_FORMAT_PCM (fmt + data only). AIFF is uncompressed
    FORM/AIFF plus ID3v2.3 from the XML and optional JPEG cover.
 6. Click Convert. Review the preview (action, reason, quality, size), then
-   confirm. Convert is blocked on conflicts, insufficient disk, or nothing
-   to convert. Cancel stops in-flight work; already-written files are kept
+   confirm. Convert is blocked on undecided conflicts, insufficient disk,
+   or nothing to convert. Cancel stops in-flight work; already-written files are kept
    and Import XML is still written for successes. When finished, Reveal
    output folder opens the chosen folder.
 
 Preview Action / Reason (first write is Convert / Not converted yet):
 Reuse existing, Refresh XML, Update metadata, Rebuild container,
 Transcode, Recreate missing, In-place skip, Missing, Conflict (dest
-changed outside this app — not overwritten).
+changed outside this app — choose Keep my file or Overwrite).
 
 Finish titles: Done, Partial, Failed, Cancelled, No conversions.
 Counts: converted, copied, PCM-rebuilt, metadata-refreshed, reused,
@@ -154,7 +155,7 @@ XML stays read-only.
 ────────────────────────────────────────
 
 If Convert is disabled, read the preview reason — conflicts (file changed
-outside the app), insufficient disk space, or nothing to convert (sources
+outside the app: choose Keep my file or Overwrite), insufficient disk space, or nothing to convert (sources
 missing). Gatekeeper: right-click → Open. Do not delete only the manifest.
 
 Network: Help → Check for Updates… may contact GitHub Releases on launch.

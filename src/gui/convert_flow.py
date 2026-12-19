@@ -19,7 +19,11 @@ from convert.models import (
     format_playlist_report,
     stats_for_playlist,
 )
-from convert.preview import format_preview_summary
+from convert.preview import (
+    conflict_indexes,
+    format_preview_summary,
+    resolve_conflicts,
+)
 from convert.quality import (
     coerce_bit_depth,
     coerce_output_format,
@@ -259,6 +263,14 @@ class ConvertFlowMixin:
             preview,
             prepared.library_dir,
         )
+
+        def on_resolve(
+            indexes: list[int], choice: str
+        ) -> tuple[list, str | None, str | None]:
+            resolve_conflicts(prepared, choice, indexes)
+            info, block = runtime.preview_dialog_footer(preview, prepared.library_dir)
+            return preview.items, info, block
+
         self._preview_dialog = gui_dialogs.show_conversion_preview_dialog(
             self.root,
             summary=summary,
@@ -271,6 +283,8 @@ class ConvertFlowMixin:
             on_back=self._discard_prepared_conversion,
             on_convert=self._confirm_prepared_conversion,
             place_over=self._place_dialog_over_app,
+            conflicts=conflict_indexes(preview),
+            on_resolve=on_resolve,
         )
         self.status_var.set("Review conversion…")
         self._animate_progress_to(0, snap=True)

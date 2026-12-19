@@ -147,8 +147,18 @@ def show_conversion_preview_dialog(
     on_back: Callable[[], None],
     on_convert: Callable[[], None],
     place_over: Callable[[tk.Toplevel], None],
+    conflicts: list[int] | None = None,
+    on_resolve: Callable[
+        [list[int], str], tuple[list[Any], str | None, str | None]
+    ]
+    | None = None,
 ) -> tk.Toplevel:
-    """Conversion preview table; caller owns Back/Convert semantics."""
+    """Conversion preview table; caller owns Back/Convert semantics.
+
+    *conflicts* are the rows whose file was changed outside this app.
+    *on_resolve* applies "keep" or "overwrite" to rows and returns the updated
+    items, info message and block message.
+    """
     from convert.preview import format_preview_row
 
     dlg = tk.Toplevel(parent)
@@ -179,7 +189,7 @@ def show_conversion_preview_dialog(
         table_frame,
         columns=columns,
         show="tree headings",
-        selectmode="browse",
+        selectmode="extended",
         height=18,
     )
     table.heading("#0", text="Input file", anchor="w")
@@ -197,35 +207,27 @@ def show_conversion_preview_dialog(
     table.grid(row=0, column=0, sticky="nsew")
     yscroll.grid(row=0, column=1, sticky="ns")
 
-    for item in items:
+    def row_values(item: Any) -> tuple[str, tuple[str, ...]]:
         row = format_preview_row(item)
-        table.insert(
-            "",
-            tk.END,
-            text=row.source_display,
-            values=(
-                row.output_format,
-                row.action_label,
-                row.reason,
-                row.quality,
-                row.size_display,
-            ),
+        return row.source_display, (
+            row.output_format,
+            row.action_label,
+            row.reason,
+            row.quality,
+            row.size_display,
         )
 
-    btn_row = 2
-    if info_message:
-        info_label = ttk.Label(frm, text=info_message)
-        info_label.grid(row=2, column=0, sticky="w", pady=(8, 0))
-        bind_wraplength(info_label, frm, inset=32)
-        btn_row = 3
-    if block_message:
-        issue_label = ttk.Label(frm, text=block_message, foreground="#a40000")
-        issue_label.grid(row=btn_row, column=0, sticky="w", pady=(8, 0))
-        bind_wraplength(issue_label, frm, inset=32)
-        btn_row += 1
+    for index, item in enumerate(items):
+        text, values = row_values(item)
+        table.insert("", tk.END, iid=str(index), text=text, values=values)
+
+    info_label = ttk.Label(frm)
+    bind_wraplength(info_label, frm, inset=32)
+    issue_label = ttk.Label(frm, foreground="#a40000")
+    bind_wraplength(issue_label, frm, inset=32)
 
     btns = ttk.Frame(frm)
-    btns.grid(row=btn_row, column=0, sticky="ew", pady=(12, 0))
+    btns.grid(row=5, column=0, sticky="ew", pady=(12, 0))
     btns.columnconfigure(0, weight=1)
 
     ttk.Button(
@@ -235,8 +237,56 @@ def show_conversion_preview_dialog(
         btns, text="Convert", command=on_convert, width=ACTION_BUTTON_WIDTH
     )
     convert_btn.grid(row=0, column=1, sticky="e")
-    if block_message:
-        convert_btn.configure(state=tk.DISABLED)
+
+    def show_messages(info: str | None, block: str | None) -> None:
+        for label, message, row in ((info_label, info, 3), (issue_label, block, 4)):
+            if message:
+                label.configure(text=message)
+                label.grid(row=row, column=0, sticky="w", pady=(8, 0))
+            else:
+                label.grid_remove()
+        convert_btn.configure(state=tk.DISABLED if block else tk.NORMAL)
+
+    show_messages(info_message, block_message)
+
+    if conflicts and on_resolve is not None:
+        conflict_rows = {str(index) for index in conflicts}
+        bar = ttk.Frame(frm)
+        bar.grid(row=2, column=0, sticky="ew", pady=(8, 0))
+        bar.columnconfigure(0, weight=1)
+        count = len(conflicts)
+        ttk.Label(
+            bar,
+            text=(
+                f"{count} converted file{'' if count == 1 else 's'} changed outside "
+                "this app. For the selected rows:"
+            ),
+        ).grid(row=0, column=0, sticky="w")
+
+        def choose(choice: str) -> None:
+            picked = [int(i) for i in table.selection() if i in conflict_rows]
+            updated, info, block = on_resolve(picked, choice)
+            for index in picked:
+                text, values = row_values(updated[index])
+                table.item(str(index), text=text, values=values)
+            show_messages(info, block)
+
+        choice_btns = [
+            ttk.Button(bar, text=text, command=lambda c=choice: choose(c))
+            for text, choice in (("Keep my file", "keep"), ("Overwrite", "overwrite"))
+        ]
+        for column, button in enumerate(choice_btns, 1):
+            button.grid(row=0, column=column, padx=(8, 0))
+
+        def sync_choices(_event: object = None) -> None:
+            usable = any(i in conflict_rows for i in table.selection())
+            for button in choice_btns:
+                button.configure(state=tk.NORMAL if usable else tk.DISABLED)
+
+        table.bind("<<TreeviewSelect>>", sync_choices, add="+")
+        table.selection_set([str(index) for index in conflicts])
+        table.see(str(conflicts[0]))
+        sync_choices()
     dlg.protocol("WM_DELETE_WINDOW", on_back)
     dlg.bind("<Escape>", lambda _e: on_back())
     place_over(dlg)

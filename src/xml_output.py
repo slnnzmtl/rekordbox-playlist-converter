@@ -218,6 +218,13 @@ def _replace_playlist_keys(node: ET.Element, keys: list[str]) -> None:
     node.set("Entries", str(len(keys)))
 
 
+def _is_kept(plan: Plan, item: PlannedTrack) -> bool:
+    if plan.manifest is None:
+        return False
+    key, fmt = assignment_key(item)
+    return bool(plan.manifest.tracks.get(key, {}).get(fmt, {}).get("kept"))
+
+
 def apply_xml(plan: Plan, success: set[tuple[str, str]]) -> PlaylistApplyResult:
     collection = plan.output_root.find("COLLECTION")
     if collection is None:
@@ -229,6 +236,10 @@ def apply_xml(plan: Plan, success: set[tuple[str, str]]) -> PlaylistApplyResult:
     for item in plan.unique:
         if assignment_key(item) not in success:
             continue
+        # A kept edit may differ from the planned quality: describe the file.
+        planned = not _is_kept(plan, item)
+        bit_depth = item.bit_depth if planned else None
+        sample_rate = item.sample_rate if planned else None
         existing = by_location.get(item.dest_location)
         if existing is not None:
             refresh_track(
@@ -237,8 +248,8 @@ def apply_xml(plan: Plan, success: set[tuple[str, str]]) -> PlaylistApplyResult:
                 item.dest_path,
                 item.dest_location,
                 output_format=item.output_format,
-                bit_depth=item.bit_depth,
-                sample_rate=item.sample_rate,
+                bit_depth=bit_depth,
+                sample_rate=sample_rate,
             )
             dest_to_id[item.dest_location] = existing.get("TrackID", "")
             continue
@@ -250,8 +261,8 @@ def apply_xml(plan: Plan, success: set[tuple[str, str]]) -> PlaylistApplyResult:
             item.dest_path,
             item.dest_location,
             output_format=item.output_format,
-            bit_depth=item.bit_depth,
-            sample_rate=item.sample_rate,
+            bit_depth=bit_depth,
+            sample_rate=sample_rate,
         )
         collection.append(clone)
         dest_to_id[item.dest_location] = tid
@@ -290,24 +301,24 @@ def apply_xml(plan: Plan, success: set[tuple[str, str]]) -> PlaylistApplyResult:
     wav_node, existed = find_or_create_wav_playlist(
         plan.output_root, plan.wav_playlist_name
     )
-    existing = playlist_keys(wav_node) if existed else []
-    if existing == desired:
+    current = playlist_keys(wav_node) if existed else []
+    if current == desired:
         return PlaylistApplyResult(fully_synced=True)
 
     # Count deltas before replace for reporting.
-    old_c = Counter(existing)
+    old_c = Counter(current)
     new_c = Counter(desired)
     appended = sum((new_c - old_c).values())
     removed = sum((old_c - new_c).values())
     # Reordered when same multiset but different sequence, or any non-prefix change.
     same_multiset = old_c == new_c
-    reordered = same_multiset and existing != desired
-    if not same_multiset and existing and desired:
+    reordered = same_multiset and current != desired
+    if not same_multiset and current and desired:
         # Also treat as reordered when order of shared keys changed beyond append/remove-only.
         if not (
-            len(existing) <= len(desired) and existing == desired[: len(existing)]
+            len(current) <= len(desired) and current == desired[: len(current)]
         ) and not (
-            len(desired) <= len(existing) and desired == existing[: len(desired)]
+            len(desired) <= len(current) and desired == current[: len(desired)]
         ):
             reordered = True
 

@@ -150,6 +150,38 @@ def _check_complete_decode(
     )
 
 
+# ffmpeg's default filter is short: sounds just above the new limit fold back
+# only 12-20 dB down. This one measures the same as soxr at 24 bits, which common
+# ffmpeg builds lack, and keeps every sample in place for cue points.
+_RESAMPLE_OPTIONS = (
+    "internal_sample_fmt=fltp:filter_size=192:cutoff=0.96:"
+    "filter_type=kaiser:kaiser_beta=14:exact_rational=1"
+)
+
+
+def _audio_filters(
+    *,
+    bit_depth: int,
+    sample_rate: int,
+    source_rate: int | None,
+    source_channels: int | None,
+) -> str:
+    """ffmpeg filters that a plain -ar / -ac / codec change does badly."""
+    filters = []
+    if source_channels == 1:
+        # -ac 2 would make mono 3 dB quieter.
+        filters.append("pan=stereo|c0=c0|c1=c0")
+    options = []
+    if source_rate is not None and source_rate != sample_rate:
+        options.append(_RESAMPLE_OPTIONS)
+    if bit_depth == 16:
+        # Only acts when bits are dropped: 16-bit audio at its own rate is copied.
+        options.append("dither_method=triangular")
+    if options:
+        filters.append("aresample=" + ":".join(options))
+    return ",".join(filters)
+
+
 def run_ffmpeg(
     source: Path,
     dest: Path,
@@ -162,6 +194,8 @@ def run_ffmpeg(
     convert_workers: int = 1,
     output_format: str = "wav",
     expected_duration: float | None = None,
+    source_rate: int | None = None,
+    source_channels: int | None = None,
 ) -> None:
     """Encode dest as PCM WAV or AIFF at the planned depth/rate (no ID3)."""
     exe = ffmpeg_tools.tool_path("ffmpeg")
@@ -213,8 +247,14 @@ def run_ffmpeg(
         "-flags:a",
         "+bitexact",
     ]
-    if ffmpeg_tools.ffmpeg_supports_soxr():
-        cmd.extend(["-af", "aresample=resampler=soxr"])
+    filters = _audio_filters(
+        bit_depth=depth,
+        sample_rate=rate,
+        source_rate=source_rate,
+        source_channels=source_channels,
+    )
+    if filters:
+        cmd.extend(["-af", filters])
     cmd.extend(
         [
             "-ar",
@@ -251,10 +291,10 @@ def run_ffmpeg(
                 timeout_s=timeout_s,
                 cancel_message=f"conversion cancelled for {source}",
             )
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as exc:
             raise CliError(
                 f"ffmpeg timed out after {timeout_s}s for {source}"
-            )
+            ) from exc
         if proc.returncode != 0:
             err = (stderr or _stdout or "").strip() or f"exit {proc.returncode}"
             raise CliError(f"ffmpeg conversion failed for {source}: {err}")
@@ -302,6 +342,8 @@ def write_aiff_output(
     cover_lookup=None,
     convert_workers: int = 1,
     expected_duration: float | None = None,
+    source_rate: int | None = None,
+    source_channels: int | None = None,
 ) -> None:
     """Atomically write AIFF: PCM then ID3, validate, os.replace.
 
@@ -335,6 +377,8 @@ def write_aiff_output(
                 convert_workers=convert_workers,
                 output_format="aiff",
                 expected_duration=expected_duration,
+                source_rate=source_rate,
+                source_channels=source_channels,
             )
             if not is_cdj_safe_aiff(tmp, bit_depth=bit_depth, sample_rate=sample_rate):
                 raise CliError(f"AIFF audio stage failed for {source}")

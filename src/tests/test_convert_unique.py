@@ -29,12 +29,9 @@ import ffmpeg_tools
 import rb_playlist_to_wav as rb
 import xml_output
 from convert_fixtures import (
-    FIXTURE,
     HangProc as _HangProc,
     XmlFixtureTests as XmlFixtureBase,
     flac_probe,
-    wav_probe,
-    write_flac,
 )
 from rekordbox_xml import encode_location, find_playlists_by_name
 from xml_output import apply_xml
@@ -315,8 +312,6 @@ class XmlFixtureTests(XmlFixtureBase):
             dest.write_bytes(b"partial")
             with patch.object(
                 ffmpeg_tools, "tool_path", return_value="/bin/ffmpeg"
-            ), patch.object(
-                ffmpeg_tools, "ffmpeg_supports_soxr", return_value=False
             ), patch.object(encode.subprocess, "Popen", FakeProc), patch.object(
                 ffmpeg_tools.time, "sleep", lambda _s: None
             ):
@@ -454,8 +449,6 @@ class XmlFixtureTests(XmlFixtureBase):
             src.write_bytes(b"flac")
             with patch.object(
                 ffmpeg_tools, "tool_path", return_value="/bin/ffmpeg"
-            ), patch.object(
-                ffmpeg_tools, "ffmpeg_supports_soxr", return_value=False
             ), patch.object(
                 encode.subprocess, "Popen", FakeProc
             ), patch.object(encode, "is_cdj_safe_wav", return_value=True):
