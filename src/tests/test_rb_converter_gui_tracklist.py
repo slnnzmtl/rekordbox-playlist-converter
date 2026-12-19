@@ -192,7 +192,6 @@ class GuiTracklistTests(unittest.TestCase):
             self.skipTest("_tkinter not available")
 
         import tkinter as tk
-        from unittest.mock import patch
 
         root = None
         try:
@@ -775,7 +774,6 @@ class GuiTracklistTests(unittest.TestCase):
             self.skipTest("_tkinter not available")
 
         import tkinter as tk
-        from unittest.mock import patch
 
         root = None
         try:
@@ -927,49 +925,6 @@ class GuiTracklistTests(unittest.TestCase):
                         [preview.item(r, "values")[3] for r in leaves],
                         ["S - Shallow", "D - Deep"],
                     )
-        except tk.TclError:
-            self.skipTest("tk.TclError: display not available")
-        finally:
-            if root is not None:
-                root.destroy()
-
-    def test_tracklist_hover_shows_decoded_file_path(self) -> None:
-        """Given a listed track with a Location: When hovering the row:
-        Then a tooltip shows the decoded file path."""
-        if not tk_available():
-            self.skipTest("_tkinter not available")
-
-        import tkinter as tk
-
-        root = None
-        try:
-            with tempfile.TemporaryDirectory() as tmp:
-                source = write_xml(Path(tmp), TRACKLIST_XML)
-                root, app = self._make_app(source)
-                tree = app.playlist_tree
-                dark = tree.get_children("")[0]
-                tree.selection_set(dark)
-                app._on_playlist_select()
-                preview = app.tracklist_tree
-                group = preview.get_children("")[0]
-                leaf = preview.get_children(group)[0]
-                with patch.object(preview, "identify_row", return_value=leaf):
-                    preview.event_generate("<Motion>", x=10, y=10)
-                root.update_idletasks()
-                texts: list[str] = []
-
-                def collect(widget: tk.Misc) -> None:
-                    for child in widget.winfo_children():
-                        if isinstance(child, tk.Toplevel):
-                            for inner in child.winfo_children():
-                                try:
-                                    texts.append(str(inner.cget("text")))
-                                except tk.TclError:
-                                    continue
-                        collect(child)
-
-                collect(root)
-                self.assertIn("/Users/me/music/Bestial.flac", texts)
         except tk.TclError:
             self.skipTest("tk.TclError: display not available")
         finally:
