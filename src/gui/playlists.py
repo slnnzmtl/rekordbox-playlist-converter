@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import tkinter as tk
 from pathlib import Path
 
@@ -15,6 +16,16 @@ from preview_bit_depth import (
     cached_preview_bit_depth,
     peek_cached_preview_bit_depth,
 )
+
+
+# Tk event.state bits that add to a selection: Shift, plus Command (Mod1) on
+# macOS or Control elsewhere. Control-click on macOS is a right-click, and Mod1
+# is Num Lock on Windows.
+_EXTEND_MODIFIERS = 0x1 | (0x8 if sys.platform == "darwin" else 0x4)
+
+
+def _extends_selection(event: object) -> bool:
+    return bool(int(getattr(event, "state", 0) or 0) & _EXTEND_MODIFIERS)
 
 
 class PlaylistsMixin:
@@ -43,13 +54,29 @@ class PlaylistsMixin:
         if root is None:
             self.playlist_tree.delete(*self.playlist_tree.get_children())
             self._playlist_iids = {}
+            self._hidden_playlist_selection = []
             self._refresh_tracklist_preview()
             return
         self._view_root = root
         self._collection_indexes_cache = runtime.collection_indexes(root)
         nodes = runtime.iter_playlist_nodes(root)
         by_id, by_location = self._collection_indexes_cache
+        taken = {(folder, name) for kind, folder, name, _n in nodes if kind == "playlist"}
+        seen: set[tuple[str, str]] = set()
+        self._ambiguous_playlists = {}
         for kind, folder, name, node in nodes:
+            if kind == "playlist":
+                if (folder, name) in seen:
+                    # Rekordbox allows same-named playlists in one folder. Label
+                    # later copies so each row lists its own tracks.
+                    original, copy_no = name, 2
+                    while (folder, f"{original} #{copy_no}") in taken:
+                        copy_no += 1
+                    name = f"{original} #{copy_no}"
+                    taken.add((folder, name))
+                    self._ambiguous_playlists[(folder, original)] = original
+                    self._ambiguous_playlists[(folder, name)] = original
+                seen.add((folder, name))
             count = (
                 runtime.playlist_preview_track_count(
                     node,
@@ -88,9 +115,7 @@ class PlaylistsMixin:
                     virtual=True,
                 )
             )
-        self._apply_playlist_filter()
-        self._select_playlist_rows(keep)
-        self._refresh_tracklist_preview()
+        self._apply_playlist_filter(select=keep)
 
     def _load_playlists(self) -> None:
         if self._import_edit_active():
@@ -98,7 +123,11 @@ class PlaylistsMixin:
         self.playlist_tree.delete(*self.playlist_tree.get_children())
         self._playlist_entries = []
         self._playlist_iids = {}
+        self._hidden_playlist_selection = []
+        self._track_selection.clear()
         self._source_root = None
+        self._loaded_xml_path = None
+        self._xml_load_error = ""
         self._view_root = None
         self._collection_indexes_cache = None
         # Clear under the same lock used by peek/fill so a probe worker cannot
@@ -111,16 +140,17 @@ class PlaylistsMixin:
             return
         path = Path(xml_s).expanduser()
         if not path.is_file():
+            self._xml_load_error = f"XML not found: {path}"
             self._refresh_tracklist_preview()
-            self.status_var.set(f"XML not found: {path}")
             return
         try:
             root = runtime.load_dj_playlists(path)
         except runtime.CliError as exc:
+            self._xml_load_error = str(exc)
             self._refresh_tracklist_preview()
-            self.status_var.set(str(exc))
             return
         self._source_root = root
+        self._loaded_xml_path = path
         self._playlist_search.show()
         self._track_search.show()
         self._paint_playlist_tree(root, select=[])
@@ -135,8 +165,14 @@ class PlaylistsMixin:
     def _playlist_row_text(kind: str, name: str, count: int) -> str:
         return gui_tracklist.playlist_row_text(kind, name, count)
 
-    def _apply_playlist_filter(self) -> None:
-        keep_sel = self._selected_playlists(unique_names=False)
+    def _apply_playlist_filter(
+        self, *, select: list[tuple[str, str]] | None = None
+    ) -> None:
+        keep_sel = (
+            select
+            if select is not None
+            else self._selected_playlists(unique_names=False)
+        )
         query = self._playlist_search.query().casefold()
         self.playlist_tree.delete(*self.playlist_tree.get_children())
         self._playlist_iids = {}
@@ -170,7 +206,11 @@ class PlaylistsMixin:
             folder = entry.folder
             name = entry.name
             count = entry.count
-            iid = self._playlist_iid(kind, folder, name)
+            base_iid = iid = self._playlist_iid(kind, folder, name)
+            copy_no = 1
+            while iid in self._playlist_iids:  # same folder name twice
+                copy_no += 1
+                iid = f"{base_iid}#{copy_no}"
             parent_path = folder
             parent_iid = folder_iid_by_path.get(parent_path, "")
             text = self._playlist_row_text(kind, name, count)
@@ -190,6 +230,24 @@ class PlaylistsMixin:
 
     def _select_playlist_rows(self, pairs: list[tuple[str, str]]) -> None:
         wanted = set(pairs)
+        shown = {
+            (meta[1], meta[2])
+            for meta in self._playlist_iids.values()
+            if meta[0] == "playlist"
+        }
+        known = {
+            (entry.folder, entry.name)
+            for entry in self._playlist_entries
+            if entry.kind == PlaylistNodeKind.PLAYLIST
+        }
+        # Edit mode can trash files, so it only ever acts on rows in view.
+        self._hidden_playlist_selection = [
+            pair
+            for pair in pairs
+            if pair in known
+            and pair not in shown
+            and not self._import_edit_active()
+        ]
         iids = [
             iid
             for iid, meta in self._playlist_iids.items()
@@ -221,10 +279,27 @@ class PlaylistsMixin:
         if not row:
             return None
         meta = self._playlist_iids.get(row)
-        if meta is None or meta[0] != "folder":
+        if meta is None:
+            return None
+        if meta[0] != "folder":
+            self._forget_hidden_playlists(event)
             return None
         tree.item(row, open=not bool(tree.item(row, "open")))
         return "break"
+
+    def _forget_hidden_playlists(self, event: object = None) -> None:
+        """A plain click means "only this one", filtered-out playlists included."""
+        if self._hidden_playlist_selection and not _extends_selection(event):
+            self._hidden_playlist_selection = []
+            self.root.after_idle(self._refresh_tracklist_preview)
+
+    def _on_playlist_arrow(self, event: object) -> None:
+        if not self._busy and self.playlist_tree.focus():
+            self._forget_hidden_playlists(event)
+
+    def _on_tracklist_arrow(self, event: object) -> None:
+        if not self._busy and self.tracklist_tree.focus():
+            self._forget_hidden_tracks(event)
 
     def _on_playlist_select(self, _event: object = None) -> None:
         if self._busy or self._playlist_selecting:
@@ -254,7 +329,10 @@ class PlaylistsMixin:
         if y is None or x is None:
             return None
         row = tree.identify_row(y)
-        if not row or row not in self._tracklist_group_iids:
+        if not row:
+            return None
+        if row not in self._tracklist_group_iids:
+            self._forget_hidden_tracks(event)
             return None
         element = tree.identify("element", x, y)
         display = tree.cget("displaycolumns")
@@ -266,11 +344,41 @@ class PlaylistsMixin:
             tree.identify_column(x), display_cols
         )
         if element != "Treeitem.indicator" and clicked != "twisty":
+            self._forget_hidden_tracks(event)
             return None
         is_open = not bool(tree.item(row, "open"))
         tree.item(row, open=is_open)
         self._set_tracklist_group_open(row, is_open)
         return "break"
+
+    def _shown_track_keys(self) -> dict[tuple[str, str], set[str]]:
+        shown: dict[tuple[str, str], set[str]] = {}
+        for ref in self._tracklist_iids.values():
+            shown.setdefault((ref.folder, ref.name), set()).add(ref.key)
+        return shown
+
+    def _forget_hidden_tracks(self, event: object = None) -> None:
+        """A plain click replaces the selection, filtered-out tracks included."""
+        if _extends_selection(event):
+            return
+        shown = self._shown_track_keys()
+        # Playlists without a search match have no entry yet; give them an empty
+        # one, or they would come back fully selected when the search clears.
+        for pair in self._selected_playlists(unique_names=False):
+            self._track_selection[pair] = self._track_selection.get(
+                pair, set()
+            ) & shown.get(pair, set())
+
+    def _remember_track_selection(self) -> None:
+        """Record shown rows' selection; leave filtered-out tracks as they were."""
+        picked: dict[tuple[str, str], set[str]] = {}
+        for iid in self.tracklist_tree.selection():
+            ref = self._tracklist_iids.get(iid)
+            if ref is not None:
+                picked.setdefault((ref.folder, ref.name), set()).add(ref.key)
+        for pair, shown in self._shown_track_keys().items():
+            hidden = self._track_selection.get(pair, set()) - shown
+            self._track_selection[pair] = hidden | picked.get(pair, set())
 
     def _set_tracklist_group_open(self, group_iid: str, is_open: bool) -> None:
         key = self._tracklist_group_iids.get(group_iid)
@@ -317,6 +425,7 @@ class PlaylistsMixin:
                 preview.selection_set(unique_leaves)
             finally:
                 self._tracklist_selecting = False
+        self._remember_track_selection()
         self._sync_tracklist_header_highlights()
         self._set_idle_status(self._tracklist_selection_summary())
 
@@ -393,13 +502,8 @@ class PlaylistsMixin:
         self._sync_scan_indicator()
 
     def _refresh_tracklist_preview(self) -> None:
-        prev_playlists = list(self._tracklist_painted_playlists)
-        prev_refs = [
-            meta
-            for iid in self.tracklist_tree.selection()
-            if (meta := self._tracklist_iids.get(iid)) is not None
-        ]
-        had_leaves = bool(self._tracklist_iids)
+        # Rows are about to go; a pending <<TreeviewSelect>> would arrive too late.
+        self._remember_track_selection()
         self._tracklist_tech_gen += 1
         gen = self._tracklist_tech_gen
         self.tracklist_tree.delete(*self.tracklist_tree.get_children())
@@ -409,7 +513,7 @@ class PlaylistsMixin:
         view_root = self._active_view_root()
         if view_root is None:
             self._tracklist_group_open.clear()
-            self._tracklist_painted_playlists = []
+            self._track_selection.clear()
             self._set_preview_scan_active(False)
             self.tracklist_tree.configure(
                 displaycolumns=gui_tracklist.tracklist_display_columns(
@@ -421,7 +525,7 @@ class PlaylistsMixin:
         selected = self._selected_playlists(unique_names=False)
         if not selected:
             self._tracklist_group_open.clear()
-            self._tracklist_painted_playlists = []
+            self._track_selection.clear()
             self._set_preview_scan_active(False)
             self.tracklist_tree.configure(
                 displaycolumns=gui_tracklist.tracklist_display_columns(
@@ -431,6 +535,9 @@ class PlaylistsMixin:
             self._set_idle_status()
             return
         selected_keys = set(selected)
+        for pair in list(self._track_selection):
+            if pair not in selected_keys:
+                del self._track_selection[pair]
         for key in list(self._tracklist_group_open):
             if key not in selected_keys:
                 del self._tracklist_group_open[key]
@@ -438,7 +545,6 @@ class PlaylistsMixin:
         if self._collection_indexes_cache is None:
             self._collection_indexes_cache = runtime.collection_indexes(view_root)
         by_id, by_location = self._collection_indexes_cache
-        leaf_iids: list[str] = []
         painted = 0
         paths: list[Path] = []
         seen_paths: set[Path] = set()
@@ -532,7 +638,6 @@ class PlaylistsMixin:
                 )
                 if path is not None:
                     self._tracklist_paths[leaf_iid] = path
-                leaf_iids.append(leaf_iid)
         self.tracklist_tree.configure(
             displaycolumns=gui_tracklist.tracklist_display_columns(
                 show_missing=any_missing
@@ -541,29 +646,21 @@ class PlaylistsMixin:
         if not painted:
             self._set_preview_scan_active(False)
             self._set_idle_status()
-            self._tracklist_painted_playlists = list(selected)
             return
-        same_playlists = prev_playlists == selected
-        restore: list[str] = []
-        if same_playlists and prev_refs:
-            want = {(r.folder, r.name, r.key) for r in prev_refs}
-            restore = [
-                iid
-                for iid, ref in self._tracklist_iids.items()
-                if (ref.folder, ref.name, ref.key) in want
-            ]
+        # A newly listed playlist starts with every shown track selected.
+        for pair, keys in self._shown_track_keys().items():
+            self._track_selection.setdefault(pair, keys)
         self._tracklist_selecting = True
         try:
-            if not same_playlists or not had_leaves:
-                if leaf_iids:
-                    self.tracklist_tree.selection_set(leaf_iids)
-            elif restore:
-                self.tracklist_tree.selection_set(restore)
-            else:
-                self.tracklist_tree.selection_set(())
+            self.tracklist_tree.selection_set(
+                [
+                    iid
+                    for iid, ref in self._tracklist_iids.items()
+                    if ref.key in self._track_selection[(ref.folder, ref.name)]
+                ]
+            )
         finally:
             self._tracklist_selecting = False
-        self._tracklist_painted_playlists = list(selected)
         self._sync_tracklist_header_highlights()
         self._set_idle_status(self._tracklist_selection_summary())
         if self._tracklist_sort_column is not None:
@@ -684,6 +781,14 @@ class PlaylistsMixin:
 
         for iid in self.playlist_tree.selection():
             collect_from_iid(iid)
+        if self._hidden_playlist_selection:
+            for pair in self._hidden_playlist_selection:
+                add_playlist(*pair)
+            order = {
+                (entry.folder, entry.name): index
+                for index, entry in enumerate(self._playlist_entries)
+            }
+            chosen.sort(key=lambda pair: order.get(pair, len(order)))
 
         if unique_names:
             names = [name for _folder, name in chosen]

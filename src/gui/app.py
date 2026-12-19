@@ -87,6 +87,10 @@ class ConverterApp(ImportEditMixin, ConvertFlowMixin, PlaylistsMixin, ShellMixin
         self._copy_status_clear_id: str | None = None
         self._documents_accessible = False
         self._source_root = None
+        self._loaded_xml_path: Path | None = None
+        self._xml_load_error = ""
+        # (folder, shown name) -> real name, for same-named playlists in a folder
+        self._ambiguous_playlists: dict[tuple[str, str], str] = {}
         self._view_root = None
         self._import_edit_draft = None
         self._import_edit_selection_snapshot: tuple[tuple[str, str], ...] = ()
@@ -99,7 +103,10 @@ class ConverterApp(ImportEditMixin, ConvertFlowMixin, PlaylistsMixin, ShellMixin
         # (folder, name) -> open state for tracklist playlist groups
         self._tracklist_group_open: dict[tuple[str, str], bool] = {}
         self._tracklist_group_iids: dict[str, tuple[str, str]] = {}
-        self._tracklist_painted_playlists: list[tuple[str, str]] = []
+        # Selection survives filtering: chosen playlists hidden by the search, and
+        # chosen track keys per selected playlist (including filtered-out rows).
+        self._hidden_playlist_selection: list[tuple[str, str]] = []
+        self._track_selection: dict[tuple[str, str], set[str]] = {}
         self._tracklist_selecting = False
         self._playlist_selecting = False
         self._tracklist_tech_gen = 0

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import copy
+import os
+import re
 import unicodedata
 import xml.etree.ElementTree as ET
 from collections import Counter
@@ -335,7 +337,8 @@ def collection_indexes(root: ET.Element) -> tuple[dict[str, ET.Element], dict[st
     return by_id, by_location
 
 
-def decode_location(url: str) -> Path | None:
+def decode_location(url: str, *, windows: bool = os.name == "nt") -> Path | None:
+    """Decode a Rekordbox file URL; *windows* handles drive and UNC paths."""
     if not url:
         return None
     rest: str | None = None
@@ -343,6 +346,8 @@ def decode_location(url: str) -> Path | None:
         rest = url[len("file://localhost") :]
     elif url.startswith("file://"):
         rest = url[len("file://") :]
+        if windows and not rest.startswith("/"):
+            rest = "//" + rest  # file://server/share/... is a UNC path
     else:
         return None
     if not rest:
@@ -351,6 +356,8 @@ def decode_location(url: str) -> Path | None:
     if not path.startswith("/"):
         # file://localhost/C:/... already has a slash before the drive.
         return None
+    if windows and re.match(r"/[A-Za-z]:", path):
+        path = path[1:]
     return Path(path)
 
 

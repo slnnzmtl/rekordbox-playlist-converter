@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 import threading
 import time
@@ -20,6 +21,9 @@ from version import __version__
 
 INGEST_URL = "https://analytics.slnnzmtl.xyz/v1/events"
 POST_TIMEOUT_SECONDS = 2.0
+# A CLI exit starts no new POST after this; one already running may add
+# POST_TIMEOUT_SECONDS.
+SYNC_FLUSH_SECONDS = 4.0
 _OUTCOME_MAX = 10000
 _USER_AGENT = "rekordbox-playlist-converter"
 _QUEUE_VERSION = 1
@@ -55,7 +59,9 @@ def _rekordbox_version(source_root: ET.Element | None) -> str:
     product = source_root.find("PRODUCT")
     if product is None:
         return ""
-    return product.get("Version") or ""
+    # The XML is user-editable: never forward anything but a version number.
+    version = product.get("Version") or ""
+    return version if re.fullmatch(r"[0-9.]{1,20}", version) else ""
 
 
 def _count_input_file_types(source_paths) -> dict[str, int]:
@@ -225,12 +231,15 @@ def _pop_head_if_matches(head: dict[str, Any], config_path=None) -> None:
     _write_queue(events[1:], config_path)
 
 
-def _flush_queue(config_path=None) -> None:
+def _flush_queue(config_path=None, *, deadline: float | None = None) -> None:
     global _flush_in_flight
     path = _prefs_path(config_path)
     failed = False
     try:
         while True:
+            if deadline is not None and time.monotonic() >= deadline:
+                failed = True
+                return
             with _queue_lock:
                 if not analytics_enabled(config_path=path):
                     return
@@ -241,8 +250,12 @@ def _flush_queue(config_path=None) -> None:
             if result == POST_RETRY:
                 failed = True
                 return
-            with _queue_lock:
-                _pop_head_if_matches(head, path)
+            try:
+                with _queue_lock:
+                    _pop_head_if_matches(head, path)
+            except OSError:
+                failed = True  # cannot dequeue: do not send it again and again
+                return
     finally:
         with _queue_lock:
             _flush_in_flight = False
@@ -275,7 +288,7 @@ def _flush_sync(config_path=None) -> None:
     path = _prefs_path(config_path)
     # Wait for any daemon flush started earlier in this process (e.g. CLI
     # flush_pending on startup) so we do not no-op while _flush_in_flight.
-    deadline = time.monotonic() + POST_TIMEOUT_SECONDS + 1.0
+    deadline = time.monotonic() + SYNC_FLUSH_SECONDS
     while time.monotonic() < deadline:
         with _queue_lock:
             busy = _flush_in_flight
@@ -290,7 +303,7 @@ def _flush_sync(config_path=None) -> None:
         if _peek_head(path) is None:
             return
         _flush_in_flight = True
-    _flush_queue(path)
+    _flush_queue(path, deadline=deadline)
 
 
 def enqueue(payload: dict[str, Any], *, config_path=None) -> None:
@@ -390,6 +403,10 @@ def report_failure(*, surface: str, reason: str, config_path=None) -> None:
         with _queue_lock:
             _append_event(payload, path)
     except OSError:
+        return
+    if surface != "cli":
+        # The GUI reports from the Tk main thread: never wait on the network.
+        _start_flush(path)
         return
     # Sync flush: CLI can exit immediately after a failed job and would kill a
     # daemon flush thread before POST completes (event stuck in the local queue).

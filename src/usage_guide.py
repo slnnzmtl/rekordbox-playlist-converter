@@ -158,10 +158,10 @@ outside the app), insufficient disk space, or nothing to convert (sources
 missing). Gatekeeper: right-click → Open. Do not delete only the manifest.
 
 Network: Help → Check for Updates… may contact GitHub Releases on launch.
-Anonymous usage analytics is optional (Welcome checkbox is checked by
-default; uncheck it or use Help → Share anonymous usage analytics). No
-track titles, artists, paths, playlist names, XML, accounts, or session
-ids are sent.
+Anonymous usage analytics is optional (the Welcome checkbox is checked by
+default; uncheck it or use Help → Share anonymous usage analytics). No track titles, artists,
+paths, playlist names, XML, or accounts are sent; events carry a random
+install id.
 
 More detail and screenshots: USAGE.md in the project (or on GitHub).
 """

@@ -30,6 +30,87 @@ class WavInfo:
     sub_format: bytes | None = None
 
 
+# Sizes written by streaming encoders that never patched the header (ffmpeg and
+# others near 4 GiB or 2 GiB; sox writes 0x7F000000-based AIFF sizes).
+_STREAMED_WAV_SIZE_MIN = 0x7FFFF000
+_STREAMED_AIFF_SIZE_MIN = 0x7F000000
+# Headers overstating the data by a few bytes are common and lose no audio.
+_TRUNCATION_TOLERANCE_S = 0.05
+
+
+@dataclass(frozen=True)
+class PcmExtent:
+    """Audio bytes a WAV/RF64/AIFF header declares versus what the file holds."""
+
+    declared: int
+    available: int
+    bytes_per_second: int
+    streamed: bool
+
+    @property
+    def is_truncated(self) -> bool:
+        missing = self.declared - self.available
+        allowed = self.bytes_per_second * _TRUNCATION_TOLERANCE_S
+        return not self.streamed and missing > allowed
+
+
+def pcm_extent(path: Path) -> PcmExtent | None:
+    """Measure the audio chunk, tolerating one that runs past EOF.
+
+    None when *path* is not RIFF/RF64/AIFF or has no audio chunk.
+    """
+    try:
+        with path.open("rb") as fp:
+            header = fp.read(12)
+            if len(header) < 12:
+                return None
+            magic, form = header[0:4], header[8:12]
+            big = magic == b"FORM" and form in (b"AIFF", b"AIFC")
+            if not big and (magic not in (b"RIFF", b"RF64", b"BW64") or form != b"WAVE"):
+                return None
+            fp.seek(0, 2)
+            file_len = fp.tell()
+            rate = 44100 * 2 * 2
+            size64: int | None = None
+            offset = 12
+            while offset + 8 <= file_len:
+                fp.seek(offset)
+                cid, size = struct.unpack(">4sI" if big else "<4sI", fp.read(8))
+                offset += 8
+                if cid == b"fmt " and size >= 16:
+                    rate = struct.unpack_from("<I", fp.read(16), 8)[0] or rate
+                elif cid == b"COMM" and size >= 18:
+                    comm = fp.read(18)
+                    channels, _frames, bits = struct.unpack_from(">hIh", comm)
+                    exponent, mantissa = struct.unpack_from(">HQ", comm, 8)
+                    hz = mantissa * 2.0 ** ((exponent & 0x7FFF) - 16383 - 63)
+                    rate = int(hz * channels * ((bits + 7) // 8)) or rate
+                elif cid == b"ds64" and size >= 16:
+                    size64 = struct.unpack_from("<Q", fp.read(16), 8)[0]
+                elif cid == b"SSND":
+                    return PcmExtent(
+                        declared=max(size - 8, 0),
+                        available=max(min(size, file_len - offset) - 8, 0),
+                        bytes_per_second=rate,
+                        streamed=size >= _STREAMED_AIFF_SIZE_MIN,
+                    )
+                elif cid == b"data":
+                    streamed = size >= _STREAMED_WAV_SIZE_MIN
+                    if streamed and size64 is not None:
+                        size = size64
+                        streamed = size == 0 or size >= 2**63
+                    return PcmExtent(
+                        declared=size,
+                        available=min(size, file_len - offset),
+                        bytes_per_second=rate,
+                        streamed=streamed,
+                    )
+                offset += size + (size % 2)
+    except (OSError, struct.error, OverflowError):
+        return None
+    return None
+
+
 def parse_wav_info(path: Path) -> WavInfo:
     """Parse RIFF/WAVE chunk layout and the primary fmt fields.
 

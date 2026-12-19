@@ -125,6 +125,7 @@ class ImportEditMixin:
             self.playlist_tree.delete(*self.playlist_tree.get_children())
             self._playlist_entries = []
             self._playlist_iids = {}
+            self._hidden_playlist_selection = []
             self._refresh_tracklist_preview()
         self._sync_import_edit_chrome()
         self._set_idle_status()
@@ -200,6 +201,11 @@ class ImportEditMixin:
         return not self._import_edit_active()
 
     def _on_playlist_context_menu(self, event: tk.Event) -> None:
+        if self._busy:
+            return
+        # Reached instead of the Button-1 handler on Control-click, which Tk
+        # treats as a plain click on macOS.
+        self._forget_hidden_playlists(event)
         if not self._import_edit_active():
             return
         row = self.playlist_tree.identify_row(event.y)
@@ -224,13 +230,16 @@ class ImportEditMixin:
             menu.grab_release()
 
     def _on_tracklist_context_menu(self, event: tk.Event) -> None:
-        if not self._import_edit_active():
+        if self._busy:
             return
         row = self.tracklist_tree.identify_row(event.y)
         if not row or row not in self._tracklist_iids:
             return
         if row not in set(self.tracklist_tree.selection()):
+            self._forget_hidden_tracks(event)
             self.tracklist_tree.selection_set(row)
+        if not self._import_edit_active():
+            return
         menu = tk.Menu(self.root, tearoff=0)
         path = self._tracklist_paths.get(row)
         if path is not None:

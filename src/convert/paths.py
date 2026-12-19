@@ -100,6 +100,18 @@ def _clean_path_component(value: str) -> str:
     return name
 
 
+# Filesystems cap one name at 255 bytes; leave room for " (n)", the extension
+# and the "~" sidecar used while rewriting.
+MAX_STEM_BYTES = 235
+
+
+def _cap_stem(stem: str) -> str:
+    raw = stem.encode("utf-8")
+    if len(raw) <= MAX_STEM_BYTES:
+        return stem
+    return raw[:MAX_STEM_BYTES].decode("utf-8", errors="ignore").rstrip(" .")
+
+
 def sanitize_path_component(value: str, *, fallback: str) -> str:
     """NFC-normalize and make a single path component filesystem-safe."""
     return (
@@ -125,7 +137,7 @@ def preferred_relative_dest(
         track_el.get("Name") or "",
         fallback=stem_fallback or "Unknown Track",
     )
-    return f"{fmt}/{artist} - {name}{ext}"
+    return f"{fmt}/{_cap_stem(f'{artist} - {name}')}{ext}"
 
 
 def format_dir_name(output_format: str) -> str:
@@ -172,6 +184,8 @@ def target_from_stream(
     bits = bits_from_raw_sample(stream)
     if bits is None and fmt in ("s24", "s24p", "s32", "s32p"):
         bits = 24 if "24" in fmt else 32
+    if bits is None and fmt in ("flt", "fltp", "dbl", "dblp"):
+        bits = 24  # float carries at least 24 bits of precision
     if bits is None:
         name = str(stream.get("codec_name") or "")
         if "16" in name:
@@ -205,18 +219,21 @@ def target_from_stream(
 
 
 def parse_duration_seconds(probe: dict) -> float | None:
-    """Extract duration from ffprobe JSON; invalid/non-finite/negative → None."""
-    fmt = probe.get("format") or {}
-    raw = fmt.get("duration") if isinstance(fmt, dict) else None
-    if raw is None or raw == "":
-        return None
-    try:
-        value = float(raw)
-    except (TypeError, ValueError):
-        return None
-    if not math.isfinite(value) or value < 0:
-        return None
-    return value
+    """Audio duration from ffprobe JSON; invalid/non-finite/negative → None.
+
+    The audio stream wins over the container, which spans every stream (an
+    .m4a can carry a longer video track).
+    """
+    streams = probe.get("streams") or [{}]
+    for section in (streams[0], probe.get("format")):
+        raw = section.get("duration") if isinstance(section, dict) else None
+        try:
+            value = float(raw)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(value) and value >= 0:
+            return value
+    return None
 
 
 def _format_size_mb(nbytes: int, *, approximate: bool = False) -> str:

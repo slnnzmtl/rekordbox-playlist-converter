@@ -683,7 +683,7 @@ class EnableAnalyticsTests(unittest.TestCase):
 
     def test_report_failure_enqueues_when_consent_on(self) -> None:
         """Given analytics on with install_id: When report_failure runs:
-        Then conversion_failed is appended and flushed synchronously."""
+        Then conversion_failed is appended and flushed off the Tk thread."""
         import analytics
         from gui_prefs import save_preferences
 
@@ -701,10 +701,13 @@ class EnableAnalyticsTests(unittest.TestCase):
 
             with patch.object(analytics, "default_config_path", return_value=config), patch.object(
                 analytics, "_append_event", side_effect=capture
-            ) as append, patch.object(analytics, "_flush_sync") as flush:
+            ) as append, patch.object(
+                analytics, "_flush_sync"
+            ) as sync, patch.object(analytics, "_start_flush") as background:
                 analytics.report_failure(surface="gui", reason="config")
             append.assert_called_once()
-            flush.assert_called_once()
+            background.assert_called_once()
+            sync.assert_not_called()
             self.assertEqual(len(posted), 1)
             self.assertEqual(posted[0]["event"], "conversion_failed")
             self.assertEqual(posted[0]["reason"], "config")
@@ -733,6 +736,74 @@ class EnableAnalyticsTests(unittest.TestCase):
             queue_path = config.parent / "analytics_queue.json"
             data = json.loads(queue_path.read_text(encoding="utf-8"))
             self.assertEqual(data["events"], [])
+
+    def test_sync_flush_stops_at_total_deadline(self) -> None:
+        """Given a long queue and slow POSTs: When a CLI failure is reported:
+        Then flushing stops at the total budget and the rest stays queued."""
+        import analytics
+        from gui_prefs import save_preferences
+
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "preferences.json"
+            install_id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+            save_preferences(analytics="on", install_id=install_id, config_path=config)
+            for _ in range(5):
+                analytics._append_event(
+                    build_failure_payload(
+                        surface="cli", install_id=install_id, reason="encode"
+                    ),
+                    config,
+                )
+            now = [0.0]
+
+            def slow_post(_payload: dict) -> str:
+                now[0] += 2.0
+                return analytics.POST_OK
+
+            with patch.object(analytics, "post_event", side_effect=slow_post) as post, (
+                patch.object(analytics.time, "monotonic", side_effect=lambda: now[0])
+            ):
+                analytics.report_failure(
+                    surface="cli", reason="config", config_path=config
+                )
+            self.assertEqual(post.call_count, 2)
+            self.assertEqual(len(analytics._load_queue(config)), 4)
+
+    def test_event_is_not_resent_when_queue_cannot_be_updated(self) -> None:
+        import analytics
+        from gui_prefs import save_preferences
+
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "preferences.json"
+            install_id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+            save_preferences(analytics="on", install_id=install_id, config_path=config)
+            analytics._append_event(
+                build_failure_payload(
+                    surface="gui", install_id=install_id, reason="encode"
+                ),
+                config,
+            )
+            with patch.object(
+                analytics, "post_event", return_value=analytics.POST_OK
+            ) as post, patch.object(
+                analytics, "_write_queue", side_effect=OSError("read-only")
+            ), patch.object(analytics, "_start_flush") as again:
+                analytics._flush_queue(config)
+            post.assert_called_once()
+            again.assert_not_called()
+
+    def test_rekordbox_version_sends_only_version_numbers(self) -> None:
+        import analytics
+        import xml.etree.ElementTree as ET
+
+        def version_of(value: str) -> str:
+            root = ET.Element("DJ_PLAYLISTS")
+            ET.SubElement(root, "PRODUCT", {"Version": value})
+            return analytics._rekordbox_version(root)
+
+        self.assertEqual(version_of("7.2.18"), "7.2.18")
+        self.assertEqual(version_of("/Users/someone/private"), "")
+        self.assertEqual(version_of("1" * 21), "")
 
     def test_queue_accepts_conversion_failed_event(self) -> None:
         """Given a conversion_failed payload: When enqueue fails to POST: Then

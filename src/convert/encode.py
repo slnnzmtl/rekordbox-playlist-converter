@@ -15,18 +15,28 @@ from cdj_aiff import (
     is_canonical_aiff_output,
     is_cdj_safe_aiff,
     normalize_aiff_audio_chunks,
+    parse_aiff_audio,
     write_aiff_id3,
 )
 from cdj_wav import (
     CDJ_SAFE_CHANNELS,
     is_cdj_safe_wav,
     rewrite_wav_pcm,
+    pcm_extent,
 )
 from cli_error import CancelledError, CliError
 from convert.format_policy import pcm_codec_for_depth
 from convert.quality import coerce_output_format
 
 _COPY_CHUNK_SIZE = 1024 * 1024
+
+# Allowed gap between the probed source duration and the encoded audio. ffmpeg
+# exits 0 after decode errors, so a short output is how damage shows up. Decode
+# errors alone are not fatal: an ID3v1 tag after a FLAC stream reports one too,
+# without losing audio. One lost FLAC frame can be as short as a few ms.
+_SHORT_OUTPUT_TOLERANCE_S = 1.0
+_SHORT_OUTPUT_TOLERANCE_WITH_ERRORS_S = 0.05
+_SHORT_OUTPUT_TOLERANCE_FLAC_ERRORS_S = 0.002
 
 
 def _unlink_quiet(path: Path) -> None:
@@ -88,6 +98,58 @@ def copy_wav_atomic(
         raise
 
 
+def _output_duration_s(
+    path: Path, *, is_aiff: bool, bit_depth: int, sample_rate: int
+) -> float:
+    if is_aiff:
+        frames = parse_aiff_audio(path).sample_frames
+    else:
+        extent = pcm_extent(path)
+        block_align = CDJ_SAFE_CHANNELS * (bit_depth // 8)
+        frames = extent.available // block_align if extent is not None else 0
+    return frames / sample_rate
+
+
+def _check_complete_decode(
+    source: Path,
+    out: Path,
+    *,
+    is_aiff: bool,
+    bit_depth: int,
+    sample_rate: int,
+    expected_duration: float | None,
+    stderr: str,
+) -> None:
+    """Raise when ffmpeg stopped early on a damaged source but exited 0."""
+    if "CRC error" in stderr:
+        raise CliError(f"source looks damaged: {source}: {stderr.splitlines()[0]}")
+    if expected_duration is None:
+        # Nothing to measure against, so judge by the messages. Bytes after the
+        # last frame (a tag) are reported as "invalid sync code".
+        if "Decoding error" in stderr and "invalid sync code" not in stderr:
+            raise CliError(
+                f"source looks damaged or truncated: {source}: "
+                f"{stderr.splitlines()[0]}"
+            )
+        return
+    actual = _output_duration_s(
+        out, is_aiff=is_aiff, bit_depth=bit_depth, sample_rate=sample_rate
+    )
+    if "[flac @" in stderr:
+        tolerance = _SHORT_OUTPUT_TOLERANCE_FLAC_ERRORS_S
+    elif stderr:
+        tolerance = _SHORT_OUTPUT_TOLERANCE_WITH_ERRORS_S
+    else:
+        tolerance = _SHORT_OUTPUT_TOLERANCE_S
+    if expected_duration - actual <= tolerance:
+        return
+    detail = f" ({stderr.splitlines()[0]})" if stderr else ""
+    raise CliError(
+        f"source looks damaged or truncated: {source}: decoded {actual:.1f}s "
+        f"of {expected_duration:.1f}s{detail}"
+    )
+
+
 def run_ffmpeg(
     source: Path,
     dest: Path,
@@ -99,6 +161,7 @@ def run_ffmpeg(
     cancel_event: threading.Event | None = None,
     convert_workers: int = 1,
     output_format: str = "wav",
+    expected_duration: float | None = None,
 ) -> None:
     """Encode dest as PCM WAV or AIFF at the planned depth/rate (no ID3)."""
     exe = ffmpeg_tools.tool_path("ffmpeg")
@@ -126,11 +189,20 @@ def run_ffmpeg(
             if codec in ("pcm_s16le", "pcm_s24le")
             else pcm_codec_for_depth(depth, output_format="wav")
         )
+    extent = pcm_extent(source)
+    if extent is not None and extent.is_truncated:
+        raise CliError(
+            f"source looks damaged or truncated: {source}: "
+            "file is shorter than its header says"
+        )
     dest.parent.mkdir(parents=True, exist_ok=True)
     out_tmp = _temp_beside(dest, aiff=is_aiff)
     cmd = [
         exe,
+        "-nostdin",
         "-y" if force or dest.exists() else "-n",
+        "-err_detect",
+        "crccheck",
         "-i",
         str(source),
         "-vn",
@@ -161,9 +233,11 @@ def run_ffmpeg(
         try:
             proc = subprocess.Popen(
                 cmd,
+                stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
+                errors="replace",
             )
         except FileNotFoundError as exc:
             raise CliError(
@@ -197,6 +271,16 @@ def run_ffmpeg(
                 raise CliError(
                     f"ffmpeg produced a non-CDJ-safe WAV for {source}: {dest}"
                 )
+        if extent is None:  # WAV/AIFF were already measured from their header
+            _check_complete_decode(
+                source,
+                out_tmp,
+                is_aiff=is_aiff,
+                bit_depth=depth,
+                sample_rate=rate,
+                expected_duration=expected_duration,
+                stderr=(stderr or "").strip(),
+            )
         os.replace(out_tmp, dest)
     except Exception:
         _unlink_quiet(out_tmp)
@@ -217,6 +301,7 @@ def write_aiff_output(
     cover_lock: threading.Lock | None = None,
     cover_lookup=None,
     convert_workers: int = 1,
+    expected_duration: float | None = None,
 ) -> None:
     """Atomically write AIFF: PCM then ID3, validate, os.replace.
 
@@ -249,6 +334,7 @@ def write_aiff_output(
                 cancel_event=cancel_event,
                 convert_workers=convert_workers,
                 output_format="aiff",
+                expected_duration=expected_duration,
             )
             if not is_cdj_safe_aiff(tmp, bit_depth=bit_depth, sample_rate=sample_rate):
                 raise CliError(f"AIFF audio stage failed for {source}")

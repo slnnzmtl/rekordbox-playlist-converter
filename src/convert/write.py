@@ -713,6 +713,7 @@ def execute_item(
                 cover_cache=ctx.plan.cover_cache,
                 cancel_event=ctx.cancel_event,
                 cover_lock=ctx.cover_lock,
+                expected_duration=item.duration_seconds,
             )
             with ctx.stats_lock:
                 ctx.stats.converted += 1
@@ -734,6 +735,7 @@ def execute_item(
                 bit_depth=item.bit_depth,
                 cancel_event=ctx.cancel_event,
                 output_format=item.output_format,
+                expected_duration=item.duration_seconds,
             )
             with ctx.stats_lock:
                 ctx.stats.converted += 1

@@ -17,6 +17,7 @@ FFPROBE_TIMEOUT_S = 60
 FFMPEG_SOXR_TIMEOUT_S = 15
 FFMPEG_CONVERT_TIMEOUT_S = 600
 FFMPEG_COVER_TIMEOUT_S = 30
+WAIT_POLL_S = 0.05
 
 CODEC_BY_DEPTH = {
     16: "pcm_s16le",
@@ -64,9 +65,14 @@ def wait_proc(
     timeout_s: float,
     cancel_message: str,
 ) -> tuple[str, str]:
+    """Wait for *proc*, draining its pipes so heavy stderr cannot block it."""
     deadline = time.monotonic() + timeout_s
     try:
-        while proc.poll() is None:
+        while True:
+            try:
+                return proc.communicate(timeout=WAIT_POLL_S)
+            except subprocess.TimeoutExpired:
+                pass
             if cancel_event is not None and cancel_event.is_set():
                 _kill_proc_drain(proc)
                 raise CancelledError(cancel_message)
@@ -75,8 +81,6 @@ def wait_proc(
                 raise subprocess.TimeoutExpired(
                     getattr(proc, "args", "") or "", timeout_s
                 )
-            time.sleep(0.05)
-        return proc.communicate()
     except (CancelledError, subprocess.TimeoutExpired):
         raise
     except Exception:
@@ -102,7 +106,7 @@ def run_ffprobe(
         "-select_streams",
         "a:0",
         "-show_entries",
-        "stream=codec_name,sample_fmt,sample_rate,channels,bits_per_raw_sample",
+        "stream=codec_name,sample_fmt,sample_rate,channels,bits_per_raw_sample,duration",
         "-show_entries",
         "format=format_name,duration",
         "-of",
@@ -112,9 +116,11 @@ def run_ffprobe(
     try:
         proc = subprocess.Popen(
             cmd,
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            errors="replace",
         )
     except FileNotFoundError as exc:
         raise CliError(
@@ -192,6 +198,7 @@ def ffmpeg_supports_soxr() -> bool:
     try:
         proc = subprocess.run(
             [exe, "-hide_banner", "-filters"],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             check=False,

@@ -13,7 +13,7 @@ Screenshots below are from the **2.0.0** UI. Get the app from [GitHub Releases](
 1. Get **Simple Rekordbox Converter.app** (universal2) for **2.0.0** from [GitHub Releases](https://github.com/slnnzmtl/rekordbox-playlist-converter/releases/tag/v2.0.0), or build this repository (README → Build the .app).
 2. **First launch.** The app is ad-hoc signed. If Gatekeeper blocks it, right-click the `.app` → **Open**.
 3. **Documents access.** macOS may ask for Documents access. If you decline, the app still opens and defaults to `~/rekordbox-converter` (Browse… can prompt again later). With Documents allowed, the default output folder is `~/Documents/rekordbox-converter`.
-4. **Welcome.** On first launch, read the short guide and choose whether to share anonymous usage analytics (checkbox is **checked by default**). Continue, or open the full in-app guide.
+4. **Welcome.** On first launch, read the short guide and choose whether to share anonymous usage analytics (the checkbox is **checked by default**; uncheck it to stay off). Continue, or open the full in-app guide.
 
 ![Welcome dialog on first launch](docs/images/macos-app-v2/01-welcome.png)
 

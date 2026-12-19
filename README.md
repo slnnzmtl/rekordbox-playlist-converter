@@ -43,7 +43,7 @@ Quality flags are a **ceiling**, not a target: 16-bit tracks stay 16-bit; 44.1 k
 ![Conversion preview](docs/images/macos-app-v2/03-convert-preview.png)
 
 1. **Download / Open.** Ad-hoc signed: if Gatekeeper blocks it, right-click → **Open**. Documents access is optional (fallback `~/rekordbox-converter`).
-2. **Welcome & updates.** First-launch analytics checkbox is checked by default. Help → **Check for Updates…** may contact GitHub Releases (separate from analytics). See [SECURITY.md](SECURITY.md) and [Privacy](#privacy).
+2. **Welcome & updates.** The first-launch analytics checkbox is checked by default; uncheck it to stay off. Help → **Check for Updates…** may contact GitHub Releases (separate from analytics). See [SECURITY.md](SECURITY.md) and [Privacy](#privacy).
 3. **Export & convert.** Export the Rekordbox collection XML, select playlists/tracks, choose WAV or AIFF and a quality ceiling, then **Convert** (preview shows action, reason, quality, size; conflicts block overwrite).
 4. **Finish & import.** Cancel keeps written files; finish titles are Done / Partial / Failed / Cancelled. **Reveal output folder**, then in Rekordbox set **Imported Library** to `rekordbox-import.xml` and Import Playlist. **Edit** can safely remove playlists/tracks from a generated library.
 
@@ -132,7 +132,7 @@ Layout is `WAV|AIFF/<artist> - <track>` (no Album or quality directories). Assig
 
 The GUI **update check** may contact GitHub Releases on launch and via Help → **Check for Updates…** even when analytics is off.
 
-Analytics is optional. On first launch, Welcome’s checkbox is **checked by default**; Continue with it checked opts in. Uncheck it to stay off. Later: Help → **Share anonymous usage analytics**, or CLI `--analytics on` / `off`. Opting out again keeps your anonymous install id but stops further events.
+Analytics is optional. On first launch, Welcome’s checkbox is **checked by default**; Continue with it checked opts in. Uncheck it to stay off. Closing the dialog without choosing also leaves analytics off. Later: Help → **Share anonymous usage analytics**, or CLI `--analytics on` / `off`. Opting out again keeps your anonymous install id but stops further events.
 
 When enabled, the client may `POST` to `https://analytics.slnnzmtl.xyz/v1/events`:
 
@@ -140,7 +140,7 @@ When enabled, the client may `POST` to `https://analytics.slnnzmtl.xyz/v1/events
 - A **`conversion_completed`** event after a successful write (not dry-run, preview, cancel, Partial, or failure): app version, Rekordbox `PRODUCT@Version`, surface, selected format/quality ceiling, aggregate converted/copied/skipped/appended counts, aggregate `input_file_types` source-extension counts (no paths), plus the same install UUID.
 - A **`conversion_failed`** event after a failed conversion job (not dry-run, preview, cancel, or Partial): app version, surface, install UUID, and a closed `reason` (`xml_parse`, `encode`, `config`, or `unknown`) — no free-text messages or paths.
 
-It does **not** send track titles, artists, paths, playlist names, XML, accounts, devices, or session ids. Posts use a short timeout and never change conversion results. Failed sends are stored in `analytics_queue.json` next to preferences and retried while analytics stays on (the queue is kept, not sent, while opted out). Permanent HTTP 4xx responses drop that event so later queued events can still send. The ingest URL is public (no secret in the app). See also [SECURITY.md](SECURITY.md).
+It does **not** send track titles, artists, paths, playlist names, XML, or accounts. Events do carry the random install UUID, which links events from one installation. Posts use a short timeout and never change conversion results. Failed sends are stored in `analytics_queue.json` next to preferences and retried while analytics stays on (the queue is kept, not sent, while opted out). Permanent HTTP 4xx responses drop that event so later queued events can still send. The ingest URL is public (no secret in the app). See also [SECURITY.md](SECURITY.md).
 
 ## Tests
 

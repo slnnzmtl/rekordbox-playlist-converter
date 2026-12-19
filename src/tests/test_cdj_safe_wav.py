@@ -350,7 +350,7 @@ class RunFfmpegRewriteGateTests(unittest.TestCase):
                 def poll(self) -> int:
                     return self.returncode
 
-                def communicate(self) -> tuple[str, str]:
+                def communicate(self, timeout: float | None = None) -> tuple[str, str]:
                     return "", ""
 
                 def kill(self) -> None:

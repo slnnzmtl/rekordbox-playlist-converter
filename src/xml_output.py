@@ -257,13 +257,35 @@ def apply_xml(plan: Plan, success: set[tuple[str, str]]) -> PlaylistApplyResult:
         dest_to_id[item.dest_location] = tid
         by_location[item.dest_location] = clone
 
-    desired: list[str] = []
-    for item in plan.tracks:
-        if item.dest_location not in dest_to_id:
-            continue
-        desired.append(dest_to_id[item.dest_location])
-    if not desired:
+    if not any(item.dest_location in dest_to_id for item in plan.tracks):
         return PlaylistApplyResult(fully_synced=False)
+
+    # Source gone (e.g. drive unplugged) but already converted: keep the entry.
+    retained: dict[int, list[str]] = {}
+    for entry in plan.retained:
+        kept = by_location.get(entry.dest_location)
+        if kept is None:
+            try:
+                kept = clone_track(
+                    entry.source_el,
+                    str(next_id),
+                    entry.dest_path,
+                    entry.dest_location,
+                    output_format=plan.output_format,
+                )
+            except (CliError, OSError):
+                continue  # unreadable file: nothing safe to list
+            next_id += 1
+            collection.append(kept)
+            by_location[entry.dest_location] = kept
+        retained.setdefault(entry.index, []).append(kept.get("TrackID", ""))
+
+    desired: list[str] = []
+    for index, item in enumerate(plan.tracks):
+        desired.extend(retained.get(index, ()))
+        if item.dest_location in dest_to_id:
+            desired.append(dest_to_id[item.dest_location])
+    desired.extend(retained.get(len(plan.tracks), ()))
 
     wav_node, existed = find_or_create_wav_playlist(
         plan.output_root, plan.wav_playlist_name

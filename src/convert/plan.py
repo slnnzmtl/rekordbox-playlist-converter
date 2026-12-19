@@ -18,7 +18,12 @@ from convert.encode import (
     write_aiff_output as _encode_write_aiff_output,
 )
 from convert.format_policy import classify_source, inplace_noop_and_error
-from convert.models import MISSING_SOURCE_FILE_PREFIX, Plan, PlannedTrack
+from convert.models import (
+    MISSING_SOURCE_FILE_PREFIX,
+    Plan,
+    PlannedTrack,
+    RetainedTrack,
+)
 from convert.paths import (
     abs_path,
     format_media_dir,
@@ -163,6 +168,7 @@ def build_plan(
 
     planned: list[PlannedTrack] = []
     warnings: list[str] = []
+    retained: list[RetainedTrack] = []
     for el in tracks_el:
         loc = el.get("Location", "")
         source_path = decode_location(loc)
@@ -172,6 +178,18 @@ def build_plan(
         resolved = resolve_existing_file(source_path)
         if resolved is None:
             warnings.append(f"{MISSING_SOURCE_FILE_PREFIX}{source_path}")
+            kept = manifest.get_dest(source_key(source_path), output_format)
+            if kept is not None:
+                kept_path = wav_dir_abs.joinpath(*PurePosixPath(kept).parts)
+                if kept_path.is_file():
+                    retained.append(
+                        RetainedTrack(
+                            index=len(planned),
+                            source_el=el,
+                            dest_path=kept_path,
+                            dest_location=encode_location(kept_path),
+                        )
+                    )
             continue
         source_path = resolved
         preferred = preferred_relative_dest(
@@ -325,6 +343,7 @@ def build_plan(
         max_sample_rate=max_sample_rate,
         cover_cache=cover_cache,
         manifest=manifest,
+        retained=retained,
     )
     if errors:
         return plan, errors

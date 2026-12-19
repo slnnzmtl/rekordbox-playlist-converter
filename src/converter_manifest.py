@@ -672,7 +672,7 @@ def _path_is_writable_dir(path: Path) -> bool:
 
 def _parent_writable_for_create(path: Path) -> bool:
     """True if path can be created later (parent exists and is writable)."""
-    parent = path
+    parent = path.absolute()  # a relative path has no parent beyond "."
     while True:
         parent = parent.parent
         if parent == parent.parent:
@@ -877,6 +877,26 @@ def next_free_relative_dest(
         n += 1
 
 
+def _is_dead_reservation(
+    manifest: ConverterManifest,
+    source_key: str,
+    output_format: str,
+    dest: str,
+    wav_dir: Path,
+) -> bool:
+    """True for an over-long dest that was reserved but never written.
+
+    The byte limit differs by filesystem (APFS counts characters), so a long
+    name alone proves nothing: a finished or existing file keeps its dest.
+    """
+    if len(PurePosixPath(dest).name.encode("utf-8")) <= 255:
+        return False
+    record = manifest.tracks.get(source_key, {}).get(output_format, {})
+    if record.get("state") == "complete":
+        return False
+    return not os.path.exists(wav_dir.joinpath(*PurePosixPath(dest).parts))
+
+
 def reserve_relative_dest(
     manifest: ConverterManifest,
     *,
@@ -889,7 +909,9 @@ def reserve_relative_dest(
 ) -> str:
     """Return sticky dest for (source_key, format), reserving on first assign."""
     existing = manifest.get_dest(source_key, output_format)
-    if existing is not None:
+    if existing is not None and not _is_dead_reservation(
+        manifest, source_key, output_format, existing, wav_dir
+    ):
         return existing
     exclude = (source_key, output_format)
     dest = next_free_relative_dest(

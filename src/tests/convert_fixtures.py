@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import struct
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,7 +27,9 @@ class HangProc:
     def wait(self, timeout: float | None = None) -> int:
         return self.returncode if self.returncode is not None else -9
 
-    def communicate(self) -> tuple[str, str]:
+    def communicate(self, timeout: float | None = None) -> tuple[str, str]:
+        if timeout is not None and self.returncode is None:
+            raise subprocess.TimeoutExpired("hang", timeout)
         return "", ""
 
 

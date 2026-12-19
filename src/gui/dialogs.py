@@ -572,7 +572,8 @@ def show_welcome_dialog(
     """First-launch modal with short guide and analytics opt-in checkbox.
 
     Calls ``on_result(action, analytics_opt_in)`` where *action* is
-    ``"continue"`` or ``"guide"`` before destroying the dialog.
+    ``"continue"`` or ``"guide"`` before destroying the dialog. Dismissing it
+    (Escape or the close button) never opts in.
     """
     dlg, frm = make_dialog(parent, "Welcome", grab=True, resizable=True, padding=12)
     dlg.geometry("560x480")
@@ -586,7 +587,7 @@ def show_welcome_dialog(
     text.insert("1.0", guide_text.strip() + "\n")
     text.configure(state=tk.DISABLED)
 
-    opt_in = tk.BooleanVar(value=True)
+    opt_in = tk.BooleanVar(dlg, value=True)
     analytics = ttk.Frame(frm)
     analytics.grid(row=1, column=0, sticky="ew", pady=(12, 0))
     ttk.Checkbutton(
@@ -600,8 +601,8 @@ def show_welcome_dialog(
     privacy = ttk.Label(
         analytics,
         text=(
-            "No track titles, artists, paths, playlist names, XML, "
-            "accounts, or session ids are collected."
+            "No track titles, artists, paths, playlist names, XML, or "
+            "accounts are collected. Events carry a random install id."
         ),
         justify=tk.LEFT,
     )
@@ -623,6 +624,7 @@ def show_welcome_dialog(
     ).pack(side=tk.LEFT)
 
     def on_close() -> None:
+        opt_in.set(False)
         finish("continue")
 
     dlg.bind("<Return>", lambda _e: finish("continue"))

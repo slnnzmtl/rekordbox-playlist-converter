@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+Fixes planned for **2.0.1**.
+
+- Damaged sources fail with a clear error instead of producing a short file
+  that is then reused: FLAC/AIFF/WAV files cut short by more than 0.05 s and
+  FLAC frames that do not decode are detected. A FLAC that does not store its
+  length is judged by decode errors alone. Files converted by 2.0.0 are not
+  re-checked.
+- ffmpeg no longer reads the terminal, so a stray keypress cannot cut a track
+  short, and heavy ffmpeg error output no longer hangs a track until timeout.
+- 32/64-bit float sources convert at up to 24-bit (they dropped to 16-bit).
+- A track whose source is missing keeps its place in the generated playlist
+  while its converted file exists.
+- New output names are capped so long artist/title pairs fit the filesystem
+  limit. Files already converted under a longer name keep it.
+- CLI: the default `./output` folder is accepted on first run.
+- CLI on Windows: `file://localhost/C:/…` and UNC Locations are decoded
+  (covered by unit tests only; not yet run on Windows).
+- GUI: searching no longer shrinks the selection. Clearing a track search
+  restores the picked tracks, playlists stay selected across searches, and
+  adding a playlist keeps tracks picked in the others. Convert still acts on
+  the highlighted rows; a plain click or right-click still replaces the whole
+  selection. In Edit mode only playlists in view stay selected.
+- GUI: two playlists with the same name in one folder no longer break loading.
+  Later copies are labelled `#2`, and Convert asks you to rename one first.
+- GUI: Return in the Rekordbox XML field loads that file, and Convert loads an
+  edited path first instead of converting the previous file. A file that cannot
+  be loaded is reported in a dialog.
+- Closing the Welcome dialog without choosing now leaves analytics off (the
+  checkbox is still checked by default). Reporting never blocks the window, and only a plain version
+  number is taken from the XML. Docs now mention the random install id.
+
 ## 2.0.0
 
 First public release of the v2 workflow and **manifest v2**. Rollback: keep

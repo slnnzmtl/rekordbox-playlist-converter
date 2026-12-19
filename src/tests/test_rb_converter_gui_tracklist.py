@@ -304,7 +304,8 @@ class GuiTracklistTests(unittest.TestCase):
                 root.destroy()
 
     def test_track_search_filters_listed_rows_and_clears(self) -> None:
-        """Track search matches labels, format, and filename; clear restores."""
+        """Track search matches labels, format, and filename; clear restores
+        the rows and the selection they had before the search."""
         if not tk_available():
             self.skipTest("_tkinter not available")
 
@@ -360,11 +361,17 @@ class GuiTracklistTests(unittest.TestCase):
                         for r in preview.get_children(g)
                         if r in preview.selection()
                     ],
-                    ["Shogan - Revelation"],
+                    [
+                        "ABSL - Bestial",
+                        "Shogan - Revelation",
+                        "(missing track)",
+                        "ABSL - Bestial",
+                        "Ghost - NoLoc",
+                    ],
                 )
                 self.assertEqual(
                     app.status_var.get(),
-                    "1 unique tracks from 1 playlist",
+                    "4 unique tracks from 2 playlists",
                 )
         except tk.TclError:
             self.skipTest("tk.TclError: display not available")

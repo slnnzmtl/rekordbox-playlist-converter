@@ -68,6 +68,16 @@ class ItemResult:
     reason: str = ""  # classifier reason (e.g. not_converted, dest_missing)
 
 
+@dataclass(frozen=True)
+class RetainedTrack:
+    """Playlist entry whose source is missing but whose converted file exists."""
+
+    index: int  # position among Plan.tracks it comes before
+    source_el: ET.Element
+    dest_path: Path
+    dest_location: str
+
+
 @dataclass
 class Plan:
     playlist_name: str
@@ -86,6 +96,7 @@ class Plan:
     max_sample_rate: int = 48000
     cover_cache: dict[Path, bytes | None] = field(default_factory=dict)
     manifest: ConverterManifest | None = None
+    retained: list[RetainedTrack] = field(default_factory=list)
 
 
 @dataclass

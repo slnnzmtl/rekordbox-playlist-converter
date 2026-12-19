@@ -106,6 +106,22 @@ class CheckForUpdateTests(unittest.TestCase):
 
         self.assertTrue(result.is_up_to_date)
 
+    def test_foreign_release_url_falls_back_to_releases_page(self) -> None:
+        payload = {
+            "tag_name": "v9.0.0",
+            "html_url": "https://example.com/v9.0.0",
+            "draft": False,
+            "prerelease": False,
+            "body": "",
+        }
+        response = BytesIO(json.dumps(payload).encode())
+        with patch("update_check.urllib.request.urlopen", return_value=response):
+            result = check_for_update("1.0.0")
+        self.assertEqual(
+            result.release.html_url,
+            "https://github.com/slnnzmtl/rekordbox-playlist-converter/releases",
+        )
+
     def test_check_for_update_returns_error_on_network_failure(self) -> None:
         with patch(
             "update_check.urllib.request.urlopen",

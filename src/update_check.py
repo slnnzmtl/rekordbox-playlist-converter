@@ -16,6 +16,9 @@ LATEST_RELEASE_URL = (
 )
 
 
+RELEASES_PAGE_URL = f"https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/releases"
+
+
 @dataclass(frozen=True)
 class ReleaseInfo:
     version: str
@@ -78,10 +81,13 @@ def fetch_latest_release(timeout: float = 10.0) -> ReleaseInfo:
     if payload.get("draft") or payload.get("prerelease"):
         raise ValueError("Latest release is draft or prerelease")
     tag_name = str(payload["tag_name"])
+    html_url = str(payload.get("html_url") or "")
+    if not html_url.startswith(RELEASES_PAGE_URL + "/"):
+        html_url = RELEASES_PAGE_URL  # only ever open this project's releases
     return ReleaseInfo(
         version=_normalize_version(tag_name),
         tag_name=tag_name,
-        html_url=str(payload["html_url"]),
+        html_url=html_url,
         release_notes=_first_paragraph(str(payload.get("body") or "")),
     )
 

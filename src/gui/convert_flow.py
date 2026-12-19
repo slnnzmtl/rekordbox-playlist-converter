@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tkinter as tk
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -42,6 +43,7 @@ class _PrepareHandoff:
     max_bit_depth: int
     max_sample_rate: int
     xml_path: Path
+    source_root: ET.Element | None
 
 
 class ConvertFlowMixin:
@@ -63,10 +65,21 @@ class ConvertFlowMixin:
                 self.root, "Missing XML", "Choose a Rekordbox XML export."
             )
             return
+        if (
+            self._source_root is not None
+            and self._loaded_xml_path is not None
+            and Path(xml_s).expanduser() != self._loaded_xml_path
+        ):
+            # Path edited since loading: the lists on screen are another file's.
+            self._load_typed_xml()
+            return
         try:
             selected = self._selected_playlists(unique_names=False)
         except runtime.CliError as exc:
             runtime.show_centered_message(self.root, "Selection", str(exc))
+            return
+        if not selected and self._source_root is None:
+            self._load_typed_xml()  # typed or corrected, never loaded
             return
         if not selected:
             runtime.show_centered_message(
@@ -106,6 +119,16 @@ class ConvertFlowMixin:
                 self.root, "Selection", "Select at least one track."
             )
             return
+        for pair in selected:
+            original = self._ambiguous_playlists.get(pair)
+            if original is not None:
+                runtime.show_centered_message(
+                    self.root,
+                    "Selection",
+                    f"Two playlists in the same folder are named “{original}”. "
+                    "Rename one in Rekordbox, export the XML again, then convert.",
+                )
+                return
         names = [name for _folder, name in selected]
         dupe_error = runtime.duplicate_playlist_name_error(names)
         if dupe_error is not None:
@@ -135,6 +158,7 @@ class ConvertFlowMixin:
             max_bit_depth=max_bit_depth,
             max_sample_rate=max_sample_rate,
             xml_path=xml_path,
+            source_root=self._source_root,
         )
         runtime.threading.Thread(
             target=self._prepare_worker, args=(handoff,), daemon=True
@@ -142,10 +166,9 @@ class ConvertFlowMixin:
 
     def _prepare_worker(self, handoff: _PrepareHandoff) -> None:
         try:
-            # Reuse UI-loaded tree when it matches this convert's XML; else parse once.
-            loaded_xml = Path(self.xml_var.get().strip()).expanduser()
-            if self._source_root is not None and loaded_xml == handoff.xml_path:
-                source_root = self._source_root
+            # Reuse the UI-loaded tree; else parse once.
+            if handoff.source_root is not None:
+                source_root = handoff.source_root
             elif handoff.xml_path.is_file():
                 try:
                     source_root = runtime.load_dj_playlists(handoff.xml_path)

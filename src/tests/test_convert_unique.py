@@ -304,9 +304,9 @@ class XmlFixtureTests(XmlFixtureBase):
                 killed.append(True)
                 super().kill()
 
-            def communicate(self) -> tuple[str, str]:
+            def communicate(self, timeout: float | None = None) -> tuple[str, str]:
                 communicated.append(True)
-                return super().communicate()
+                return super().communicate(timeout)
 
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "src.flac"
@@ -445,7 +445,7 @@ class XmlFixtureTests(XmlFixtureBase):
             def poll(self) -> int | None:
                 return self.returncode
 
-            def communicate(self) -> tuple[str, str]:
+            def communicate(self, timeout: float | None = None) -> tuple[str, str]:
                 return "", ""
 
         with tempfile.TemporaryDirectory() as tmp:

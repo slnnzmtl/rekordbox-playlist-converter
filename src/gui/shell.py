@@ -146,6 +146,7 @@ class ShellMixin:
         _, self.xml_entry, xml_btns = path_row(
             frm, row=0, label="Rekordbox XML", textvariable=self.xml_var, pad=pad
         )
+        self.xml_entry.bind("<Return>", self._on_xml_entry_return, add="+")
         self.xml_browse_btn = ttk.Button(
             xml_btns,
             text="Browse…",
@@ -253,8 +254,11 @@ class ShellMixin:
         self.import_cancel_btn.pack_forget()
         self.import_edit_btn.pack_forget()
         self.playlist_tree.bind(
-            "<<Button-3>>", self._on_playlist_context_menu, add="+"
+            "<Button-3>", self._on_playlist_context_menu, add="+"
         )
+        for key in ("<Up>", "<Down>"):
+            self.playlist_tree.bind(key, self._on_playlist_arrow, add="+")
+            self.tracklist_tree.bind(key, self._on_tracklist_arrow, add="+")
         # macOS Ctrl-click and right-click.
         self.playlist_tree.bind(
             "<Button-2>", self._on_playlist_context_menu, add="+"
@@ -544,6 +548,21 @@ class ShellMixin:
             self._adopt_source_xml(Path(path))
             self._persist_output_preferences(include_source_xml=True)
 
+    def _on_xml_entry_return(self, _event: object = None) -> str:
+        if not self._busy and not self._import_edit_active():
+            self._load_typed_xml()
+        return "break"
+
+    def _load_typed_xml(self) -> None:
+        """Load the path typed in the XML field; say why when that fails."""
+        self._load_playlists()
+        if self._source_root is not None:
+            self._persist_output_preferences(include_source_xml=True)
+        elif self._xml_load_error:
+            runtime.show_centered_message(
+                self.root, "Cannot load XML", self._xml_load_error
+            )
+
     def _refresh_xml(self) -> None:
         if self._busy or self._import_edit_active():
             return
@@ -736,7 +755,9 @@ class ShellMixin:
         if self._source_root is not None:
             self.status_var.set("No playlists found in XML.")
             return
-        self.status_var.set("Choose a Rekordbox XML export.")
+        self.status_var.set(
+            self._xml_load_error or "Choose a Rekordbox XML export."
+        )
 
     def _clear_cancelled_status(self) -> None:
         self._cancelled_clear_id = None

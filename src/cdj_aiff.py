@@ -461,6 +461,7 @@ def extract_cover_jpeg(
         out = Path(tmp) / "cover.jpg"
         cmd = [
             exe,
+            "-nostdin",
             "-y",
             "-i",
             str(source),
@@ -474,9 +475,11 @@ def extract_cover_jpeg(
         try:
             proc = subprocess.Popen(
                 cmd,
+                stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
+                errors="replace",
             )
         except FileNotFoundError:
             return None

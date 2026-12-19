@@ -44,9 +44,9 @@ class SubprocessTimeoutTests(unittest.TestCase):
         communicated: list[bool] = []
 
         class FakeProc(_HangProc):
-            def communicate(self) -> tuple[str, str]:
+            def communicate(self, timeout: float | None = None) -> tuple[str, str]:
                 communicated.append(True)
-                return super().communicate()
+                return super().communicate(timeout)
 
         src = Path("/tmp/src.flac")
         dest = Path("/tmp/out.wav")
