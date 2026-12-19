@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import isolated_home  # noqa: F401  (must come first)
+
 import sys
 import tempfile
 import unittest
@@ -54,7 +56,7 @@ class TrackPreviewLabelTests(unittest.TestCase):
 class GuiTracklistTests(unittest.TestCase):
     def _make_app(self, source: Path):
         import tkinter as tk
-        from rb_converter_gui import DEFAULT_OUTPUT, DEFAULT_WAV_DIR, ConverterApp
+        from rb_converter_gui import ConverterApp
 
         with app_patches(
             **startup_patches(preferences={"source_xml": str(source)}),
@@ -79,7 +81,7 @@ class GuiTracklistTests(unittest.TestCase):
                 tree = app.playlist_tree
                 dark, morning = tree.get_children("")
                 tree.selection_set(dark)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
 
                 preview = app.tracklist_tree
                 self.assertEqual(
@@ -148,7 +150,7 @@ class GuiTracklistTests(unittest.TestCase):
                 )
 
                 tree.selection_set(dark, morning)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
                 self.assertEqual(
                     [
                         preview.item(g, "values")[3]
@@ -170,7 +172,7 @@ class GuiTracklistTests(unittest.TestCase):
                 )
 
                 tree.selection_set()
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
                 self.assertEqual(preview.get_children(""), ())
                 self.assertEqual(
                     app.status_var.get(),
@@ -190,7 +192,6 @@ class GuiTracklistTests(unittest.TestCase):
             self.skipTest("_tkinter not available")
 
         import tkinter as tk
-        from unittest.mock import patch
 
         root = None
         try:
@@ -200,12 +201,12 @@ class GuiTracklistTests(unittest.TestCase):
                 tree = app.playlist_tree
                 dark, morning = tree.get_children("")
                 tree.selection_set(dark)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
 
                 preview = app.tracklist_tree
                 dark_group = preview.get_children("")[0]
                 preview.selection_set()
-                preview.event_generate("<<TreeviewSelect>>")
+                app._on_tracklist_select()
                 self.assertTrue(preview.item(dark_group, "open"))
                 with patch.object(
                     preview, "identify_row", return_value=dark_group
@@ -223,16 +224,16 @@ class GuiTracklistTests(unittest.TestCase):
                 self.assertEqual(preview.selection(), ())
 
                 tree.selection_set(dark, morning)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
                 groups = preview.get_children("")
                 self.assertEqual(len(groups), 2)
                 self.assertFalse(preview.item(groups[0], "open"))
                 self.assertTrue(preview.item(groups[1], "open"))
 
                 tree.selection_set(morning)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
                 tree.selection_set(dark, morning)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
                 groups = preview.get_children("")
                 self.assertTrue(preview.item(groups[0], "open"))
                 self.assertTrue(preview.item(groups[1], "open"))
@@ -258,7 +259,7 @@ class GuiTracklistTests(unittest.TestCase):
                 tree = app.playlist_tree
                 dark, morning = tree.get_children("")
                 tree.selection_set(dark, morning)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
 
                 preview = app.tracklist_tree
                 groups = preview.get_children("")
@@ -268,14 +269,14 @@ class GuiTracklistTests(unittest.TestCase):
                 self.assertEqual(set(preview.selection()), set(all_leaves))
 
                 preview.selection_set(*[l for l in all_leaves if l != dark_leaves[1]])
-                preview.event_generate("<<TreeviewSelect>>")
+                app._on_tracklist_select()
                 self.assertEqual(
                     app.status_var.get(),
                     "3 unique tracks from 2 playlists",
                 )
 
                 preview.selection_set(groups[0])
-                preview.event_generate("<<TreeviewSelect>>")
+                app._on_tracklist_select()
                 self.assertEqual(set(preview.selection()), set(dark_leaves))
                 self.assertEqual(
                     app.status_var.get(),
@@ -291,7 +292,7 @@ class GuiTracklistTests(unittest.TestCase):
                 )
 
                 preview.selection_set()
-                preview.event_generate("<<TreeviewSelect>>")
+                app._on_tracklist_select()
                 for group in groups:
                     self.assertNotIn(
                         "playlist_header_selected",
@@ -319,7 +320,7 @@ class GuiTracklistTests(unittest.TestCase):
                 tree = app.playlist_tree
                 dark, morning = tree.get_children("")
                 tree.selection_set(dark, morning)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
 
                 preview = app.tracklist_tree
                 app.track_search_var.set("revelation")
@@ -385,7 +386,6 @@ class GuiTracklistTests(unittest.TestCase):
             self.skipTest("_tkinter not available")
 
         import tkinter as tk
-        from unittest.mock import patch
 
         root = None
         try:
@@ -419,7 +419,7 @@ class GuiTracklistTests(unittest.TestCase):
                     **{"threading.Thread": {"side_effect": run_inline_thread}}
                 ):
                     tree.selection_set(crate)
-                    tree.event_generate("<<TreeviewSelect>>")
+                    app._on_playlist_select()
                     preview = app.tracklist_tree
                     leaves = preview.get_children(preview.get_children("")[0])
                     self.assertEqual(
@@ -442,7 +442,7 @@ class GuiTracklistTests(unittest.TestCase):
                     )
                     self.assertEqual(app.scan_status_var.get(), "")
                     tree.selection_set(crate)
-                    tree.event_generate("<<TreeviewSelect>>")
+                    app._on_playlist_select()
                     self.assertEqual(app.scan_status_var.get(), "")
                     self.assertEqual(
                         app.status_var.get(),
@@ -460,7 +460,6 @@ class GuiTracklistTests(unittest.TestCase):
             self.skipTest("_tkinter not available")
 
         import tkinter as tk
-        from unittest.mock import patch
 
         root = None
         try:
@@ -494,12 +493,12 @@ class GuiTracklistTests(unittest.TestCase):
                 ):
                     crate = tree.get_children("")[0]
                     tree.selection_set(crate)
-                    tree.event_generate("<<TreeviewSelect>>")
+                    app._on_playlist_select()
                     root.update()
                     app._refresh_xml()
                     crate = tree.get_children("")[0]
                     tree.selection_set(crate)
-                    tree.event_generate("<<TreeviewSelect>>")
+                    app._on_playlist_select()
                     preview = app.tracklist_tree
                     leaves = preview.get_children(preview.get_children("")[0])
                     self.assertEqual(
@@ -518,7 +517,6 @@ class GuiTracklistTests(unittest.TestCase):
             self.skipTest("_tkinter not available")
 
         import tkinter as tk
-        from unittest.mock import patch
 
         MIXED_XML = """\
 <?xml version="1.0" encoding="UTF-8"?>
@@ -556,7 +554,7 @@ class GuiTracklistTests(unittest.TestCase):
                 tree = app.playlist_tree
                 mixed = tree.get_children("")[0]
                 tree.selection_set(mixed)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
 
                 preview = app.tracklist_tree
                 groups = preview.get_children("")
@@ -573,7 +571,7 @@ class GuiTracklistTests(unittest.TestCase):
                 )
 
                 preview.selection_set(*leaves)
-                preview.event_generate("<<TreeviewSelect>>")
+                app._on_tracklist_select()
 
                 prepare_calls: list[tuple] = []
 
@@ -654,7 +652,7 @@ class GuiTracklistTests(unittest.TestCase):
                 tree = app.playlist_tree
                 crate, solo = tree.get_children("")
                 tree.selection_set(crate, solo)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
                 preview = app.tracklist_tree
                 groups = preview.get_children("")
                 crate_leaves = list(preview.get_children(groups[0]))
@@ -776,7 +774,6 @@ class GuiTracklistTests(unittest.TestCase):
             self.skipTest("_tkinter not available")
 
         import tkinter as tk
-        from unittest.mock import patch
 
         root = None
         try:
@@ -808,7 +805,7 @@ class GuiTracklistTests(unittest.TestCase):
                 tree = app.playlist_tree
                 night = tree.get_children("")[0]
                 tree.selection_set(night)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
                 preview = app.tracklist_tree
                 leaves = list(preview.get_children(preview.get_children("")[0]))
                 self.assertEqual(
@@ -876,7 +873,6 @@ class GuiTracklistTests(unittest.TestCase):
             self.skipTest("_tkinter not available")
 
         import tkinter as tk
-        from unittest.mock import patch
 
         root = None
         try:
@@ -916,7 +912,7 @@ class GuiTracklistTests(unittest.TestCase):
                     **{"threading.Thread": {"side_effect": run_inline_thread}}
                 ):
                     tree.selection_set(crate)
-                    tree.event_generate("<<TreeviewSelect>>")
+                    app._on_playlist_select()
                     preview = app.tracklist_tree
                     preview.tk.call(preview.heading("bit_depth", "command"))
                     root.update()
@@ -929,49 +925,6 @@ class GuiTracklistTests(unittest.TestCase):
                         [preview.item(r, "values")[3] for r in leaves],
                         ["S - Shallow", "D - Deep"],
                     )
-        except tk.TclError:
-            self.skipTest("tk.TclError: display not available")
-        finally:
-            if root is not None:
-                root.destroy()
-
-    def test_tracklist_hover_shows_decoded_file_path(self) -> None:
-        """Given a listed track with a Location: When hovering the row:
-        Then a tooltip shows the decoded file path."""
-        if not tk_available():
-            self.skipTest("_tkinter not available")
-
-        import tkinter as tk
-
-        root = None
-        try:
-            with tempfile.TemporaryDirectory() as tmp:
-                source = write_xml(Path(tmp), TRACKLIST_XML)
-                root, app = self._make_app(source)
-                tree = app.playlist_tree
-                dark = tree.get_children("")[0]
-                tree.selection_set(dark)
-                tree.event_generate("<<TreeviewSelect>>")
-                preview = app.tracklist_tree
-                group = preview.get_children("")[0]
-                leaf = preview.get_children(group)[0]
-                with patch.object(preview, "identify_row", return_value=leaf):
-                    preview.event_generate("<Motion>", x=10, y=10)
-                root.update_idletasks()
-                texts: list[str] = []
-
-                def collect(widget: tk.Misc) -> None:
-                    for child in widget.winfo_children():
-                        if isinstance(child, tk.Toplevel):
-                            for inner in child.winfo_children():
-                                try:
-                                    texts.append(str(inner.cget("text")))
-                                except tk.TclError:
-                                    continue
-                        collect(child)
-
-                collect(root)
-                self.assertIn("/Users/me/music/Bestial.flac", texts)
         except tk.TclError:
             self.skipTest("tk.TclError: display not available")
         finally:

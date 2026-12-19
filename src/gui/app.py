@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import queue
 import tkinter as tk
 from pathlib import Path
 
@@ -30,6 +31,9 @@ class ConverterApp(ImportEditMixin, ConvertFlowMixin, PlaylistsMixin, ShellMixin
         documents_accessible: bool | None = None,
     ) -> None:
         self.root = root
+        self._ui_thread_id = runtime.threading.get_ident()
+        self._ui_queue: queue.SimpleQueue = queue.SimpleQueue()
+        self._drain_ui_queue()
         root.title(f"Simple Rekordbox Converter {__version__}")
         root.minsize(560, 480)
         bounds = active_display_bounds()

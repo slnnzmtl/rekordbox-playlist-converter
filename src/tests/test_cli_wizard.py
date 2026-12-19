@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import isolated_home  # noqa: F401  (must come first)
+
 import sys
 import tempfile
 import unittest
@@ -15,7 +17,7 @@ for _p in (_SRC, _TESTS):
 
 import ffmpeg_tools
 import rb_playlist_to_wav as rb
-from cli_error import CancelledError, CliError
+from cli_error import CancelledError
 import convert.format_policy
 import convert.plan
 from convert_fixtures import write_flac

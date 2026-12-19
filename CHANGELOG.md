@@ -1,5 +1,57 @@
 # Changelog
 
+## Unreleased
+
+- A track that cannot be read or converted (MP3, damaged file, streaming entry)
+  no longer stops the whole batch. The preview lists it with the reason, the
+  rest converts, and the report shows it as failed. A track converted earlier
+  keeps its place in the playlist.
+- Starting a conversion into a large output folder is much faster: the check
+  before writing took over two minutes at 4,000 files and is now instant.
+- Edit mode: when saving fails, the import XML is restored and Save can be
+  tried again. Audio that cannot be put back is kept, and the error says where.
+- Edit mode works when the output folder's accented name is spelled
+  differently in the XML and on disk.
+- Preferences written by a newer version are left alone, and the app says so
+  when a setting could not be saved. Unknown settings are kept, and a corrupt
+  file is moved to `preferences.json.corrupt`.
+- A converted file changed outside the app no longer blocks the whole run: choose
+  **Keep my file** or **Overwrite** in the preview, or `--on-conflict` in the
+  CLI. A kept file is never written to unless you choose Overwrite, and if that
+  run is cancelled or fails, the app asks again next time. Version
+  2.0.1 and older cannot open a library that has kept files.
+- Copying a library to a FAT32 or exFAT drive no longer marks every file as
+  changed.
+- Better sound when the sample rate is lowered: high frequencies no longer fold
+  back into the audible range. This takes a few seconds longer per hi-res track.
+- 24-bit tracks converted to 16-bit are dithered, which removes distortion in
+  quiet passages. 16-bit tracks that keep their sample rate are still copied
+  exactly.
+- Mono tracks are no longer 3 dB quieter than the original.
+- These changes apply to new conversions; files you already converted stay as
+  they are. The CLI `--force` option converts them again.
+- The bundled ffmpeg is a fixed release (9.1) with verified checksums.
+- Running the app from source with Tk 9 (Homebrew and newer Python builds) no
+  longer crashes when background work updates the window.
+- Only one conversion or edit can write to an output folder at a time; a second
+  one gets a clear message. Temporary files left by a crash are removed at the
+  next conversion or edit once they are an hour old.
+- Tracks too long for a WAV or AIFF file (over 4 GB) are skipped with a reason
+  before anything is converted.
+- The free-space check counts files being replaced, so a rerun no longer asks
+  for room for the whole library again. It also counts temporary copies.
+- Files with several audio streams are converted from the first one, the one the
+  quality shown in the preview is read from.
+- Preparing several playlists reads each shared track once.
+- Searching for a Rekordbox XML no longer follows linked folders, which could
+  loop forever, lists each file once, and gives up after 30 seconds.
+- Update check: prerelease versions sort correctly (`2.1.0-beta.2` before
+  `2.1.0`).
+- CLI: `--dry-run` exits with 1 when the conversion would be blocked, and the
+  interactive mode reads the XML once.
+- Progress saves during a conversion copy the manifest safely while other
+  tracks finish.
+
 ## 2.0.1
 
 Fixes for damaged sources, lost selections and XML loading. Output libraries and

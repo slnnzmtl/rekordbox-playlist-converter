@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -22,8 +22,11 @@ ACTION_LABELS = {
     "transcode": "Transcode",
     "recreate_missing": "Recreate missing",
     "external_modification_conflict": "Conflict",
+    "keep_modified": "Keep my file",
+    "overwrite_modified": "Overwrite",
     "in_place_noop": "In-place skip",
     "missing_source": "Missing",
+    "unreadable_source": "Skip",
 }
 
 REASON_LABELS = {
@@ -31,6 +34,7 @@ REASON_LABELS = {
     "dest_missing": "Destination file is missing",
     "not_converted": "Not converted yet",
     "external_modification": "Destination was changed outside this app",
+    "kept_modified": "You kept your own version; its source or settings changed",
     "incomplete": "Previous conversion did not finish",
     "unverified": "Existing destination is not yet verified",
     "force": "Forced rebuild",
@@ -46,13 +50,27 @@ ACTION_WRITE_KIND = {
     "reuse": "none",
     "in_place_noop": "none",
     "external_modification_conflict": "none",
+    "keep_modified": "none",
+    "overwrite_modified": "audio",
     "refresh_xml": "metadata",
     "update_metadata": "metadata",
     "rewrite_container": "audio",
     "transcode": "audio",
     "recreate_missing": "audio",
     "missing_source": "none",
+    "unreadable_source": "none",
 }
+
+# What the user can choose for a file changed outside this app.
+CONFLICT_CHOICES = {"keep": "keep_modified", "overwrite": "overwrite_modified"}
+CONFLICT_ACTIONS = frozenset(
+    {"external_modification_conflict", *CONFLICT_CHOICES.values()}
+)
+
+# FAT32 and exFAT store times in steps of 2 s and 10 ms, so copying a library
+# to such a drive rounds them.
+_COARSE_STEP_NS = 10_000_000
+_COARSE_TOLERANCE_NS = 2_000_000_000
 
 WRITE_KIND_LABELS = {
     "audio": "writes audio",
@@ -167,6 +185,29 @@ def snapshots_match(
     ) == current.get("mtime_ns")
 
 
+def recorded_snapshot_matches(
+    stored: dict[str, Any] | None, current: dict[str, Any] | None
+) -> bool:
+    """snapshots_match, but allow a time rounded by the drive it is on now."""
+    if snapshots_match(stored, current):
+        return True
+    if not stored or not current or stored.get("size") != current.get("size"):
+        return False
+    then, now = stored.get("mtime_ns"), current.get("mtime_ns")
+    if then is None or now is None:
+        return False
+    return (
+        now % _COARSE_STEP_NS == 0
+        and abs(now - then) <= _COARSE_TOLERANCE_NS
+    )
+
+
+def resolved_decision(decision: Decision, choice: str) -> Decision:
+    """Apply the user's "keep" or "overwrite" to a conflict; keep its stats."""
+    action = CONFLICT_CHOICES[choice]
+    return replace(decision, action=action, write_kind=ACTION_WRITE_KIND[action])
+
+
 def file_snapshot(path: Path) -> dict[str, Any] | None:
     """Return size and mtime_ns for a file, or None if it is missing."""
     try:
@@ -179,6 +220,41 @@ def file_snapshot(path: Path) -> dict[str, Any] | None:
 
 
 def classify_assignment(
+    *,
+    item: PlannedTrack,
+    record: dict[str, Any] | None,
+    force: bool,
+    dest_exists: bool,
+    dest_stat: dict[str, Any] | None,
+    source_stat: dict[str, Any] | None,
+) -> Decision:
+    decision = _classify_assignment(
+        item=item,
+        record=record,
+        force=force,
+        dest_exists=dest_exists,
+        dest_stat=dest_stat,
+        source_stat=source_stat,
+    )
+    if (
+        not (record or {}).get("kept")
+        or not dest_exists
+        or assignment_state(record or {}) != "complete"
+    ):
+        return decision
+    # The user's own edit: never write to it without asking again.
+    if decision.action == "update_metadata":
+        action, reason = "refresh_xml", decision.reason
+    elif decision.write_kind == "audio":
+        action, reason = "external_modification_conflict", "kept_modified"
+    else:
+        return decision
+    return _decision(
+        action, reason, source_stat=source_stat, dest_stat=dest_stat
+    )
+
+
+def _classify_assignment(
     *,
     item: PlannedTrack,
     record: dict[str, Any] | None,
@@ -209,7 +285,9 @@ def classify_assignment(
         )
     record = record or {}
     state = assignment_state(record)
-    if state == "complete" and not snapshots_match(record.get("output"), dest_stat):
+    if state == "complete" and not recorded_snapshot_matches(
+        record.get("output"), dest_stat
+    ):
         return _decision(
             "external_modification_conflict",
             "external_modification",
@@ -237,7 +315,7 @@ def classify_assignment(
             source_stat=source_stat,
             dest_stat=dest_stat,
         )
-    if not snapshots_match(record.get("source"), source_stat):
+    if not recorded_snapshot_matches(record.get("source"), source_stat):
         return _decision(
             _rebuild_action(item),
             "source_changed",

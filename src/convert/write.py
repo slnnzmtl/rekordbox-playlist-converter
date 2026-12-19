@@ -39,6 +39,7 @@ from convert.models import (
     PlannedTrack,
     PreparedConversion,
     apply_item_result_aggregates,
+    unique_unreadable,
 )
 from convert.progress import Progress
 from convert.paths import collision_key, same_file, source_key
@@ -48,8 +49,10 @@ from convert.rerun import (
     classify_item,
     container_rewrite_supported,
     file_snapshot,
+    recorded_snapshot_matches,
     snapshots_match,
 )
+from library_lock import library_lock
 
 _MUTATING_ACTIONS = frozenset(
     {
@@ -59,6 +62,9 @@ _MUTATING_ACTIONS = frozenset(
         "recreate_missing",
     }
 )
+# overwrite_modified is left out on purpose. These actions mark the record
+# incomplete first, and an incomplete file is rebuilt without asking. Until the
+# new version is in place, the file on disk is still the user's own.
 
 
 class ManifestPersistError(CliError):
@@ -115,12 +121,9 @@ def _pcm_origin_for_container_rewrite(
     record = plan.manifest.tracks.get(source_key(item.source_path), {}).get(fmt) or {}
     if assignment_state(record) != "complete":
         return item.source_path
-    stored = record.get("source") or {}
-    try:
-        st = item.source_path.stat()
-    except OSError:
-        return item.source_path
-    if stored.get("size") != st.st_size or stored.get("mtime_ns") != st.st_mtime_ns:
+    if not recorded_snapshot_matches(
+        record.get("source"), file_snapshot(item.source_path)
+    ):
         return item.source_path
     if container_rewrite_supported(item.dest_path, item.output_format) is not True:
         return item.source_path
@@ -312,7 +315,11 @@ class ManifestCheckpoint:
         self.persister = persister
 
     def mark_item_complete(
-        self, item: PlannedTrack, *, metadata: str | None = None
+        self,
+        item: PlannedTrack,
+        *,
+        metadata: str | None = None,
+        kept: bool = False,
     ) -> set[tuple[str, str]] | None:
         """Mark complete under the caller's stats_lock.
 
@@ -333,17 +340,25 @@ class ManifestCheckpoint:
             metadata=metadata if metadata is not None else metadata_signature(item.source_el),
             output=output_signature(item.dest_path),
             recipe=recipe_from_item(item),
+            kept=kept,
         )
         self.pending.discard((source_key(item.source_path), fmt))
         if not self.persister.should_schedule_periodic():
             return None
         return set(self.pending)
 
-    def schedule_periodic(self, pending_copy: set[tuple[str, str]]) -> None:
-        """Build overlay and request periodic; call outside stats_lock."""
+    def schedule_periodic(
+        self, pending_copy: set[tuple[str, str]], lock: threading.Lock
+    ) -> None:
+        """Request a periodic save; call without holding *lock* (stats_lock).
+
+        The snapshot is copied under the lock because other workers edit the
+        same manifest records when they finish.
+        """
         if self.plan.manifest is None:
             return
-        snapshot = _overlay_tracks(self.plan.manifest, pending_copy)
+        with lock:
+            snapshot = _overlay_tracks(self.plan.manifest, pending_copy)
         self.persister.request_periodic_if_due(snapshot)
 
     def take_urgent_snapshot_keys(self, item: PlannedTrack) -> set[tuple[str, str]] | None:
@@ -379,9 +394,9 @@ def _urgent_persist_after_conflict(
         else:
             ctx.stats.state_changed.append(name)
         manifest = ctx.plan.manifest
-    if pending_keys is None or manifest is None:
-        return
-    snapshot = _overlay_tracks(manifest, pending_keys)
+        if pending_keys is None or manifest is None:
+            return
+        snapshot = _overlay_tracks(manifest, pending_keys)
     ctx.checkpoint.persist_urgent(snapshot)
 
 
@@ -389,7 +404,7 @@ def _maybe_schedule_periodic(
     ctx: "ExecuteContext", pending_copy: set[tuple[str, str]] | None
 ) -> None:
     if pending_copy is not None:
-        ctx.checkpoint.schedule_periodic(pending_copy)
+        ctx.checkpoint.schedule_periodic(pending_copy, ctx.stats_lock)
 
 
 def _commit_refresh_xml_freshness(
@@ -408,6 +423,7 @@ def _commit_refresh_xml_freshness(
         if decision is None or decision.action not in {
             "refresh_xml",
             "update_metadata",
+            "keep_modified",
         }:
             continue
         if key not in succeeded:
@@ -421,6 +437,7 @@ def _commit_refresh_xml_freshness(
             metadata=metadata_signature(item.source_el),
             output=output_signature(item.dest_path),
             recipe=recipe_from_item(item),
+            kept=bool(record.get("kept")),
         )
         changed = True
     if changed:
@@ -501,6 +518,15 @@ def _snapshot_blocks_write(
     return None
 
 
+def _recorded_metadata(plan: Plan, item: PlannedTrack) -> str | None:
+    """The stored signature; it only advances once the Import XML is written."""
+    if plan.manifest is None:
+        return None
+    fmt = coerce_output_format(item.output_format)
+    record = plan.manifest.tracks.get(source_key(item.source_path), {}).get(fmt)
+    return (record or {}).get("metadata", {}).get("signature")
+
+
 def execute_item(
     item: PlannedTrack,
     decision: Decision | None,
@@ -550,6 +576,19 @@ def execute_item(
         converter_manifest.ensure_dest_path_under_wav_dir(
             ctx.plan.library_dir, item.dest_path
         )
+        if action == "keep_modified":
+            _size, _bitrate, rate = xml_output.probe_dest_tech(item.dest_path)
+            if rate == "0":
+                raise CliError(f"not a readable audio file: {item.dest_path}")
+            with ctx.stats_lock:
+                ctx.stats.skipped += 1
+                pending_copy = ctx.checkpoint.mark_item_complete(
+                    item, metadata=_recorded_metadata(ctx.plan, item), kept=True
+                )
+            _maybe_schedule_periodic(ctx, pending_copy)
+            ctx.mark_succeeded(item)
+            ctx.finish("skip", name)
+            return result("succeeded")
         if action == "update_metadata":
             cover = plan_module.cached_cover_jpeg(
                 item.source_path,
@@ -565,17 +604,8 @@ def execute_item(
                 sample_rate=item.sample_rate,
             )
             with ctx.stats_lock:
-                fmt = coerce_output_format(item.output_format)
-                record = (
-                    ctx.plan.manifest.tracks.get(source_key(item.source_path), {}).get(
-                        fmt
-                    )
-                    if ctx.plan.manifest is not None
-                    else None
-                )
-                old_meta = (record or {}).get("metadata", {}).get("signature")
                 pending_copy = ctx.checkpoint.mark_item_complete(
-                    item, metadata=old_meta
+                    item, metadata=_recorded_metadata(ctx.plan, item)
                 )
             _maybe_schedule_periodic(ctx, pending_copy)
             ctx.mark_succeeded(item)
@@ -584,10 +614,14 @@ def execute_item(
         if action == "rewrite_container" and not is_aiff:
             pcm_src = _pcm_origin_for_container_rewrite(ctx.plan, item, ctx.force)
             rewrite_failed = False
+
+            def write_wav_sidecar(sidecar: Path) -> None:
+                rewrite_wav_pcm(pcm_src, sidecar)
+
             try:
                 _replace_via_sidecar(
                     item.dest_path,
-                    lambda sidecar, src=pcm_src: rewrite_wav_pcm(src, sidecar),
+                    write_wav_sidecar,
                     validate=lambda path: is_cdj_safe_wav(
                         path,
                         bit_depth=item.bit_depth,
@@ -662,8 +696,9 @@ def execute_item(
             return result(
                 "succeeded", write="copy", action_name="rewrite_container"
             )
-        copy_pcm = action == "recreate_missing" and item.passthrough
-        encode = action in {"transcode", "recreate_missing"} and not copy_pcm
+        from_source = action in {"recreate_missing", "overwrite_modified"}
+        copy_pcm = from_source and item.passthrough
+        encode = (from_source or action == "transcode") and not copy_pcm
         if copy_pcm and is_aiff:
             plan_module.write_aiff_output(
                 item.source_path,
@@ -714,6 +749,8 @@ def execute_item(
                 cancel_event=ctx.cancel_event,
                 cover_lock=ctx.cover_lock,
                 expected_duration=item.duration_seconds,
+                source_rate=item.source_rate,
+                source_channels=item.source_channels,
             )
             with ctx.stats_lock:
                 ctx.stats.converted += 1
@@ -736,6 +773,8 @@ def execute_item(
                 cancel_event=ctx.cancel_event,
                 output_format=item.output_format,
                 expected_duration=item.duration_seconds,
+                source_rate=item.source_rate,
+                source_channels=item.source_channels,
             )
             with ctx.stats_lock:
                 ctx.stats.converted += 1
@@ -781,7 +820,7 @@ def convert_unique(
     cover_lock = threading.Lock()
     pending = pending_assignments if pending_assignments is not None else set()
     owns_persister = persister is None
-    if owns_persister:
+    if persister is None:
         persister = ManifestPersister(
             plan.library_dir,
             checkpoint_interval_s=checkpoint_interval_s,
@@ -855,6 +894,13 @@ def _inventory_conflict_for_prepared(prepared: PreparedConversion) -> Path | Non
         dest = item.dest_path
         key = collision_key(dest.name)
         for path in reservation.inventory.get(key, ()):
+            try:
+                # One stat pair settles the usual case; same_file lists the
+                # whole folder, which is far too slow to do for every file.
+                if os.path.samefile(path, dest):
+                    continue
+            except OSError:
+                pass
             if same_file(path, dest):
                 continue
             return dest
@@ -877,6 +923,30 @@ def execute_prepared(
     Encode cancel waits in-flight; successes still receive apply_xml + write.
     Hosts map cancel vs errors vs ok from the returned stats and cancel_event.
     """
+    with library_lock(prepared.library_dir):
+        return _execute_locked(
+            prepared,
+            force=force,
+            progress=progress,
+            on_progress=on_progress,
+            cancel_event=cancel_event,
+            workers=workers,
+            checkpoint_interval_s=checkpoint_interval_s,
+            clock=clock,
+        )
+
+
+def _execute_locked(
+    prepared: PreparedConversion,
+    *,
+    force: bool,
+    progress: bool,
+    on_progress: Callable[[int, int, str, str], None] | None,
+    cancel_event: threading.Event | None,
+    workers: int | None,
+    checkpoint_interval_s: float | None,
+    clock: Callable[[], float] | None,
+) -> ConvertStats:
     if (
         prepared.fingerprint is not None
         and not prepared.fingerprint.matches_disk()
@@ -941,6 +1011,28 @@ def execute_prepared(
                 )
                 for result in stats.item_results
             ]
+        unreadable = unique_unreadable(plans)
+        if unreadable:
+            stats.item_results.extend(
+                ItemResult(
+                    source=track.source_path,
+                    destination=track.dest_path or Path(),
+                    action="unreadable_source",
+                    outcome="failed",
+                    playlists=tuple(
+                        dict.fromkeys(
+                            p.wav_playlist_name
+                            for p in plans
+                            for t in p.unreadable
+                            if (t.source_path, t.reason)
+                            == (track.source_path, track.reason)
+                        )
+                    ),
+                    error=track.reason,
+                )
+                for track in unreadable
+            )
+            apply_item_result_aggregates(stats)
         try:
             persister.save_final(_overlay_tracks(prepared.manifest, pending))
         except Exception as exc:

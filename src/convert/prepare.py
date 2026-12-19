@@ -45,6 +45,7 @@ def prepare(
     manifest: converter_manifest.ConverterManifest | None = None,
     workers: int | None = None,
     reservation: converter_manifest.ReservationContext | None = None,
+    probe_cache: dict[str, dict | CliError] | None = None,
 ) -> tuple[Plan | None, list[str]]:
     errors: list[str] = []
     errors.extend(ffmpeg_tools.require_tools())
@@ -119,6 +120,7 @@ def prepare(
         manifest=manifest,
         workers=workers,
         reservation=reservation,
+        probe_cache=probe_cache,
     )
     errors.extend(plan_errors)
     return plan, errors
@@ -157,6 +159,7 @@ def prepare_batch(
 
     reservation = converter_manifest.ReservationContext.scanned(wav_dir)
 
+    probe_cache: dict[str, dict | CliError] = {}
     plans: list[Plan] = []
     skipped: list[str] = []
     total = len(playlist_refs)
@@ -184,6 +187,7 @@ def prepare_batch(
             manifest=manifest,
             workers=workers,
             reservation=reservation,
+            probe_cache=probe_cache,
         )
         if cancel_event is not None and cancel_event.is_set():
             raise CancelledError("conversion cancelled")

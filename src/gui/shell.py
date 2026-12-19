@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import queue
 import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
@@ -326,10 +327,17 @@ class ShellMixin:
             pass
 
     def _on_analytics_toggle(self) -> None:
-        if self.analytics_var.get():
-            runtime.enable_analytics(surface="gui")
-        else:
-            runtime.disable_analytics()
+        wanted = self.analytics_var.get()
+        try:
+            if wanted:
+                runtime.enable_analytics(surface="gui")
+            else:
+                runtime.disable_analytics()
+        except OSError as exc:
+            self.analytics_var.set(not wanted)
+            runtime.show_centered_message(
+                self.root, "Couldn’t save preferences", str(exc)
+            )
 
     def _maybe_show_welcome(self, _attempts: int = 0) -> None:
         if runtime.default_config_path().is_file():
@@ -353,7 +361,10 @@ class ShellMixin:
                 self.analytics_var.set(True)
                 self._on_analytics_toggle()
             else:
-                runtime.save_preferences(analytics="off")
+                try:
+                    runtime.save_preferences(analytics="off")
+                except OSError:
+                    self.status_var.set("Couldn’t save preferences")
             if action == "guide":
                 self._show_usage_guide()
             else:
@@ -814,10 +825,26 @@ class ShellMixin:
             self.status_var.set(f"Working… {current}/{total} ({int(pct)}%)")
 
     def _ui(self, fn) -> None:
+        """Run *fn* on the window's thread; safe to call from any thread.
+
+        Other threads must not call Tk at all: Tk 9 crashes when they do.
+        """
+        if runtime.threading.get_ident() != self._ui_thread_id:
+            self._ui_queue.put(fn)
+            return
         try:
             self.root.after(0, fn)
         except tk.TclError:
             pass
+
+    def _drain_ui_queue(self) -> None:
+        self.root.after(constants.UI_QUEUE_POLL_MS, self._drain_ui_queue)
+        while True:
+            try:
+                fn = self._ui_queue.get_nowait()
+            except queue.Empty:
+                return
+            self._ui(fn)
 
     def _start_update_check(self, *, manual: bool) -> None:
         if self._update_check_running:

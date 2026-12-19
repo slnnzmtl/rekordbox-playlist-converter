@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import isolated_home  # noqa: F401  (must come first)
+
 import sys
 import unittest
 from pathlib import Path
@@ -16,6 +18,7 @@ from rb_converter_gui import FALLBACK_WAV_DIR
 from update_check import UpdateCheckResult
 from gui_tk import (
     app_patches,
+    startup_patches,
     tk_available,
 )
 
@@ -61,11 +64,7 @@ class GuiBrowseInitialDirTests(unittest.TestCase):
         root = None
         try:
             with app_patches(
-                check_for_update=UpdateCheckResult(kind="up_to_date"),
-                load_preferences={},
-                **{
-                    "filedialog.askopenfilename": None,
-                },
+                **startup_patches(**{"filedialog.askopenfilename": None}),
             ) as mocks:
                 ask_open = mocks["filedialog.askopenfilename"]
                 ask_open.return_value = ""

@@ -74,12 +74,17 @@ def mark_complete(
     metadata: str,
     output: dict[str, Any],
     recipe: dict[str, Any],
+    kept: bool = False,
 ) -> None:
     record["state"] = "complete"
     record["source"] = source
     record["metadata"] = {"signature": metadata}
     record["output"] = output
     record["recipe"] = recipe
+    if kept:
+        record["kept"] = True
+    else:
+        record.pop("kept", None)  # this app wrote the file again
 
 
 def _has_stat(obj: object) -> bool:

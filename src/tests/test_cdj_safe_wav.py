@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import isolated_home  # noqa: F401  (must come first)
+
 import struct
 import sys
 import tempfile
@@ -370,8 +372,6 @@ class RunFfmpegRewriteGateTests(unittest.TestCase):
                 encode.subprocess, "Popen", FakeProc
             ), mock.patch.object(
                 ffmpeg_tools, "tool_path", return_value="/bin/ffmpeg"
-            ), mock.patch.object(
-                ffmpeg_tools, "ffmpeg_supports_soxr", return_value=False
             ), mock.patch.object(
                 encode, "rewrite_wav_pcm", side_effect=tracking_rewrite
             ):

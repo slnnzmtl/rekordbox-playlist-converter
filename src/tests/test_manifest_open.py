@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import isolated_home  # noqa: F401  (must come first)
+
 import hashlib
 import json
 import os

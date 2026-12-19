@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import isolated_home  # noqa: F401  (must come first)
+
 import json
 import sys
 import tempfile
@@ -260,7 +262,6 @@ class EnqueueCacheTests(unittest.TestCase):
     def test_failed_post_leaves_event_in_queue_file(self) -> None:
         """Given analytics on and urlopen fails: When enqueue runs: Then the
         payload remains in analytics_queue.json beside preferences."""
-        import analytics
         from gui_prefs import save_preferences
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -831,6 +832,86 @@ class EnableAnalyticsTests(unittest.TestCase):
             queue_path = config.parent / "analytics_queue.json"
             data = json.loads(queue_path.read_text(encoding="utf-8"))
             self.assertEqual(data["events"], [payload])
+
+
+class CliCompletionEventTests(unittest.TestCase):
+    def test_cli_waits_for_its_completion_event(self) -> None:
+        import analytics
+
+        prefs = {"analytics": "on", "install_id": "x"}
+        for surface, waits in (("cli", 1), ("gui", 0)):
+            with self.subTest(surface=surface), patch.object(
+                analytics, "load_preferences", return_value=prefs
+            ), patch.object(
+                analytics, "build_conversion_payload", return_value={}
+            ), patch.object(analytics, "enqueue") as enqueue, patch.object(
+                analytics, "_flush_sync"
+            ) as flush:
+                analytics.report_conversion(
+                    surface=surface, source_root=None, output_format="wav",
+                    bit_depth=16, sample_rate=44100, stats=ConvertStats(),
+                    source_paths=(),
+                )
+                enqueue.assert_called_once()
+                self.assertEqual(flush.call_count, waits)
+
+
+class UnsavedChoiceTests(unittest.TestCase):
+    """A choice that could not be stored must not look as if it was."""
+
+    NEWER = '{"version": 2, "analytics": "on"}'
+
+    def _config(self) -> Path:
+        from gui_prefs import default_config_path
+
+        path = default_config_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(self.NEWER, encoding="utf-8")
+        self.addCleanup(path.unlink)
+        return path
+
+    def test_cli_reports_it(self) -> None:
+        import contextlib
+        import io
+
+        import rb_playlist_to_wav as cli
+
+        config = self._config()
+        for choice in ("on", "off"):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(cli.main(["--analytics", choice]), 1)
+            self.assertIn("newer version", err.getvalue())
+        self.assertEqual(config.read_text("utf-8"), self.NEWER)
+
+    def test_no_install_is_counted(self) -> None:
+        import analytics
+
+        self._config()
+        with patch.object(analytics, "enqueue") as enqueue:
+            with self.assertRaises(OSError):
+                analytics.enable_analytics(surface="gui")
+        enqueue.assert_not_called()
+
+    def test_gui_puts_the_menu_tick_back(self) -> None:
+        from types import SimpleNamespace
+
+        from gui.shell import ShellMixin
+
+        self._config()
+        for wanted in (True, False):
+            state = [wanted]
+            app = SimpleNamespace(
+                root=None,
+                analytics_var=SimpleNamespace(
+                    get=lambda s=state: s[0],
+                    set=lambda v, s=state: s.__setitem__(0, v),
+                ),
+            )
+            with patch("gui.runtime.show_centered_message") as message:
+                ShellMixin._on_analytics_toggle(app)
+            self.assertEqual(state, [not wanted])
+            self.assertIn("newer version", message.call_args.args[2])
 
 
 if __name__ == "__main__":

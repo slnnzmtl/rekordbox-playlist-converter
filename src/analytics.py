@@ -386,6 +386,8 @@ def report_conversion(
         ),
         config_path=path,
     )
+    if surface == "cli":
+        _flush_sync(path)  # the process is about to exit; see report_failure
 
 
 def report_failure(*, surface: str, reason: str, config_path=None) -> None:

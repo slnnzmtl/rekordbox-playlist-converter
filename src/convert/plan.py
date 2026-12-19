@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import threading
 import xml.etree.ElementTree as ET
@@ -23,6 +24,7 @@ from convert.models import (
     Plan,
     PlannedTrack,
     RetainedTrack,
+    UnreadableTrack,
 )
 from convert.paths import (
     abs_path,
@@ -47,6 +49,26 @@ AIFF_SUFFIX = " [AIFF]"
 
 CONVERT_WORKERS_MIN = 2
 CONVERT_WORKERS_MAX = 4
+
+
+# WAV and AIFF store sizes in 32 bits, and FAT32 drives stop at the same size.
+# Leave room for the container, tags and artwork.
+MAX_PCM_BYTES = 2**32 - 16 * 1024 * 1024
+
+
+def _int_or_none(value: object) -> int | None:
+    try:
+        return int(str(value))
+    except ValueError:
+        return None
+
+
+def estimated_pcm_bytes(item: PlannedTrack) -> int | None:
+    """Audio bytes the converted stereo file will hold; None if unknown."""
+    duration = item.duration_seconds
+    if duration is None or not math.isfinite(duration) or duration < 0:
+        return None
+    return int(duration * item.sample_rate * (2 if item.bit_depth == 16 else 3) * 2)
 
 
 def default_convert_workers() -> int:
@@ -154,6 +176,7 @@ def build_plan(
     manifest: converter_manifest.ConverterManifest | None = None,
     workers: int | None = None,
     reservation: converter_manifest.ReservationContext | None = None,
+    probe_cache: dict[str, dict | CliError] | None = None,
 ) -> tuple[Plan | None, list[str]]:
     output_format = coerce_output_format(output_format)
     max_bit_depth = coerce_bit_depth(max_bit_depth)
@@ -169,27 +192,57 @@ def build_plan(
     planned: list[PlannedTrack] = []
     warnings: list[str] = []
     retained: list[RetainedTrack] = []
+    unreadable: list[UnreadableTrack] = []
+
+    def retain_converted(el: ET.Element, key: str, index: int) -> None:
+        """Keep the playlist entry of a track converted before, if still on disk."""
+        kept = manifest.get_dest(key, output_format)
+        if kept is None:
+            return
+        kept_path = wav_dir_abs.joinpath(*PurePosixPath(kept).parts)
+        if kept_path.is_file():
+            retained.append(
+                RetainedTrack(
+                    index=index,
+                    source_el=el,
+                    dest_path=kept_path,
+                    dest_location=encode_location(kept_path),
+                )
+            )
+
+    def reserve_dest(item: PlannedTrack) -> None:
+        rel = converter_manifest.reserve_relative_dest(
+            manifest,
+            source_key=source_key(item.source_path),
+            output_format=output_format,
+            preferred=item.dest_path.relative_to(wav_dir_abs).as_posix(),
+            wav_dir=wav_dir_abs,
+            source_path=item.source_path,
+            reservation=reservation,
+        )
+        item.dest_path = wav_dir_abs.joinpath(*PurePosixPath(rel).parts)
+        item.dest_name = item.dest_path.name
+        item.dest_location = encode_location(item.dest_path)
+
+    # In playlist order; None marks where a retained entry belongs.
+    entries: list[tuple[ET.Element, str, PlannedTrack | None]] = []
     for el in tracks_el:
         loc = el.get("Location", "")
         source_path = decode_location(loc)
         if source_path is None:
-            errors.append(f"invalid Rekordbox file URL: {loc or '(empty)'}")
+            title = (el.get("Name") or "").replace("/", "_") or "(untitled)"
+            unreadable.append(
+                UnreadableTrack(
+                    source_path=Path(title),
+                    dest_path=None,
+                    reason=f"invalid Rekordbox file URL: {loc or '(empty)'}",
+                )
+            )
             continue
         resolved = resolve_existing_file(source_path)
         if resolved is None:
             warnings.append(f"{MISSING_SOURCE_FILE_PREFIX}{source_path}")
-            kept = manifest.get_dest(source_key(source_path), output_format)
-            if kept is not None:
-                kept_path = wav_dir_abs.joinpath(*PurePosixPath(kept).parts)
-                if kept_path.is_file():
-                    retained.append(
-                        RetainedTrack(
-                            index=len(planned),
-                            source_el=el,
-                            dest_path=kept_path,
-                            dest_location=encode_location(kept_path),
-                        )
-                    )
+            entries.append((el, source_key(source_path), None))
             continue
         source_path = resolved
         preferred = preferred_relative_dest(
@@ -197,31 +250,22 @@ def build_plan(
             output_format=output_format,
             stem_fallback=source_path.stem,
         )
-        rel = converter_manifest.reserve_relative_dest(
-            manifest,
-            source_key=source_key(source_path),
-            output_format=output_format,
-            preferred=preferred,
-            wav_dir=wav_dir_abs,
+        # The name it would like; reserve_dest() settles it once the source has
+        # proved readable, so an unreadable track never takes a name.
+        dest_path = wav_dir_abs.joinpath(*PurePosixPath(preferred).parts)
+        item = PlannedTrack(
+            source_el=el,
             source_path=source_path,
-            reservation=reservation,
+            dest_path=dest_path,
+            dest_location="",
+            dest_name=dest_path.name,
+            codec=None,
+            passthrough=False,
+            noop=False,
+            output_format=output_format,
         )
-        dest_path = wav_dir_abs.joinpath(*PurePosixPath(rel).parts)
-        dest_name = dest_path.name
-        dest_location = encode_location(dest_path)
-        planned.append(
-            PlannedTrack(
-                source_el=el,
-                source_path=source_path,
-                dest_path=dest_path,
-                dest_location=dest_location,
-                dest_name=dest_name,
-                codec=None,
-                passthrough=False,
-                noop=False,
-                output_format=output_format,
-            )
-        )
+        planned.append(item)
+        entries.append((el, source_key(source_path), item))
 
     unique: list[PlannedTrack] = []
     unique_sources: dict[str, PlannedTrack] = {}
@@ -237,10 +281,11 @@ def build_plan(
     cover_lock = threading.Lock()
     state_lock = threading.Lock()
     completed = 0
+    rejected: dict[str, str] = {}  # source key -> why it cannot be converted
 
-    def _record_error(message: str) -> None:
+    def _reject(item: PlannedTrack, reason: str) -> None:
         with state_lock:
-            errors.append(message)
+            rejected[source_key(item.source_path)] = reason
 
     def _finish_progress(item: PlannedTrack) -> None:
         nonlocal completed
@@ -250,26 +295,46 @@ def build_plan(
             completed += 1
             on_progress(completed, total, "prepare", item.dest_name)
 
+    def _probe(path: Path) -> dict:
+        """ffprobe once per source, however many playlists share it."""
+        key = source_key(path)
+        found = probe_cache.get(key) if probe_cache is not None else None
+        if found is None:
+            try:
+                found = ffmpeg_tools.run_ffprobe(path, cancel_event=cancel_event)
+            except CancelledError:
+                raise
+            except CliError as exc:
+                found = exc
+            if probe_cache is not None:
+                probe_cache[key] = found
+        if isinstance(found, CliError):
+            raise found
+        return found
+
     def probe_one(item: PlannedTrack) -> None:
         if cancel_event is not None and cancel_event.is_set():
             return
         try:
-            probe = ffmpeg_tools.run_ffprobe(
-                item.source_path, cancel_event=cancel_event
-            )
+            probe = _probe(item.source_path)
         except CancelledError:
             return
         except CliError as exc:
-            _record_error(str(exc))
+            _reject(item, str(exc))
             _finish_progress(item)
             return
         if cancel_event is not None and cancel_event.is_set():
             return
         stream = ffmpeg_tools.first_stream(probe)
         if stream is None:
-            _record_error(
-                f"unsupported format: {item.source_path} (no audio stream)"
+            _reject(
+                item, f"unsupported format: {item.source_path} (no audio stream)"
             )
+            _finish_progress(item)
+            return
+        if "0" in (str(stream.get("sample_rate")), str(stream.get("channels"))):
+            # ffprobe takes any file named .flac and reports 0 Hz, 0 channels.
+            _reject(item, f"not a readable audio file: {item.source_path}")
             _finish_progress(item)
             return
         try:
@@ -281,7 +346,7 @@ def build_plan(
                 max_sample_rate=max_sample_rate,
             )
         except CliError as exc:
-            _record_error(str(exc))
+            _reject(item, str(exc))
             _finish_progress(item)
             return
         item.passthrough = is_copy
@@ -289,6 +354,35 @@ def build_plan(
         item.bit_depth = bits
         item.sample_rate = rate
         item.duration_seconds = parse_duration_seconds(probe)
+        item.source_rate = _int_or_none(stream.get("sample_rate"))
+        item.source_channels = _int_or_none(stream.get("channels"))
+        size = estimated_pcm_bytes(item)
+        if size is not None and size > MAX_PCM_BYTES:
+            _reject(
+                item,
+                f"too long: about {size / 1e9:.1f} GB at {bits}-bit / "
+                f"{rate / 1000:g} kHz, but {output_format.upper()} files stop at "
+                f"4 GB. Choose a lower quality or split it: {item.source_path}",
+            )
+            _finish_progress(item)
+            return
+        _finish_progress(item)
+
+    if unique:
+        probe_workers = convert_worker_count(len(unique), workers=workers)
+        pool = ThreadPoolExecutor(max_workers=probe_workers)
+        try:
+            futures = [pool.submit(probe_one, track) for track in unique]
+            for fut in as_completed(futures):
+                fut.result()
+                if cancel_event is not None and cancel_event.is_set():
+                    break
+        finally:
+            _shutdown_cancelable_pool(pool, cancel_event)
+        if cancel_event is not None and cancel_event.is_set():
+            return None, []
+
+    def check_in_place(item: PlannedTrack) -> None:
         cover: bytes | None = None
         if output_format == "aiff" and same_file(item.source_path, item.dest_path):
             cover = cached_cover_jpeg(
@@ -297,31 +391,45 @@ def build_plan(
                 lock=cover_lock,
                 cancel_event=cancel_event,
             )
-        noop, inplace_error = inplace_noop_and_error(
+        item.noop, inplace_error = inplace_noop_and_error(
             item,
             output_format=output_format,
-            is_copy=is_copy,
+            is_copy=item.passthrough,
             cover=cover,
-            bit_depth=bits,
-            sample_rate=rate,
+            bit_depth=item.bit_depth,
+            sample_rate=item.sample_rate,
         )
-        item.noop = noop
         if inplace_error is not None:
-            _record_error(inplace_error)
-        _finish_progress(item)
+            errors.append(inplace_error)
 
-    if unique:
-        probe_workers = convert_worker_count(len(unique), workers=workers)
-        pool = ThreadPoolExecutor(max_workers=probe_workers)
+    planned = []
+    for el, key, track in entries:
+        reason = rejected.get(key)
+        if track is None or reason is not None:
+            retain_converted(el, key, len(planned))
+        else:
+            reserve_dest(track)
+            planned.append(track)
+        if track is not None and reason is not None:
+            known = manifest.get_dest(key, output_format)
+            unreadable.append(
+                UnreadableTrack(
+                    source_path=track.source_path,
+                    dest_path=(
+                        wav_dir_abs.joinpath(*PurePosixPath(known).parts)
+                        if known is not None
+                        else None
+                    ),
+                    reason=reason,
+                )
+            )
+    unique = [
+        track for track in unique if source_key(track.source_path) not in rejected
+    ]
+    for item in unique:
         try:
-            futures = [pool.submit(probe_one, item) for item in unique]
-            for fut in as_completed(futures):
-                fut.result()
-                if cancel_event is not None and cancel_event.is_set():
-                    break
-        finally:
-            _shutdown_cancelable_pool(pool, cancel_event)
-        if cancel_event is not None and cancel_event.is_set():
+            check_in_place(item)
+        except CancelledError:
             return None, []
 
     suffix = AIFF_SUFFIX if output_format == "aiff" else WAV_SUFFIX
@@ -344,6 +452,7 @@ def build_plan(
         cover_cache=cover_cache,
         manifest=manifest,
         retained=retained,
+        unreadable=unreadable,
     )
     if errors:
         return plan, errors

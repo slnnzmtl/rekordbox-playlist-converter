@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import isolated_home  # noqa: F401  (must come first)
+
 import os
 import shutil
 import subprocess
@@ -216,9 +218,7 @@ class FfmpegStdinTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "a.flac"
             src.write_bytes(b"fLaC")
-            with patch.object(ffmpeg_tools, "tool_path", return_value="/bin/x"), (
-                patch.object(ffmpeg_tools, "ffmpeg_supports_soxr", return_value=False)
-            ):
+            with patch.object(ffmpeg_tools, "tool_path", return_value="/bin/x"):
                 for module, call in (
                     (ffmpeg_tools, lambda: ffmpeg_tools.run_ffprobe(src)),
                     (cdj_aiff, lambda: cdj_aiff.extract_cover_jpeg(src)),

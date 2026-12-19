@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import sys
 import xml.etree.ElementTree as ET
+from collections.abc import Iterable
 from pathlib import Path
 
 import convert.write as convert_write
@@ -26,6 +27,7 @@ from convert.models import (
     format_import_guidance,
     format_playlist_report,
     stats_for_playlist,
+    unique_unreadable,
 )
 from convert.plan import DEFAULT_OUTPUT, DEFAULT_WAV_DIR
 from convert.preview import (
@@ -33,9 +35,9 @@ from convert.preview import (
     format_preview_row,
     format_preview_summary,
     insufficient_output_space_message,
-    preview_block_message,
     preview_dialog_footer,
     preview_write_bytes,
+    resolve_conflicts,
 )
 from gui_prefs import import_xml_path
 from analytics import (
@@ -125,6 +127,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--force",
         action="store_true",
         help="Reconvert even if a valid dest file already exists",
+    )
+    parser.add_argument(
+        "--on-conflict",
+        choices=("keep", "overwrite"),
+        default=None,
+        help=(
+            "What to do with converted files changed outside this app: keep "
+            "your version or overwrite it. Default: stop without converting"
+        ),
     )
     parser.add_argument(
         "--dry-run",
@@ -238,7 +249,9 @@ def print_import_hints(
 
 def prompt_wizard(
     args: argparse.Namespace,
-) -> tuple[Path, list[tuple[str | None, str]], Path, Path, str, int, int]:
+) -> tuple[
+    Path, list[tuple[str | None, str]], Path, Path, str, int, int, ET.Element
+]:
     xml_path = prompt_xml_path(args.xml)
     root = load_dj_playlists(xml_path)
     names = prompt_playlists(root, args.playlist)
@@ -268,6 +281,7 @@ def prompt_wizard(
         output_format,
         int(bit_s.strip()),
         int(rate_s.strip()),
+        root,
     )
 
 
@@ -283,6 +297,7 @@ def run_convert_batch(
     max_bit_depth: int = 24,
     max_sample_rate: int = 48000,
     source_root: ET.Element | None = None,
+    on_conflict: str | None = None,
 ) -> int:
     """Prepare all playlists, convert unique (source_key, format) once, apply XML."""
     if not playlist_refs:
@@ -321,9 +336,15 @@ def run_convert_batch(
     assert prepared is not None
     if prepared.skipped:
         print_warnings(prepared.skipped)
+    print_warnings(
+        f"skipping {track.source_path.name}: {track.reason}"
+        for track in unique_unreadable(prepared.plans)
+    )
 
     plans = prepared.plans
     preview = prepared.preview
+    if on_conflict is not None:
+        resolve_conflicts(prepared, on_conflict)
 
     if dry_run:
         print_conversion_preview(plans, preview)
@@ -331,12 +352,13 @@ def run_convert_batch(
         if info:
             print(info)
         if block is not None:
-            print(block, file=sys.stderr)
+            print(_block_text(preview, block), file=sys.stderr)
+            return 1
         return 0
 
     _info, block = preview_dialog_footer(preview, wav_dir)
     if block is not None:
-        print(block, file=sys.stderr)
+        print(_block_text(preview, block), file=sys.stderr)
         report_failure(surface="cli", reason="config")
         return 1
 
@@ -403,12 +425,18 @@ def run_convert_batch(
     return code
 
 
+def _block_text(preview, block: str) -> str:
+    if any(i.action == "external_modification_conflict" for i in preview.items):
+        return f"{block} Use --on-conflict keep or --on-conflict overwrite."
+    return block
+
+
 def print_errors(errors: list[str]) -> None:
     for err in errors:
         print(err, file=sys.stderr)
 
 
-def print_warnings(warnings: list[str]) -> None:
+def print_warnings(warnings: Iterable[str]) -> None:
     for warning in warnings:
         print(f"warning: {warning}", file=sys.stderr)
 
@@ -497,10 +525,15 @@ def print_summary(
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    if args.analytics == "on":
-        enable_analytics(surface="cli")
-    elif args.analytics == "off":
-        disable_analytics()
+    if args.analytics is not None:
+        try:
+            if args.analytics == "on":
+                enable_analytics(surface="cli")
+            else:
+                disable_analytics()
+        except OSError as exc:
+            print(f"error: analytics setting not saved: {exc}", file=sys.stderr)
+            return 1
     elif analytics_enabled():
         flush_pending()
     if args.analytics is not None and args.xml is None and args.playlist is None:
@@ -525,6 +558,7 @@ def main(argv: list[str] | None = None) -> int:
                 output_format,
                 max_bit_depth,
                 max_sample_rate,
+                shared_root,
             ) = prompt_wizard(args)
         except CliError as exc:
             print(str(exc), file=sys.stderr)
@@ -536,13 +570,12 @@ def main(argv: list[str] | None = None) -> int:
         playlist_refs = [(None, args.playlist)]
         wav_dir = args.wav_dir
         output = resolve_cli_output(wav_dir, args.output)
-
-    try:
-        shared_root = load_dj_playlists(xml_path)
-    except CliError as exc:
-        print(str(exc), file=sys.stderr)
-        report_failure(surface="cli", reason="xml_parse")
-        return 1
+        try:
+            shared_root = load_dj_playlists(xml_path)
+        except CliError as exc:
+            print(str(exc), file=sys.stderr)
+            report_failure(surface="cli", reason="xml_parse")
+            return 1
 
     return run_convert_batch(
         xml_path,
@@ -555,6 +588,7 @@ def main(argv: list[str] | None = None) -> int:
         max_bit_depth=max_bit_depth,
         max_sample_rate=max_sample_rate,
         source_root=shared_root,
+        on_conflict=args.on_conflict,
     )
 
 

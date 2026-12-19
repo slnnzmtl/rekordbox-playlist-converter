@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import isolated_home  # noqa: F401  (must come first)
+
 import sys
 import tempfile
 import unittest
@@ -53,8 +55,6 @@ class SubprocessTimeoutTests(unittest.TestCase):
         with patch.object(
             ffmpeg_tools, "tool_path", return_value="/bin/ffmpeg"
         ), patch.object(
-            ffmpeg_tools, "ffmpeg_supports_soxr", return_value=False
-        ), patch.object(
             ffmpeg_tools, "FFMPEG_CONVERT_TIMEOUT_S", 100
         ), patch.object(convert.plan, "default_convert_workers", return_value=4), patch.object(encode.subprocess, "Popen", FakeProc), patch.object(
             ffmpeg_tools.time, "sleep", lambda _s: None
@@ -74,7 +74,6 @@ class SubprocessTimeoutTests(unittest.TestCase):
         self.assertTrue(communicated)
 
     def test_extract_cover_jpeg_returns_none_on_timeout(self) -> None:
-        import cdj_aiff
 
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "song.aiff"
@@ -86,22 +85,6 @@ class SubprocessTimeoutTests(unittest.TestCase):
                 ffmpeg_tools.time, "monotonic", side_effect=[0.0, 100.0]
             ), patch.object(ffmpeg_tools.time, "sleep", lambda _s: None):
                 self.assertIsNone(cdj_aiff.extract_cover_jpeg(src))
-
-    def test_ffmpeg_supports_soxr_false_on_timeout(self) -> None:
-        import subprocess
-
-        ffmpeg_tools.ffmpeg_supports_soxr.cache_clear()
-        try:
-            with patch.object(
-                ffmpeg_tools, "tool_path", return_value="/bin/ffmpeg"
-            ), patch.object(
-                ffmpeg_tools.subprocess,
-                "run",
-                side_effect=subprocess.TimeoutExpired(cmd="ffmpeg", timeout=15),
-            ):
-                self.assertFalse(ffmpeg_tools.ffmpeg_supports_soxr())
-        finally:
-            ffmpeg_tools.ffmpeg_supports_soxr.cache_clear()
 
 
 if __name__ == "__main__":

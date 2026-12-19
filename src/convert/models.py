@@ -26,6 +26,8 @@ class PlannedTrack:
     sample_rate: int = 48000
     duration_seconds: float | None = None
     output_format: str = "wav"
+    source_rate: int | None = None
+    source_channels: int | None = None
 
 
 @dataclass
@@ -43,6 +45,8 @@ class ConversionPreviewItem:
     source_stat: dict | None = None
     dest_stat: dict | None = None
     output_format: str = "wav"
+    replaces_bytes: int = 0  # size of the file this write replaces
+    temp_copies: int = 1  # full-size files on disk while it is written
 
 
 @dataclass
@@ -54,6 +58,7 @@ class ConversionPreview:
     missing: int
     items: list[ConversionPreviewItem] = field(default_factory=list)
     decisions: dict[tuple[str, str], Decision] = field(default_factory=dict)
+    unreadable: int = 0
 
 
 @dataclass
@@ -78,6 +83,15 @@ class RetainedTrack:
     dest_location: str
 
 
+@dataclass(frozen=True)
+class UnreadableTrack:
+    """Selected track that cannot be converted; the rest of the batch goes on."""
+
+    source_path: Path
+    dest_path: Path | None
+    reason: str
+
+
 @dataclass
 class Plan:
     playlist_name: str
@@ -97,6 +111,16 @@ class Plan:
     cover_cache: dict[Path, bytes | None] = field(default_factory=dict)
     manifest: ConverterManifest | None = None
     retained: list[RetainedTrack] = field(default_factory=list)
+    unreadable: list[UnreadableTrack] = field(default_factory=list)
+
+
+def unique_unreadable(plans: list[Plan]) -> list[UnreadableTrack]:
+    """Unreadable tracks across plans, each one once."""
+    found: dict[tuple[Path, str], UnreadableTrack] = {}
+    for plan in plans:
+        for track in plan.unreadable:
+            found.setdefault((track.source_path, track.reason), track)
+    return list(found.values())
 
 
 @dataclass
@@ -123,6 +147,8 @@ class ConvertStats:
 
 def _item_ref(result: ItemResult) -> str:
     dest = result.destination
+    if not dest.name:
+        return result.source.name
     dest_display = (
         f"{dest.parent.name}/{dest.name}" if dest.parent.name else dest.name
     )
@@ -197,7 +223,7 @@ def summarize_item_results(results: list[ItemResult]) -> ItemResultSummary:
         elif result.action in {"refresh_xml", "update_metadata"}:
             meta += 1
             skipped += 1
-        elif result.action in {"reuse", "in_place_noop"}:
+        elif result.action in {"reuse", "keep_modified", "in_place_noop"}:
             reused += 1
             skipped += 1
         elif result.action == "copy" or result.write == "copy":
@@ -481,6 +507,8 @@ def _succeeded_status(result: ItemResult) -> str:
         return "Rebuilt"
     if result.action in {"refresh_xml", "update_metadata"}:
         return "Metadata refreshed"
+    if result.action == "keep_modified":
+        return "Kept"
     if result.action in {"reuse", "in_place_noop"}:
         return "Reused"
     if result.action == "copy" or result.write == "copy":

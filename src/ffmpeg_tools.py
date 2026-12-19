@@ -8,13 +8,11 @@ import subprocess
 import sys
 import threading
 import time
-from functools import lru_cache
 from pathlib import Path
 
 from cli_error import CancelledError, CliError
 
 FFPROBE_TIMEOUT_S = 60
-FFMPEG_SOXR_TIMEOUT_S = 15
 FFMPEG_CONVERT_TIMEOUT_S = 600
 FFMPEG_COVER_TIMEOUT_S = 30
 WAIT_POLL_S = 0.05
@@ -133,10 +131,10 @@ def run_ffprobe(
             timeout_s=FFPROBE_TIMEOUT_S,
             cancel_message=f"ffprobe cancelled for {path}",
         )
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as exc:
         raise CliError(
             f"ffprobe timed out after {FFPROBE_TIMEOUT_S}s for {path}"
-        )
+        ) from exc
     if proc.returncode != 0:
         err = (stderr or stdout or "").strip() or f"exit {proc.returncode}"
         raise CliError(f"ffprobe failed for {path}: {err}")
@@ -188,23 +186,3 @@ def bit_depth_of_codec(codec: str) -> int:
     if codec in ("pcm_s32le", "pcm_f32le"):
         return 32
     raise CliError(f"unknown codec {codec}")
-
-
-@lru_cache(maxsize=1)
-def ffmpeg_supports_soxr() -> bool:
-    exe = tool_path("ffmpeg")
-    if exe is None:
-        return False
-    try:
-        proc = subprocess.run(
-            [exe, "-hide_banner", "-filters"],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=FFMPEG_SOXR_TIMEOUT_S,
-        )
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        return False
-    text = (proc.stdout or "") + (proc.stderr or "")
-    return "soxr" in text.lower()

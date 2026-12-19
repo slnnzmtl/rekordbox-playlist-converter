@@ -170,7 +170,7 @@ class ImportEditMixin:
             return
         try:
             runtime.save_import_edit_draft(draft)
-        except runtime.CliError as exc:
+        except (runtime.CliError, OSError) as exc:
             self._show_edit_error("Save failed", exc)
             return
         runtime.show_centered_message(

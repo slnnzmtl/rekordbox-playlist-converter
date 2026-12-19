@@ -18,6 +18,7 @@ TRACKLIST_HEADER_SELECTED_BG = "#0a2f55"
 TRACKLIST_HEADER_SELECTED_FG = "#ffffff"
 APP_LOGO_NAME = "rpc-logo-white.png"
 XML_SEARCH_TIMEOUT_SECONDS = 30.0
+UI_QUEUE_POLL_MS = 30
 APP_WINDOW_ICON_NAME = "rpc-logo-white-256.png"
 BIT_DEPTH_24_TOOLTIP = (
     "This is a maximum, not a target. "

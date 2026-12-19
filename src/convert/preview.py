@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import math
 import shutil
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterable
 
 from cli_error import CancelledError
 from convert import plan as plan_module
@@ -18,14 +17,18 @@ from convert.models import (
     MISSING_SOURCE_FILE_PREFIX,
     Plan,
     PlannedTrack,
+    PreparedConversion,
+    unique_unreadable,
 )
 from convert.rerun import (
     ACTION_WRITE_KIND,
+    CONFLICT_ACTIONS,
     WRITE_KIND_LABELS,
     Decision,
     classify_item,
     preview_action_label,
     preview_reason,
+    resolved_decision,
 )
 from convert.paths import _format_size_mb, source_key
 from convert.quality import coerce_output_format
@@ -50,18 +53,21 @@ class PreviewRow:
 
 def format_preview_summary(preview: ConversionPreview) -> str:
     """Shared summary line for GUI preview dialog and CLI --dry-run."""
+    unreadable = (
+        f" · {preview.unreadable} cannot be converted" if preview.unreadable else ""
+    )
     return (
         f"{preview.unique_outputs} unique output file(s) · "
         f"{preview.selected} selected · "
         f"{preview.resolved} resolved · "
         f"{preview.duplicates} duplicate(s) · "
-        f"{preview.missing} missing"
+        f"{preview.missing} missing{unreadable}"
     )
 
 
 def format_preview_row(item: ConversionPreviewItem) -> PreviewRow:
     """User-facing labels for one ConversionPreviewItem."""
-    if item.action == "missing_source":
+    if item.action in {"missing_source", "unreadable_source"}:
         return PreviewRow(
             source_display=item.source_display,
             relative_dest="—",
@@ -90,6 +96,24 @@ def format_preview_row(item: ConversionPreviewItem) -> PreviewRow:
     )
 
 
+def _temp_copies(item: PlannedTrack, action: str) -> int:
+    """ffmpeg's AIFF and 24-bit WAV are rewritten in a second file to fix headers."""
+    encodes = action == "transcode" or (
+        action in {"recreate_missing", "overwrite_modified"} and not item.passthrough
+    )
+    is_aiff = coerce_output_format(item.output_format) == "aiff"
+    return 2 if encodes and (is_aiff or item.bit_depth == 24) else 1
+
+
+def _replaced_bytes(item: PlannedTrack, write_kind: str) -> int:
+    if write_kind != "audio":
+        return 0
+    try:
+        return item.dest_path.stat().st_size
+    except OSError:
+        return 0
+
+
 def preview_size(item: PlannedTrack, write_kind: str) -> tuple[int | None, str]:
     """Return (bytes, display). Audio estimates PCM; other kinds use dest size or —."""
     if write_kind != "audio":
@@ -100,11 +124,9 @@ def preview_size(item: PlannedTrack, write_kind: str) -> tuple[int | None, str]:
         except OSError:
             pass
         return None, "—"
-    duration = item.duration_seconds
-    if duration is None or not math.isfinite(duration) or duration < 0:
+    estimated = plan_module.estimated_pcm_bytes(item)
+    if estimated is None:
         return None, "—"
-    bytes_per_sample = 2 if item.bit_depth == 16 else 3
-    estimated = int(duration * item.sample_rate * bytes_per_sample * 2)
     return estimated, _format_size_mb(estimated, approximate=True)
 
 
@@ -144,6 +166,28 @@ def _missing_source_preview_items(plans: list[Plan]) -> list[ConversionPreviewIt
     return items
 
 
+def short_reason(reason: str, path: Path) -> str:
+    """One line without the path, which the Input file column already names."""
+    for text in (f" for {path}", f"{path}: ", f": {path}", f" {path}"):
+        reason = reason.replace(text, "")
+    return " ".join(reason.split())
+
+
+def _unreadable_preview_items(plans: list[Plan]) -> list[ConversionPreviewItem]:
+    return [
+        ConversionPreviewItem(
+            relative_dest="—",
+            action="unreadable_source",
+            bit_depth=0,
+            sample_rate=0,
+            source_display=track.source_path.name,
+            reason=short_reason(track.reason, track.source_path),
+            output_format="",
+        )
+        for track in unique_unreadable(plans)
+    ]
+
+
 def build_conversion_preview(
     plans: list[Plan],
     items: list[PlannedTrack],
@@ -165,11 +209,15 @@ def build_conversion_preview(
         )
     resolved = sum(len(plan.tracks) for plan in plans)
     missing = sum(len(plan.warnings) for plan in plans)
-    selected = resolved + missing
+    unreadable = sum(len(plan.unreadable) for plan in plans)
+    selected = resolved + missing + unreadable
     unique_outputs = len(items)
     duplicates = resolved - unique_outputs
     library_dir = plans[0].library_dir
-    missing_items = _missing_source_preview_items(plans)
+    missing_items = [
+        *_missing_source_preview_items(plans),
+        *_unreadable_preview_items(plans),
+    ]
     total = len(items)
     if total == 0:
         return ConversionPreview(
@@ -179,6 +227,7 @@ def build_conversion_preview(
             duplicates=duplicates,
             missing=missing,
             items=missing_items,
+            unreadable=unreadable,
         )
 
     plan_by_item: dict[int, Plan] = {}
@@ -219,6 +268,8 @@ def build_conversion_preview(
             source_stat=decision.source_stat,
             dest_stat=decision.dest_stat,
             output_format=fmt,
+            replaces_bytes=_replaced_bytes(item, decision.write_kind),
+            temp_copies=_temp_copies(item, decision.action),
         )
 
     workers = plan_module.convert_worker_count(total, workers=workers)
@@ -260,20 +311,61 @@ def build_conversion_preview(
         missing=missing,
         items=preview_items,
         decisions=decisions,
+        unreadable=unreadable,
     )
 
 
+def conflict_indexes(preview: ConversionPreview) -> list[int]:
+    """Rows changed outside this app, whether or not a choice was made."""
+    return [
+        i for i, item in enumerate(preview.items) if item.action in CONFLICT_ACTIONS
+    ]
+
+
+def resolve_conflicts(
+    prepared: PreparedConversion,
+    choice: str,
+    indexes: Iterable[int] | None = None,
+) -> None:
+    """Set "keep" or "overwrite" on conflict rows (all of them by default)."""
+    preview = prepared.preview
+    rows = set(conflict_indexes(preview))
+    if indexes is not None:
+        rows &= set(indexes)
+    for i in rows:
+        item = prepared.items[i]  # preview rows start with the planned items
+        key = (source_key(item.source_path), coerce_output_format(item.output_format))
+        decision = resolved_decision(prepared.decisions[key], choice)
+        prepared.decisions[key] = preview.decisions[key] = decision
+        size_bytes, size_display = preview_size(item, decision.write_kind)
+        preview.items[i] = replace(
+            preview.items[i],
+            action=decision.action,
+            write_kind=decision.write_kind,
+            size_bytes=size_bytes,
+            size_display=size_display,
+            replaces_bytes=_replaced_bytes(item, decision.write_kind),
+            temp_copies=_temp_copies(item, decision.action),
+        )
+
+
 def preview_write_bytes(preview: ConversionPreview) -> int:
-    """Bytes that audio writes will consume; metadata/none need no extra space."""
-    total = 0
+    """Most extra space audio writes can need; metadata/none need none.
+
+    Finished files take the space they grew by. On top of that, each worker can
+    hold the old file and one or two temporary copies of the new one.
+    """
+    growth = 0
+    in_progress: list[int] = []
     for item in preview.items:
         write_kind = item.write_kind or ACTION_WRITE_KIND.get(item.action, "none")
-        if write_kind != "audio":
+        if write_kind != "audio" or item.size_bytes is None:
             continue
-        if item.size_bytes is None:
-            continue
-        total += item.size_bytes
-    return total
+        grows_by = max(item.size_bytes - item.replaces_bytes, 0)
+        growth += grows_by
+        in_progress.append(item.size_bytes * item.temp_copies - grows_by)
+    in_progress.sort(reverse=True)
+    return growth + sum(in_progress[: plan_module.CONVERT_WORKERS_MAX])
 
 
 def _disk_usage_path(path: Path) -> Path:
@@ -351,7 +443,8 @@ def _preview_block_message_impl(
         noun = "conflict" if n == 1 else "conflicts"
         return (
             f"{n} unresolved {noun}. "
-            "Destination files were changed outside this app."
+            "Destination files were changed outside this app. "
+            "Keep or overwrite them."
         )
     if preview.unique_outputs == 0:
         return "Nothing to convert."

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import isolated_home  # noqa: F401  (must come first)
+
 import json
 import sys
 import unicodedata
@@ -15,7 +17,7 @@ for _p in (_SRC, _TESTS):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from cli_error import CancelledError, CliError
+from cli_error import CliError
 import cdj_wav
 import convert.paths
 import convert.plan
@@ -25,7 +27,6 @@ import converter_manifest
 import ffmpeg_tools
 import rb_playlist_to_wav as rb
 from convert_fixtures import (
-    FIXTURE,
     XmlFixtureTests as XmlFixtureBase,
     flac_probe,
     wav_probe,

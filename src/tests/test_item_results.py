@@ -3,7 +3,8 @@
 
 from __future__ import annotations
 
-import os
+import isolated_home  # noqa: F401  (must come first)
+
 import sys
 import tempfile
 import unittest

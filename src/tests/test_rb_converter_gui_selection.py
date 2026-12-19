@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import isolated_home  # noqa: F401  (must come first)
+
 import sys
 import tempfile
 import unittest
@@ -171,6 +173,7 @@ class GuiRealEventTests(unittest.TestCase):
 
     _app = GuiSelectionTests._app
     _picked = GuiSelectionTests._picked
+    _pick_playlists = GuiSelectionTests._pick_playlists
 
     def _mapped_app(self):
         app = self._app()
@@ -208,6 +211,26 @@ class GuiRealEventTests(unittest.TestCase):
         tree.event_generate(f"<ButtonPress-{button}>", state=state, **at)
         tree.event_generate(f"<ButtonRelease-{button}>", state=state, **at)
         self._pump(app)
+
+    def test_hovering_a_track_shows_its_file_path(self) -> None:
+        import tkinter as tk
+
+        app = self._mapped_app()
+        self._pick_playlists(app, DARK)
+        self._pump(app)
+        tree = app.tracklist_tree
+        leaf = tree.get_children(tree.get_children("")[0])[0]
+        tree.see(leaf)
+        tree.update_idletasks()
+        x, y, _width, height = tree.bbox(leaf)
+        tree.event_generate("<Motion>", x=x + 10, y=y + height // 2)
+        texts = [
+            str(label.cget("text"))
+            for tip in tree.winfo_children()
+            if isinstance(tip, tk.Toplevel)
+            for label in tip.winfo_children()
+        ]
+        self.assertEqual(texts, ["/Users/me/music/Bestial.flac"])
 
     def _click_playlist(self, app, name: str, **click: int) -> None:
         self._click(

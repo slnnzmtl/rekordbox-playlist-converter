@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import isolated_home  # noqa: F401  (must come first)
+
 import sys
 import unittest
 from pathlib import Path
@@ -10,7 +12,7 @@ if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
 from update_check import ReleaseInfo, UpdateCheckResult
-from gui_tk import app_patches
+from gui_tk import app_patches, startup_patches, tk_available
 
 
 class UpdateCheckBehaviorTests(unittest.TestCase):
@@ -147,7 +149,6 @@ class UpdateCheckBehaviorTests(unittest.TestCase):
 
     @staticmethod
     def _click_button(widget, label: str) -> bool:
-        import tkinter as tk
         from tkinter import ttk
 
         if isinstance(widget, ttk.Button) and widget.cget("text") == label:
@@ -157,6 +158,48 @@ class UpdateCheckBehaviorTests(unittest.TestCase):
             if UpdateCheckBehaviorTests._click_button(child, label):
                 return True
         return False
+
+
+class WorkerThreadTests(unittest.TestCase):
+    def test_background_threads_never_call_tk(self) -> None:
+        """Given a worker thread: When it updates the window: Then the window's
+        own thread does the work, in order (Tk 9 crashes otherwise)."""
+        if not tk_available():
+            self.skipTest("_tkinter not available")
+
+        import threading
+        import tkinter as tk
+        from rb_converter_gui import ConverterApp
+
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            self.skipTest("display not available")
+        self.addCleanup(root.destroy)
+        root.withdraw()
+        with app_patches(**startup_patches()):
+            app = ConverterApp(root, documents_accessible=False)
+            ran: list[tuple[int, int]] = []
+            calls: list[int] = []
+            real_after = root.after
+
+            def after(*args):
+                calls.append(threading.get_ident())
+                return real_after(*args)
+
+            root.after = after
+
+            def work() -> None:
+                for i in range(5):
+                    app._ui(lambda n=i: ran.append((n, threading.get_ident())))
+                app._ui(root.quit)
+
+            threading.Thread(target=work).start()
+            real_after(5000, root.quit)
+            root.mainloop()
+        main = threading.get_ident()
+        self.assertEqual(ran, [(i, main) for i in range(5)])
+        self.assertEqual(set(calls), {main})
 
 
 if __name__ == "__main__":

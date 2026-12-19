@@ -22,7 +22,15 @@ EXE="$APP/Contents/MacOS/Simple Rekordbox Converter"
 # PyInstaller BUNDLE puts --add-binary helpers in Frameworks, not MacOS.
 BUNDLED_FFMPEG="$APP/Contents/Frameworks/ffmpeg"
 BUNDLED_FFPROBE="$APP/Contents/Frameworks/ffprobe"
-FFMPEG_BASE="https://ffmpeg.martin-riedl.de/redirect/latest/macos"
+FFMPEG_BASE="https://ffmpeg.martin-riedl.de/download/macos"
+
+# Pinned ffmpeg release: "<name>-<arch> <path under FFMPEG_BASE> <sha256 of the zip>".
+# To update, copy the new paths and the .sha256 files published next to the zips.
+FFMPEG_PINS="\
+ffmpeg-arm64 arm64/1795207104_9.1 1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1
+ffprobe-arm64 arm64/1795207104_9.1 6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd
+ffmpeg-amd64 amd64/1795212433_9.1 35b3d82cccc2c1d644d49d15f5e57eb913a08ef68f798042c90eecec62c51f1e
+ffprobe-amd64 amd64/1795212433_9.1 41ca7b7cba7992e33f1da3f1bf54db8ec103a4d387b1bfac3162062e8b1074ad"
 
 die() {
   printf 'error: %s\n' "$*" >&2
@@ -80,6 +88,7 @@ Install the macOS 64-bit universal2 installer from https://www.python.org/downlo
 fetch_and_lipo_ffmpeg() {
   require_cmd curl
   require_cmd unzip
+  require_cmd shasum
   require_cmd lipo
   require_cmd codesign
   require_cmd xattr
@@ -90,14 +99,20 @@ fetch_and_lipo_ffmpeg() {
   trap "rm -rf '$tmp'" RETURN
 
   mkdir -p "$VENDOR"
+  rm -f "$VENDOR/PINS"
 
-  local name arch url zip bin out lic
+  local name arch pin_path pin_sha url zip bin out lic
   for name in ffmpeg ffprobe; do
     for arch in arm64 amd64; do
-      url="${FFMPEG_BASE}/${arch}/release/${name}.zip"
+      read -r pin_path pin_sha \
+        <<<"$(awk -v key="${name}-${arch}" '$1 == key { print $2, $3 }' <<<"$FFMPEG_PINS")"
+      [[ -n "$pin_sha" ]] || die "no pinned download for $name/$arch"
+      url="${FFMPEG_BASE}/${pin_path}/${name}.zip"
       zip="$tmp/${name}-${arch}.zip"
       printf 'Downloading %s (%s)…\n' "$name" "$arch"
       curl -fL --retry 3 --retry-delay 2 -o "$zip" "$url"
+      printf '%s  %s\n' "$pin_sha" "$zip" | shasum -a 256 -c - >/dev/null \
+        || die "checksum mismatch for $url"
       unzip -qo "$zip" -d "$tmp/${name}-${arch}"
       bin="$(find "$tmp/${name}-${arch}" -type f -name "$name" | head -n 1)"
       [[ -n "$bin" && -f "$bin" ]] || die "zip for $name/$arch did not contain $name"
@@ -116,6 +131,7 @@ fetch_and_lipo_ffmpeg() {
 
   xattr -cr "$VENDOR"
   codesign --force --sign - "$VENDOR/ffmpeg" "$VENDOR/ffprobe"
+  printf '%s\n' "$FFMPEG_PINS" >"$VENDOR/PINS"
 }
 
 ensure_ffmpeg_license() {
@@ -128,7 +144,8 @@ ensure_ffmpeg_license() {
 
 ensure_vendor_ffmpeg() {
   if [[ -f "$VENDOR/ffmpeg" && -f "$VENDOR/ffprobe" ]]; then
-    if lipo -archs "$VENDOR/ffmpeg" 2>/dev/null | grep -qw x86_64 \
+    if [[ "$(cat "$VENDOR/PINS" 2>/dev/null)" == "$FFMPEG_PINS" ]] \
+      && lipo -archs "$VENDOR/ffmpeg" 2>/dev/null | grep -qw x86_64 \
       && lipo -archs "$VENDOR/ffmpeg" 2>/dev/null | grep -qw arm64 \
       && lipo -archs "$VENDOR/ffprobe" 2>/dev/null | grep -qw x86_64 \
       && lipo -archs "$VENDOR/ffprobe" 2>/dev/null | grep -qw arm64; then
@@ -136,9 +153,9 @@ ensure_vendor_ffmpeg() {
       ensure_ffmpeg_license
       return
     fi
-    printf 'vendor/ffmpeg is not universal2; re-fetching and lipo’ing…\n'
+    printf 'vendor/ffmpeg is not the pinned universal2 release; re-fetching…\n'
   else
-    printf 'vendor/ffmpeg missing; fetching static release builds…\n'
+    printf 'vendor/ffmpeg missing; fetching the pinned release…\n'
   fi
   fetch_and_lipo_ffmpeg
   ensure_ffmpeg_license

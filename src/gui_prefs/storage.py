@@ -14,9 +14,30 @@ from convert.quality import parse_bit_depth, parse_output_format, parse_sample_r
 
 BUNDLE_ID = "io.github.slnnzmtl.rekordboxWavConverter"
 PREFERENCES_VERSION = 1
+_KNOWN_KEYS = {
+    "version",
+    "library_dir",
+    "wav_dir",  # older name of library_dir
+    "source_xml",
+    "output_format",
+    "bit_depth",
+    "sample_rate",
+    "analytics",
+    "install_id",
+}
 _INSTALL_ID_RE = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 )
+
+
+class NewerPreferencesError(OSError):
+    """The file belongs to a newer app version, so this one must not change it."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The settings were saved by a newer version of the app, so this "
+            "version cannot change them. Change them in the newer version."
+        )
 
 
 def default_config_path() -> Path:
@@ -61,6 +82,26 @@ def _read_raw(path: Path) -> dict[str, Any]:
     return raw
 
 
+def _read_for_update(path: Path) -> dict[str, Any] | None:
+    """Stored object to update, or None when a newer app version wrote it.
+
+    An unparseable file is moved aside, not overwritten.
+    """
+    if not path.is_file():
+        return {}
+    try:
+        raw = json.loads(path.read_bytes())
+        if not isinstance(raw, dict):
+            raise ValueError("not an object")
+    except ValueError:  # includes JSON and Unicode decode errors
+        os.replace(path, path.with_name(f"{path.name}.corrupt"))
+        return {}
+    version = raw.get("version")
+    if isinstance(version, int) and version > PREFERENCES_VERSION:
+        return None
+    return raw if version == PREFERENCES_VERSION else {}
+
+
 def load_preferences(config_path: Path | None = None) -> dict[str, str]:
     path = config_path or default_config_path()
     raw = _read_raw(path)
@@ -103,9 +144,17 @@ def save_preferences(
     install_id: str | None = None,
     config_path: Path | None = None,
 ) -> None:
+    """Update the stored settings; raise OSError when they cannot be saved."""
     path = config_path or default_config_path()
+    raw = _read_for_update(path)
+    if raw is None:
+        raise NewerPreferencesError
     existing = load_preferences(config_path=path)
-    payload: dict[str, Any] = {"version": PREFERENCES_VERSION}
+    # Keys this version does not know are kept for the one that does.
+    payload: dict[str, Any] = {
+        key: value for key, value in raw.items() if key not in _KNOWN_KEYS
+    }
+    payload["version"] = PREFERENCES_VERSION
 
     if library_dir is not None:
         payload["library_dir"] = str(library_dir.expanduser().resolve())

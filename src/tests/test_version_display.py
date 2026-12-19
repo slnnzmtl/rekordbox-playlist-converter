@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import isolated_home  # noqa: F401  (must come first)
+
 import sys
 import unittest
 from pathlib import Path
@@ -21,8 +23,11 @@ class VersionDisplayTests(unittest.TestCase):
 
     def test_spec_bundle_version_matches_app_version(self) -> None:
         spec = (_REPO / "rb_converter.spec").read_text()
-        self.assertIn(f'"CFBundleShortVersionString": "{__version__}"', spec)
-        self.assertIn(f'"CFBundleVersion": "{__version__}"', spec)
+        ns: dict = {"SPECPATH": str(_REPO)}
+        exec(spec.split("binaries = []", 1)[0], ns)
+        self.assertEqual(ns["app_version"], __version__)
+        self.assertIn('"CFBundleShortVersionString": app_version', spec)
+        self.assertIn('"CFBundleVersion": app_version', spec)
 
     def test_gui_shows_version_in_window_title(self) -> None:
         try:
