@@ -209,7 +209,7 @@ def main() -> int:
     from tkinter import ttk
 
     root = tk.Tk()
-    root.title("Simple Rekordbox Converter 2.0.1")
+    root.title("Simple Rekordbox Converter 2.1.0")
     app = ConverterApp(root)
     root.geometry("1120x748+80+60")
 
@@ -224,7 +224,7 @@ def main() -> int:
                 tree.selection_add(child)
         tree.event_generate("<<TreeviewSelect>>")
         root.update_idletasks()
-        capture(OUT / "02-main-window.png", title_substr="Simple Rekordbox Converter 2.0.1")
+        capture(OUT / "02-main-window.png", title_substr="Simple Rekordbox Converter 2.1.0")
         state["step"] = "preview"
         root.after(400, start_preview)
 
@@ -357,7 +357,7 @@ def main() -> int:
         if not (p.is_file() and p.stat().st_size > 20_000):
             capture(
                 OUT / "05-import-xml-edit.png",
-                title_substr="Simple Rekordbox Converter 2.0.1",
+                title_substr="Simple Rekordbox Converter 2.1.0",
             )
         if tries < 10 and not (
             p.is_file() and p.stat().st_size > 20_000

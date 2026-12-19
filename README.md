@@ -13,7 +13,7 @@ Supports the Rekordbox **6** and **7** XML export → convert → **rekordbox xm
 
 **Not File → Import.** Rekordbox loads this XML from the **rekordbox xml** pane. The full click-path with screenshots is in **[USAGE.md](USAGE.md)** (macOS app **v2.0.1**).
 
-This tree is **2.0.1**. Download the macOS app from [Releases](https://github.com/slnnzmtl/rekordbox-playlist-converter/releases/tag/v2.0.1), or [build this tree](#build-the-app). Use [USAGE.md](USAGE.md) with **2.0.1**, not an older **v1.x** download. The **CLI** runs on macOS, Linux, and Windows (Python 3.10+ and `ffmpeg`).
+This tree is **2.1.0**. Download the published macOS app (**2.0.1**) from [Releases](https://github.com/slnnzmtl/rekordbox-playlist-converter/releases/tag/v2.0.1), or [build this tree](#build-the-app). Use [USAGE.md](USAGE.md) with **2.0.1**, not an older **v1.x** download. The **CLI** runs on macOS, Linux, and Windows (Python 3.10+ and `ffmpeg`).
 
 ## What gets converted
 

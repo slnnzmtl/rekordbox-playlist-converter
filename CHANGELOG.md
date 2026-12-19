@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2.1.0
+
+One bad track no longer stops a batch, changed files can be kept or
+overwritten, and lowering the sample rate or bit depth sounds better. Output
+libraries and preferences from 2.0.x keep working.
 
 - A track that cannot be read or converted (MP3, damaged file, streaming entry)
   no longer stops the whole batch. The preview lists it with the reason, the
