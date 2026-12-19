@@ -130,8 +130,8 @@ app = BUNDLE(
     info_plist={
         "NSHighResolutionCapable": True,
         "CFBundleDisplayName": "Simple Rekordbox Converter",
-        "CFBundleShortVersionString": "2.0.0",
-        "CFBundleVersion": "2.0.0",
+        "CFBundleShortVersionString": "2.0.1",
+        "CFBundleVersion": "2.0.1",
         "NSDocumentsFolderUsageDescription": (
             "Writes converted audio files and the Rekordbox import XML."
         ),

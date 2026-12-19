@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 2.0.1
 
-Fixes planned for **2.0.1**.
+Fixes for damaged sources, lost selections and XML loading. Output libraries and
+preferences from 2.0.0 keep working.
 
 - Damaged sources fail with a clear error instead of producing a short file
   that is then reused: FLAC/AIFF/WAV files cut short by more than 0.05 s and
@@ -30,8 +31,11 @@ Fixes planned for **2.0.1**.
   edited path first instead of converting the previous file. A file that cannot
   be loaded is reported in a dialog.
 - Closing the Welcome dialog without choosing now leaves analytics off (the
-  checkbox is still checked by default). Reporting never blocks the window, and only a plain version
-  number is taken from the XML. Docs now mention the random install id.
+  checkbox is still checked by default).
+- Analytics: reporting never blocks the window, an event is no longer resent in
+  a loop when its queue file cannot be written, and only a plain version number
+  is taken from the XML. Docs now mention the random install id.
+- Update check: the download link always points at this project's releases.
 
 ## 2.0.0
 

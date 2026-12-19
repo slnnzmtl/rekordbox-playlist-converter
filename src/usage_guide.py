@@ -35,7 +35,7 @@ Full steps: Help → How to Use… (screenshots: USAGE.md on GitHub)
 """
 
 USAGE_GUIDE = """\
-How to convert a playlist (Rekordbox 6 and 7) — macOS app v2.0.0
+How to convert a playlist (Rekordbox 6 and 7) — macOS app v2.0.1
 
 This app makes new WAV or AIFF copies of a playlist, with cues, loops,
 beatgrid, rating, BPM, key, comments, colour, and tags, without touching
