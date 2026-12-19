@@ -19,6 +19,9 @@ from gui.layout import (
 from gui.tracklist import TRACKLIST_VALUE_COLUMNS, tracklist_display_columns
 
 
+QUALITY_HELPER_TEXT = "A maximum: tracks are never upsampled."
+
+
 def build_menubar(
     root: tk.Tk,
     *,
@@ -355,6 +358,9 @@ def build_format_quality_controls(
     sample_rate_combo.pack(side=tk.LEFT, padx=(8, 0))
     sample_rate_combo.bind("<<ComboboxSelected>>", on_sample_rate, add="+")
     HoverTooltip(sample_rate_combo, sample_rate_tooltip)
+    ttk.Label(
+        quality, text=QUALITY_HELPER_TEXT, foreground=PLACEHOLDER_FOREGROUND
+    ).pack(side=tk.LEFT, padx=(12, 0))
     return format_wav_radio, format_aiff_radio, bit_depth_combo, sample_rate_combo
 
 

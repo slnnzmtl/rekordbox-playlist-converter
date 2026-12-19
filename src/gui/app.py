@@ -89,6 +89,7 @@ class ConverterApp(ImportEditMixin, ConvertFlowMixin, PlaylistsMixin, ShellMixin
         self._prepared_conversion: PreparedConversion | None = None
         self._confirm_prepared: PreparedConversion | None = None
         self._overall_progress: OverallProgress | None = None
+        self._xml_search_running = False
         self._preview_dialog: tk.Toplevel | None = None
         self._usage_window: tk.Toplevel | None = None
         self._update_modal_shown = False

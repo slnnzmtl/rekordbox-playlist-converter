@@ -43,6 +43,13 @@ TRACKLIST_HEADER_SELECTED_BG = "#0a2f55"
 TRACKLIST_HEADER_SELECTED_FG = "#ffffff"
 APP_LOGO_NAME = "rpc-logo-white.png"
 XML_SEARCH_TIMEOUT_SECONDS = 30.0
+XML_SEARCHING = "Searching for Rekordbox XML…"
+XML_SEARCH_NONE = (
+    "No Rekordbox XML found in your home folder. Export one from Rekordbox "
+    "(File → Export Collection in xml format), then Browse… to it."
+)
+XML_SEARCH_FOUND = "Found and loaded {path}"
+
 UI_QUEUE_POLL_MS = 30
 APP_WINDOW_ICON_NAME = "rpc-logo-white-256.png"
 BIT_DEPTH_24_TOOLTIP = (

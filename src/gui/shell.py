@@ -255,6 +255,22 @@ class ShellMixin:
             "<Button-1>", self._copy_import_xml_path, add="+"
         )
         HoverTooltip(self.import_xml_entry, "Click to copy the Import XML path")
+        self.import_copy_btn = ttk.Button(
+            import_btns,
+            text="Copy path",
+            command=self._copy_import_xml_path,
+        )
+        self.import_copy_btn.pack(side=tk.LEFT)
+        self.import_reveal_btn = ttk.Button(
+            import_btns,
+            text="Reveal",
+            command=self._reveal_import_xml,
+        )
+        self.import_reveal_btn.pack(side=tk.LEFT, padx=(4, 8))
+        HoverTooltip(
+            self.import_reveal_btn,
+            "Show the Import XML (or its folder, before the first conversion)",
+        )
         self.import_edit_btn = ttk.Button(
             import_btns,
             text="Edit",
@@ -279,6 +295,7 @@ class ShellMixin:
         self.import_save_btn.pack_forget()
         self.import_cancel_btn.pack_forget()
         self.import_edit_btn.pack_forget()
+        self._sync_import_reveal_button()
         self.playlist_tree.bind(
             "<Button-3>", self._on_playlist_context_menu, add="+"
         )
@@ -425,25 +442,45 @@ class ShellMixin:
         self._start_update_check(manual=False)
 
     def _search_rekordbox_xml(self) -> None:
-        if self._busy:
+        """File → Search for Rekordbox XML…: say it is searching and what it found."""
+        if (
+            self._xml_search_running
+            or self._selection_locked()
+            or self._import_edit_active()
+        ):
             return
+        self._xml_search_running = True
+        self.status_var.set(constants.XML_SEARCHING)
 
         def worker() -> None:
             hits = runtime.find_rekordbox_xml_via_child(
                 Path.home(),
                 timeout_seconds=constants.XML_SEARCH_TIMEOUT_SECONDS,
             )
-
-            def apply() -> None:
-                if len(hits) == 1:
-                    self._adopt_source_xml(hits[0])
-                    self._persist_output_preferences(include_source_xml=True)
-                elif len(hits) >= 2:
-                    self._show_xml_choice_modal(hits)
-
-            self._ui(apply)
+            self._ui(lambda: self._apply_xml_search(hits))
 
         runtime.threading.Thread(target=worker, daemon=True).start()
+
+    def _apply_xml_search(self, hits: list[Path]) -> None:
+        self._xml_search_running = False
+        if self._busy or self._import_edit_active():
+            return  # the user moved on; the status line is theirs now
+        if not hits:
+            self.status_var.set(constants.XML_SEARCH_NONE)
+            return
+        if len(hits) >= 2:
+            self._set_idle_status()
+            self._show_xml_choice_modal(hits)
+            return
+        found = hits[0]
+        self.xml_var.set(str(found))
+        self._persist_output_preferences(include_source_xml=True)
+
+        def done() -> None:
+            if self._source_root is not None:
+                self.status_var.set(constants.XML_SEARCH_FOUND.format(path=found))
+
+        self._load_playlists(on_done=done)
 
     def _show_usage_guide(self) -> None:
         def on_closed() -> None:
@@ -514,6 +551,18 @@ class ShellMixin:
     def _sync_import_xml_display(self) -> None:
         _wav_dir, output = self._resolved_output_paths()
         self.output_var.set(str(output))
+
+    def _reveal_import_xml(self) -> None:
+        runtime.open_in_finder(self._resolved_output_paths()[1])
+
+    def _sync_import_reveal_button(self) -> None:
+        """Reveal works once the output folder exists."""
+        wav_dir, _output = self._resolved_output_paths()
+        try:
+            usable = wav_dir.is_dir()
+        except OSError:
+            usable = False
+        self.import_reveal_btn.configure(state=tk.NORMAL if usable else tk.DISABLED)
 
     def _copy_import_xml_path(self, _event: object = None) -> str | None:
         path = str(self._resolved_output_paths()[1])
@@ -808,6 +857,7 @@ class ShellMixin:
                     self._cached_library_gen = gen
                     self._set_wav_dir_error("")
                 self._update_convert_enabled()
+                self._sync_import_reveal_button()
 
             self._ui(on_ui)
 

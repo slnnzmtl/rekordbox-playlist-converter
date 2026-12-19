@@ -368,5 +368,96 @@ class ProgressTests(_AppCase):
         self.assertEqual(app.status_var.get(), "Converting 2 of 2 — t.wav")
 
 
+@unittest.skipUnless(tk_available(), "_tkinter not available")
+class XmlSearchTests(_AppCase):
+    def _search(self, app, hits):
+        from unittest.mock import patch
+
+        from gui_tk import run_inline_thread
+
+        with patch(
+            "gui.runtime.find_rekordbox_xml_via_child", return_value=hits
+        ), patch("gui.runtime.threading.Thread", side_effect=run_inline_thread):
+            app._search_rekordbox_xml()
+            app.root.update()
+
+    def test_none_found_says_so(self) -> None:
+        from gui import constants
+
+        app = self._app(None)
+        self._search(app, [])
+        self.assertEqual(app.status_var.get(), constants.XML_SEARCH_NONE)
+        self.assertFalse(app._xml_search_running)
+
+    def test_one_found_is_loaded_and_named(self) -> None:
+        app = self._app(None)
+        xml = write_xml(self.dir, TRACKLIST_XML)
+        self._search(app, [xml])
+        self.assertEqual(app.xml_var.get(), str(xml))
+        self.assertIsNotNone(app._source_root)
+        self.assertIn(str(xml), app.status_var.get())
+
+    def test_shows_searching_and_ignores_a_second_request(self) -> None:
+        from unittest.mock import patch
+
+        from gui import constants
+
+        app = self._app(None)
+        with patch("gui.runtime.threading.Thread") as thread:
+            app._search_rekordbox_xml()
+            app._search_rekordbox_xml()
+        self.assertEqual(thread.call_count, 1)
+        self.assertEqual(app.status_var.get(), constants.XML_SEARCHING)
+
+    def test_not_while_editing_or_busy(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        app = self._app(None)
+        with patch("gui.runtime.threading.Thread") as thread:
+            app._busy = True
+            app._search_rekordbox_xml()
+            app._busy = False
+            app._import_edit_draft = SimpleNamespace(dirty=False)
+            app._search_rekordbox_xml()
+            app._import_edit_draft = None
+        thread.assert_not_called()
+
+
+@unittest.skipUnless(tk_available(), "_tkinter not available")
+class MainWindowTouchesTests(_AppCase):
+    def test_import_xml_copy_and_reveal_buttons(self) -> None:
+        from unittest.mock import patch
+
+        app = self._app()
+        app.library_dir_var.set(str(self.dir))
+        app._sync_import_reveal_button()
+        self.assertEqual(str(app.import_reveal_btn.cget("state")), "normal")
+        app.import_copy_btn.invoke()
+        self.assertEqual(
+            app.root.clipboard_get(), str(app._resolved_output_paths()[1])
+        )
+        with patch("gui.runtime.open_in_finder") as reveal:
+            app.import_reveal_btn.invoke()
+        reveal.assert_called_once_with(self.dir / "rekordbox-import.xml")
+        app.library_dir_var.set(str(self.dir / "not-yet"))
+        app._sync_import_reveal_button()
+        self.assertEqual(str(app.import_reveal_btn.cget("state")), "disabled")
+
+    def test_quality_helper_text_is_shown(self) -> None:
+        from tkinter import ttk
+
+        from gui.browser import QUALITY_HELPER_TEXT
+
+        app = self._app()
+        quality = app.bit_depth_combo.master
+        labels = [
+            str(w.cget("text"))
+            for w in quality.winfo_children()
+            if isinstance(w, ttk.Label)
+        ]
+        self.assertIn(QUALITY_HELPER_TEXT, labels)
+
+
 if __name__ == "__main__":
     unittest.main()
