@@ -24,6 +24,7 @@ from convert.preview import (
     format_preview_summary,
     resolve_conflicts,
 )
+from convert.progress import OverallProgress
 from convert.quality import (
     coerce_bit_depth,
     coerce_output_format,
@@ -164,6 +165,7 @@ class ConvertFlowMixin:
         self._set_busy(True)
         self._close_after_cancel = False
         self._cancel_event.clear()
+        self._overall_progress = OverallProgress(len(selected))
         self.status_var.set("Preparing…")
 
         handoff = _PrepareHandoff(
@@ -210,8 +212,15 @@ class ConvertFlowMixin:
                 )
 
             def on_playlist_preparing(name: str, index: int, total: int) -> None:
-                label = f"{name} ({index + 1}/{total})"
-                self._ui(lambda l=label: self.status_var.set(f"Preparing {l}…"))
+                label = name if total == 1 else f"{name} ({index + 1} of {total})"
+
+                def show(index: int = index, label: str = label) -> None:
+                    overall = self._overall_progress
+                    if overall is not None:
+                        overall.start_playlist(index, label)
+                    self.status_var.set(f"Preparing {label}…")
+
+                self._ui(show)
 
             cached_manifest = None
             cached_fingerprint = None
@@ -300,7 +309,9 @@ class ConvertFlowMixin:
             on_resolve=on_resolve,
         )
         self.status_var.set("Review conversion…")
-        self._animate_progress_to(0, snap=True)
+        # Hold the bar where preparing ended; writing carries on from there.
+        overall = self._overall_progress
+        self._animate_progress_to(overall.percent if overall else 0, snap=True)
 
     def _close_preview_dialog(self) -> None:
         dlg = self._preview_dialog
@@ -339,6 +350,8 @@ class ConvertFlowMixin:
         self._close_preview_dialog()
         self._prepared_conversion = None
         self._confirm_prepared = prepared
+        if self._overall_progress is not None:
+            self._overall_progress.start_write()
         self.status_var.set("Converting…")
         runtime.threading.Thread(target=self._write_worker, daemon=True).start()
 

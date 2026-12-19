@@ -140,5 +140,26 @@ class ConvertReasonTests(_AppCase):
         self.assertEqual(self._reason(app), ("disabled", ""))
 
 
+@unittest.skipUnless(tk_available(), "_tkinter not available")
+class ProgressTests(_AppCase):
+    def test_bar_never_goes_back_from_prepare_to_write(self) -> None:
+        from convert.progress import OverallProgress
+
+        app = self._app()
+        app._overall_progress = OverallProgress(1)
+        targets: list[float] = []
+        steps = [("prepare", i, 3) for i in range(1, 4)]
+        steps += [("preview", i, 2) for i in range(1, 3)]
+        steps += [("convert", i, 2) for i in range(1, 3)]
+        for action, current, total in steps:
+            if action == "convert" and current == 1:
+                app._overall_progress.start_write()
+            app._set_progress(current, total, action=action, name="t.wav")
+            targets.append(app._progress_target)
+        self.assertEqual(targets, sorted(targets))
+        self.assertEqual(targets[-1], 100.0)
+        self.assertEqual(app.status_var.get(), "Converting 2 of 2 — t.wav")
+
+
 if __name__ == "__main__":
     unittest.main()

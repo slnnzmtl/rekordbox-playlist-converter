@@ -896,6 +896,12 @@ class ShellMixin:
     def _set_progress(
         self, current: int, total: int, *, action: str = "", name: str = ""
     ) -> None:
+        overall = self._overall_progress
+        if overall is not None and action:
+            reading = overall.update(action, current, total, name)
+            self._animate_progress_to(reading.percent)
+            self.status_var.set(reading.status)
+            return
         if total <= 0:
             pct = 100.0 if current else 0.0
         else:

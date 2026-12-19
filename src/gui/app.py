@@ -6,6 +6,7 @@ import queue
 import tkinter as tk
 from pathlib import Path
 
+from convert.progress import OverallProgress
 from convert.models import PreparedConversion
 from convert.quality import (
     coerce_bit_depth,
@@ -87,6 +88,7 @@ class ConverterApp(ImportEditMixin, ConvertFlowMixin, PlaylistsMixin, ShellMixin
         self._cancel_event = runtime.threading.Event()
         self._prepared_conversion: PreparedConversion | None = None
         self._confirm_prepared: PreparedConversion | None = None
+        self._overall_progress: OverallProgress | None = None
         self._preview_dialog: tk.Toplevel | None = None
         self._usage_window: tk.Toplevel | None = None
         self._update_modal_shown = False
