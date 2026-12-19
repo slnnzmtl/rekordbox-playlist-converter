@@ -17,12 +17,16 @@ from convert.models import FinishResultGroup
 from gui.layout import (
     ACTION_BUTTON_WIDTH,
     bind_wraplength,
+    error_foreground,
     listbox_with_yscroll,
     make_dialog,
     place_dialog_over_parent,
     tree_with_yscroll,
 )
 
+# Preview rows whose source cannot be converted.
+PREVIEW_PROBLEM_TAG = "problem"
+PREVIEW_PROBLEM_ACTIONS = frozenset({"missing_source", "unreadable_source"})
 _DONE_TRACK_COL_MIN = 520
 _DONE_STATUS_COL_W = 120
 _DONE_DETAIL_COL_W = 200
@@ -152,12 +156,15 @@ def show_conversion_preview_dialog(
         [list[int], str], tuple[list[Any], str | None, str | None]
     ]
     | None = None,
+    summarize: Callable[[], str] | None = None,
 ) -> tk.Toplevel:
     """Conversion preview table; caller owns Back/Convert semantics.
 
     *conflicts* are the rows whose file was changed outside this app.
     *on_resolve* applies "keep" or "overwrite" to rows and returns the updated
-    items, info message and block message.
+    items, info message and block message; *summarize* then rewords the
+    summary line. Missing and unreadable rows are marked with "⚠" and the
+    error colour.
     """
     from convert.preview import format_preview_row
 
@@ -207,9 +214,14 @@ def show_conversion_preview_dialog(
     table.grid(row=0, column=0, sticky="nsew")
     yscroll.grid(row=0, column=1, sticky="ns")
 
+    table.tag_configure(PREVIEW_PROBLEM_TAG, foreground=error_foreground(frm))
+
     def row_values(item: Any) -> tuple[str, tuple[str, ...]]:
         row = format_preview_row(item)
-        return row.source_display, (
+        text = row.source_display
+        if item.action in PREVIEW_PROBLEM_ACTIONS:
+            text = f"⚠ {text}"
+        return text, (
             row.output_format,
             row.action_label,
             row.reason,
@@ -219,11 +231,14 @@ def show_conversion_preview_dialog(
 
     for index, item in enumerate(items):
         text, values = row_values(item)
-        table.insert("", tk.END, iid=str(index), text=text, values=values)
+        tags = (PREVIEW_PROBLEM_TAG,) if item.action in PREVIEW_PROBLEM_ACTIONS else ()
+        table.insert(
+            "", tk.END, iid=str(index), text=text, values=values, tags=tags
+        )
 
     info_label = ttk.Label(frm)
     bind_wraplength(info_label, frm, inset=32)
-    issue_label = ttk.Label(frm, foreground="#a40000")
+    issue_label = ttk.Label(frm, foreground=error_foreground(frm))
     bind_wraplength(issue_label, frm, inset=32)
 
     btns = ttk.Frame(frm)
@@ -270,6 +285,8 @@ def show_conversion_preview_dialog(
                 text, values = row_values(updated[index])
                 table.item(str(index), text=text, values=values)
             show_messages(info, block)
+            if summarize is not None:
+                summary_label.configure(text=summarize())
 
         choice_btns = [
             ttk.Button(bar, text=text, command=lambda c=choice: choose(c))

@@ -65,6 +65,67 @@ def format_preview_summary(preview: ConversionPreview) -> str:
     )
 
 
+def format_size_short(nbytes: int) -> str:
+    """"144 MB", "1.4 GB", "192 GB": whole units unless under 10 GB."""
+    mib = nbytes / (1024 * 1024)
+    if mib < 1024:
+        return f"{max(1, round(mib))} MB"
+    gib = mib / 1024
+    return f"{gib:.1f} GB" if gib < 10 else f"{round(gib)} GB"
+
+
+def _plural(count: int, one: str, many: str | None = None) -> str:
+    return f"{count} {one if count == 1 else (many or one + 's')}"
+
+
+def format_preview_plain_summary(
+    preview: ConversionPreview,
+    path: Path,
+    *,
+    disk_usage: Callable[[str | Path], object] | None = None,
+) -> str:
+    """"2 files to convert, 1 missing; about 144 MB needed, 192 GB free"."""
+    writes = updates = done = changed = missing = unreadable = 0
+    for item in preview.items:
+        if item.action == "missing_source":
+            missing += 1
+        elif item.action == "unreadable_source":
+            unreadable += 1
+        elif item.action == "external_modification_conflict":
+            changed += 1
+        else:
+            kind = item.write_kind or ACTION_WRITE_KIND.get(item.action, "none")
+            if kind == "audio":
+                writes += 1
+            elif kind == "metadata":
+                updates += 1
+            else:
+                done += 1
+    parts = [_plural(writes, "file") + " to convert" if writes else "Nothing to convert"]
+    if updates:
+        parts.append(_plural(updates, "tag update"))
+    if done:
+        parts.append(f"{done} already converted")
+    if changed:
+        parts.append(f"{changed} changed outside this app")
+    if missing:
+        parts.append(f"{missing} missing")
+    if unreadable:
+        parts.append(f"{unreadable} can’t be read")
+    text = ", ".join(parts)
+    required = preview_write_bytes(preview)
+    if required > 0:
+        probe = disk_usage if disk_usage is not None else shutil.disk_usage
+        try:
+            free = int(getattr(probe(_disk_usage_path(path)), "free"))
+        except (OSError, TypeError, ValueError, AttributeError):
+            free = None
+        text += f"; about {format_size_short(required)} needed"
+        if free is not None:
+            text += f", {format_size_short(free)} free"
+    return text
+
+
 def format_preview_row(item: ConversionPreviewItem) -> PreviewRow:
     """User-facing labels for one ConversionPreviewItem."""
     if item.action in {"missing_source", "unreadable_source"}:

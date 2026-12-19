@@ -67,6 +67,103 @@ class _AppCase(unittest.TestCase):
         select_playlists_now(app)
 
 
+class PreviewSummaryTests(unittest.TestCase):
+    MB = 1024 * 1024
+
+    def _item(self, action: str, kind: str = "none", size: int | None = None):
+        from convert.models import ConversionPreviewItem
+
+        return ConversionPreviewItem(
+            relative_dest="x.wav",
+            action=action,
+            bit_depth=16,
+            sample_rate=44100,
+            size_bytes=size,
+            write_kind=kind,
+        )
+
+    def _summary(self, items, free: int = 192 * 1024 * MB) -> str:
+        from types import SimpleNamespace
+
+        from convert.models import ConversionPreview
+        from convert.preview import format_preview_plain_summary
+
+        preview = ConversionPreview(
+            selected=len(items), resolved=len(items), unique_outputs=len(items),
+            duplicates=0, missing=0, items=items,
+        )
+        return format_preview_plain_summary(
+            preview, Path("/"), disk_usage=lambda _p: SimpleNamespace(free=free)
+        )
+
+    def test_plain_summary(self) -> None:
+        items = [
+            self._item("transcode", "audio", 100 * self.MB),
+            self._item("transcode", "audio", 44 * self.MB),
+            self._item("reuse"),
+            self._item("missing_source"),
+        ]
+        text = self._summary(items)
+        self.assertTrue(
+            text.startswith("2 files to convert, 1 already converted, 1 missing; "),
+            text,
+        )
+        self.assertTrue(text.endswith("needed, 192 GB free"), text)
+
+    def test_nothing_to_write_has_no_space_part(self) -> None:
+        items = [self._item("reuse"), self._item("unreadable_source")]
+        self.assertEqual(
+            self._summary(items),
+            "Nothing to convert, 1 already converted, 1 can’t be read",
+        )
+
+    def test_one_file_and_conflicts(self) -> None:
+        items = [
+            self._item("transcode", "audio", self.MB),
+            self._item("external_modification_conflict"),
+            self._item("update_metadata", "metadata"),
+        ]
+        text = self._summary(items)
+        self.assertTrue(
+            text.startswith(
+                "1 file to convert, 1 tag update, 1 changed outside this app; "
+            ),
+            text,
+        )
+
+    def test_short_sizes(self) -> None:
+        from convert.preview import format_size_short
+
+        self.assertEqual(format_size_short(1000), "1 MB")
+        self.assertEqual(format_size_short(144 * self.MB), "144 MB")
+        self.assertEqual(format_size_short(1434 * self.MB), "1.4 GB")
+        self.assertEqual(format_size_short(192 * 1024 * self.MB), "192 GB")
+
+
+@unittest.skipUnless(tk_available(), "_tkinter not available")
+class ErrorColourTests(unittest.TestCase):
+    def test_red_follows_the_window_background(self) -> None:
+        import tkinter as tk
+        from tkinter import ttk
+
+        from gui.layout import (
+            ERROR_FOREGROUND_DARK,
+            ERROR_FOREGROUND_LIGHT,
+            error_foreground,
+        )
+
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            self.skipTest("display not available")
+        self.addCleanup(root.destroy)
+        style = ttk.Style(root)
+        style.configure("TFrame", background="#ffffff")
+        self.assertEqual(error_foreground(root), ERROR_FOREGROUND_LIGHT)
+        style.configure("TFrame", background="#1e1e1e")
+        self.assertEqual(error_foreground(root), ERROR_FOREGROUND_DARK)
+
+
 @unittest.skipUnless(tk_available(), "_tkinter not available")
 class ConvertReasonTests(_AppCase):
     def _reason(self, app) -> tuple[str, str]:

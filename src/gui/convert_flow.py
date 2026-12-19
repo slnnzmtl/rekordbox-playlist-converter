@@ -21,7 +21,7 @@ from convert.models import (
 )
 from convert.preview import (
     conflict_indexes,
-    format_preview_summary,
+    format_preview_plain_summary,
     resolve_conflicts,
 )
 from convert.progress import OverallProgress
@@ -280,8 +280,13 @@ class ConvertFlowMixin:
         """Modal unique-output preview; Convert continues, Back/Escape discard."""
         self._close_preview_dialog()
         preview = prepared.preview
-        summary = format_preview_summary(preview)
-        info_message, block_message = runtime.preview_dialog_footer(
+
+        def summarize() -> str:
+            return format_preview_plain_summary(preview, prepared.library_dir)
+
+        # The summary line carries the space needed and free; the footer only
+        # says what stops Convert.
+        _info, block_message = runtime.preview_dialog_footer(
             preview,
             prepared.library_dir,
         )
@@ -290,23 +295,26 @@ class ConvertFlowMixin:
             indexes: list[int], choice: str
         ) -> tuple[list, str | None, str | None]:
             resolve_conflicts(prepared, choice, indexes)
-            info, block = runtime.preview_dialog_footer(preview, prepared.library_dir)
-            return preview.items, info, block
+            _info, block = runtime.preview_dialog_footer(
+                preview, prepared.library_dir
+            )
+            return preview.items, None, block
 
         self._preview_dialog = gui_dialogs.show_conversion_preview_dialog(
             self.root,
-            summary=summary,
+            summary=summarize(),
             items=preview.items,
             action_labels=ACTION_LABELS,
             bit_depth_labels=constants.BIT_DEPTH_LABELS,
             sample_rate_labels=constants.SAMPLE_RATE_LABELS,
-            info_message=info_message,
+            info_message=None,
             block_message=block_message,
             on_back=self._discard_prepared_conversion,
             on_convert=self._confirm_prepared_conversion,
             place_over=self._place_dialog_over_app,
             conflicts=conflict_indexes(preview),
             on_resolve=on_resolve,
+            summarize=summarize,
         )
         self.status_var.set("Review conversion…")
         # Hold the bar where preparing ended; writing carries on from there.

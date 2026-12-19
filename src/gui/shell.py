@@ -31,6 +31,7 @@ from gui.layout import (
     HoverTooltip,
     RowHoverTooltip,
     bind_wraplength,
+    error_foreground,
     path_row,
     place_dialog_over_parent,
 )
@@ -234,7 +235,7 @@ class ShellMixin:
         self.wav_dir_error_label = ttk.Label(
             frm,
             textvariable=self.wav_dir_error_var,
-            foreground="#a40000",
+            foreground=error_foreground(frm),
         )
         bind_wraplength(self.wav_dir_error_label, frm, inset=24)
         # Row 3 is used only while validation has a message (grid_remove otherwise).

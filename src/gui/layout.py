@@ -9,6 +9,23 @@ import tkinter as tk
 from tkinter import ttk
 
 ACTION_BUTTON_WIDTH = 9
+# Error text on a light and on a dark window background.
+ERROR_FOREGROUND_LIGHT = "#a40000"
+ERROR_FOREGROUND_DARK = "#ff6b6b"
+
+
+def error_foreground(widget: tk.Misc) -> str:
+    """A red that reads well on the window background (light or dark mode)."""
+    try:
+        background = ttk.Style(widget).lookup("TFrame", "background") or str(
+            widget.winfo_toplevel().cget("background")
+        )
+        red, green, blue = widget.winfo_rgb(background)
+    except tk.TclError:
+        return ERROR_FOREGROUND_LIGHT
+    # Relative luminance on the 16-bit channels Tk returns.
+    luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 65535
+    return ERROR_FOREGROUND_DARK if luminance < 0.5 else ERROR_FOREGROUND_LIGHT
 
 
 def fit_window_geometry(
