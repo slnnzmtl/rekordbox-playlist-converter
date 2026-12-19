@@ -245,7 +245,7 @@ class PlaylistsMixin:
         self._remember_track_selection()
         tracks: dict[tuple[str, str], frozenset[str]] = {}
         for pair, keys in self._track_selection.items():
-            if keys != self._playlist_track_keys(*pair):
+            if keys != self._listed_track_keys(*pair):
                 tracks[pair] = frozenset(keys)
         return BrowserViewState(
             playlist_query=self._playlist_search.query(),
@@ -254,16 +254,33 @@ class PlaylistsMixin:
             tracks=tracks,
         )
 
-    def _playlist_track_keys(self, folder: str, name: str) -> set[str]:
+    def _listed_track_keys(self, folder: str, name: str) -> set[str]:
+        """Keys of the playlist's tracks the tracklist lists, with no search.
+
+        Files it cannot convert (MP3 and so on) are never listed, so they can
+        never be selected either.
+        """
         node = self._playlist_node(folder, name)
-        if node is None:
+        view_root = self._active_view_root()
+        if node is None or view_root is None:
             return set()
-        return {key for t in node.findall("TRACK") if (key := t.get("Key") or "")}
+        if self._collection_indexes_cache is None:
+            self._collection_indexes_cache = runtime.collection_indexes(view_root)
+        by_id, by_location = self._collection_indexes_cache
+        by_key = by_location if node.get("KeyType", "0") == "1" else by_id
+        return {
+            key
+            for t in node.findall("TRACK")
+            if (key := t.get("Key") or "")
+            and runtime.track_included_in_playlist_preview(
+                by_key.get(key), supported_ext=runtime.SUPPORTED_LOSSLESS_EXT
+            )
+        }
 
     def _prune_track_selection(self) -> None:
         """Drop kept track keys the reloaded playlists no longer contain."""
         for pair, keys in self._track_selection.items():
-            keys &= self._playlist_track_keys(*pair)
+            keys &= self._listed_track_keys(*pair)
 
     @staticmethod
     def _playlist_iid(kind: str, folder: str, name: str) -> str:
@@ -410,7 +427,9 @@ class PlaylistsMixin:
     def _select_no_tracks(self) -> str:
         """Clear the track selection, tracks hidden by the search included."""
         if not self._selection_locked():
-            for pair in self._track_selection:
+            # Every selected playlist, also those not listed yet because the
+            # search hides all their tracks: they would start fully selected.
+            for pair in self._selected_playlists(unique_names=False):
                 self._track_selection[pair] = set()
             self.tracklist_tree.selection_set(())
             self._on_tracklist_select()

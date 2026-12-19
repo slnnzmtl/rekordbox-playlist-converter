@@ -60,6 +60,18 @@ def build_menubar(
 ACCEL_MODIFIER = "Command" if sys.platform == "darwin" else "Control"
 
 
+_TREE_SELECTION_KEYS = (
+    "<Left>",
+    "<Right>",
+    "<Prior>",
+    "<Next>",
+    "<Home>",
+    "<End>",
+    "<space>",
+    "<Return>",
+)
+
+
 @dataclass(frozen=True)
 class SelectionControls:
     """Callbacks shared by both browser panes."""
@@ -106,9 +118,11 @@ def _bind_tree_selection_keys(
     tree.bind(
         f"<{ACCEL_MODIFIER}-a>", lambda _e: controls.on_select_all(), add="+"
     )
-    # Any other key the tree handles (Home, End, space…); arrows have their
-    # own handlers, which also stop while locked.
-    tree.bind("<KeyPress>", controls.block_while_locked, add="+")
+    # The other keys the Treeview class uses to move or select; Up and Down
+    # have their own handlers, which also stop while locked. Not <KeyPress>:
+    # that would also swallow Tab and app-wide shortcuts.
+    for key in _TREE_SELECTION_KEYS:
+        tree.bind(key, controls.block_while_locked, add="+")
     # A modifier click would skip the plain <Button-1> handler otherwise. On
     # macOS, Control-click is a right-click and has its own binding.
     modifiers = ("Shift", "Command") if sys.platform == "darwin" else ("Shift",)

@@ -186,6 +186,25 @@ class BrowserUxTests(unittest.TestCase):
         app._refresh_tracklist_preview()
         self.assertEqual(self._picked(app), set())
 
+    def test_select_none_covers_playlists_hidden_by_the_track_search(self) -> None:
+        app = self._app()
+        app._track_search.set_text("zzz")
+        app.playlist_tree.selection_set(self._iid(app, MORNING))
+        select_playlists_now(app)
+        app._select_no_tracks()
+        app._track_search.set_text("")
+        app._refresh_tracklist_preview()
+        self.assertEqual(self._picked(app), set())
+
+    def test_busy_lists_still_let_tab_and_shortcuts_through(self) -> None:
+        """Only the Treeview's own selection keys are swallowed while busy."""
+        app = self._app()
+        for tree in (app.playlist_tree, app.tracklist_tree):
+            bound = tree.bind()
+            self.assertNotIn("<Key>", bound)
+            self.assertIn("<Key-Home>", bound)
+            self.assertNotIn("<Key-Tab>", bound)
+
     # Folders
 
     def test_folder_name_click_selects_playlists_inside(self) -> None:
@@ -264,6 +283,27 @@ class BrowserUxTests(unittest.TestCase):
             TRACKLIST_XML.replace(
                 '<TRACK Key="3"/>', '<TRACK Key="3"/><TRACK Key="2"/>'
             ),
+            encoding="utf-8",
+        )
+        app._refresh_xml()
+        self.assertEqual(
+            self._picked(app),
+            {("Morning", "1"), ("Morning", "2"), ("Morning", "3")},
+        )
+
+    def test_refresh_selects_added_tracks_when_playlist_has_an_mp3(self) -> None:
+        """An MP3 is never listed, so it must not make the playlist partial."""
+        with_mp3 = TRACKLIST_XML.replace(
+            '<COLLECTION Entries="3">',
+            '<COLLECTION Entries="4"><TRACK TrackID="4" Name="Lossy" '
+            'Location="file://localhost/Users/me/music/lossy.mp3" '
+            'Kind="MP3 File"/>',
+        ).replace('<TRACK Key="3"/>', '<TRACK Key="3"/><TRACK Key="4"/>')
+        app = self._app(with_mp3)
+        app.playlist_tree.selection_set(self._iid(app, MORNING))
+        select_playlists_now(app)
+        self.source.write_text(
+            with_mp3.replace('<TRACK Key="4"/>', '<TRACK Key="4"/><TRACK Key="2"/>'),
             encoding="utf-8",
         )
         app._refresh_xml()
