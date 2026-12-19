@@ -744,6 +744,7 @@ class ConvertFlowMixin:
             result_rows=result_rows,
             result_groups=result_groups,
             guidance=guidance,
+            on_copy_import_path=self._copy_import_xml_path if guidance else None,
         )
 
 

@@ -29,6 +29,10 @@ PREVIEW_MIN_WIDTH = 760
 # Preview rows whose source cannot be converted.
 PREVIEW_PROBLEM_TAG = "problem"
 PREVIEW_PROBLEM_ACTIONS = frozenset({"missing_source", "unreadable_source"})
+# Done table: rows that need a look, and the groups opened to show them.
+DONE_PROBLEM_TAG = "problem"
+DONE_PROBLEM_STATUSES = frozenset({"Failed", "Missing", "Conflict", "State changed"})
+DONE_COPY_PATH_LABEL = "Copy Import XML path"
 _DONE_TRACK_COL_MIN = 520
 _DONE_STATUS_COL_W = 120
 _DONE_DETAIL_COL_W = 200
@@ -515,8 +519,14 @@ def show_done_dialog(
     result_rows: list[Any] | None = None,
     result_groups: list[Any] | None = None,
     guidance: str | None = None,
+    on_copy_import_path: Callable[[], object] | None = None,
 ) -> None:
-    """Finish report with optional track-status table, or a scrollable line list."""
+    """Finish report with optional track-status table, or a scrollable line list.
+
+    With a table, the Rekordbox import steps (*guidance*) come first, beside a
+    "Copy Import XML path" button; playlist groups with a failed, missing or
+    conflicting track open, the others stay collapsed.
+    """
     dlg, frm = make_dialog(parent, title, grab=True, resizable=True)
     dlg.minsize(640, 420)
     frm.columnconfigure(0, weight=1)
@@ -525,6 +535,29 @@ def show_done_dialog(
     groups = result_groups
     if groups is None and result_rows:
         groups = [FinishResultGroup(header="", rows=list(result_rows))]
+
+    if groups and guidance:
+        steps = ttk.Frame(frm)
+        steps.grid(row=row, column=0, sticky="ew", pady=(0, 12))
+        steps.columnconfigure(0, weight=1)
+        guide_label = ttk.Label(steps, text=guidance, justify=tk.LEFT)
+        guide_label.grid(row=0, column=0, sticky="nw")
+        bind_wraplength(guide_label, steps, inset=200)
+        if on_copy_import_path is not None:
+            copy_btn = ttk.Button(steps, text=DONE_COPY_PATH_LABEL)
+
+            def copy_path() -> None:
+                on_copy_import_path()
+                copy_btn.configure(text="Copied ✓")
+                copy_btn.after(
+                    1500,
+                    lambda: copy_btn.winfo_exists()
+                    and copy_btn.configure(text=DONE_COPY_PATH_LABEL),
+                )
+
+            copy_btn.configure(command=copy_path)
+            copy_btn.grid(row=0, column=1, sticky="ne", padx=(12, 0))
+        row += 1
 
     if groups:
         header_texts = [group.header for group in groups if group.header]
@@ -561,31 +594,29 @@ def show_done_dialog(
         )
         table.grid(row=0, column=0, sticky="nsew")
         yscroll.grid(row=0, column=1, sticky="ns")
+        table.tag_configure(DONE_PROBLEM_TAG, foreground=error_foreground(frm))
         for group in groups:
+            problem = any(item.status in DONE_PROBLEM_STATUSES for item in group.rows)
             if group.header:
                 parent = table.insert(
                     "",
                     tk.END,
                     text=group.header,
                     values=("", ""),
-                    open=False,
+                    open=problem,
                 )
             else:
                 parent = ""
             for item in group.rows:
+                bad = item.status in DONE_PROBLEM_STATUSES
                 table.insert(
                     parent,
                     tk.END,
-                    text=item.track,
+                    text=f"⚠ {item.track}" if bad else item.track,
                     values=(item.status, item.detail),
+                    tags=(DONE_PROBLEM_TAG,) if bad else (),
                 )
         row += 1
-
-        if guidance:
-            guide_label = ttk.Label(frm, text=guidance, justify=tk.LEFT)
-            guide_label.grid(row=row, column=0, sticky="w", pady=(8, 0))
-            bind_wraplength(guide_label, frm, inset=32)
-            row += 1
     else:
         lines = message.splitlines() or [""]
         frm.rowconfigure(row, weight=1)
