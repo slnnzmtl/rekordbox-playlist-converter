@@ -107,21 +107,21 @@ Bugs that silently produce wrong audio, a wrong selection, or a blocked first ru
 - [x] Persistent "N tracks in M playlists selected" counter, Select
       all/none, Cmd-A, folder-level selection.
 - [x] Empty states: tracklist hint and a three-step first-run guide.
-- [ ] Disable Convert with a reason instead of a modal error.
-- [ ] Plain preview summary ("2 files to convert, 1 missing; 144 MB needed,
+- [x] Disable Convert with a reason instead of a modal error.
+- [x] Plain preview summary ("2 files to convert, 1 missing; 144 MB needed,
       192 GB free"); highlight Missing rows.
-- [ ] Done dialog as the import hand-off: numbered Rekordbox steps, "Copy
+- [x] Done dialog as the import hand-off: numbered Rekordbox steps, "Copy
       Import XML path", failed and missing groups expanded.
-- [ ] Replace the monospace Welcome/How-to text with a short stepped guide.
+- [x] Replace the monospace Welcome/How-to text with a short stepped guide.
 - [ ] Edit mode: visible banner, rename to "Manage converted library…",
       context-menu actions as buttons, safe default on destructive confirms.
-- [ ] Import XML row: explicit Copy path and Reveal buttons.
+- [x] Import XML row: explicit Copy path and Reveal buttons.
 - [ ] Drag-and-drop XML, Open Recent, Cmd-O / Cmd-R / Cmd-F.
 - [ ] Persist window geometry, sash position, and sort column; stop
       resetting a user-dragged sash (`src/gui/shell.py:418`).
-- [ ] One monotonic progress bar with count, current file, and ETA; a
+- [x] One monotonic progress bar with count, current file, and ETA; a
       "Loading XML…" state with parsing off the UI thread.
-- [ ] Clamp dialogs to the screen and lower the 1100 px preview minimum
+- [x] Clamp dialogs to the screen and lower the 1100 px preview minimum
       (`src/gui/layout.py:177`).
 - [x] Block tree clicks while busy, or re-sync selection afterwards
       (`src/gui/shell.py:602`).
@@ -129,10 +129,10 @@ Bugs that silently produce wrong audio, a wrong selection, or a blocked first ru
       playlists froze 4.5 s (`src/gui/playlists.py:198`). **(reproduced)**
 - [x] Preserve search text and selection on Refresh; grey placeholder style
       (`src/gui/playlists.py:124`).
-- [ ] Feedback for File → Search for Rekordbox XML…, including "none
+- [x] Feedback for File → Search for Rekordbox XML…, including "none
       found"; guard it in Edit mode (`src/gui/shell.py:378`).
-- [ ] Inline "never upsamples" helper text beside Max. quality.
-- [ ] Theme-aware error colour; text or icons alongside colour for status.
+- [x] Inline "never upsamples" helper text beside Max. quality.
+- [x] Theme-aware error colour; text or icons alongside colour for status.
 
 ## 3.0 — Reach
 

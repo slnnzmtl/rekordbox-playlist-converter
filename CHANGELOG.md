@@ -24,6 +24,27 @@
 - The search hint text is grey, and the empty track list explains the next
   step: the three steps to get started, or "Select a playlist to see its
   tracks."
+- Convert is greyed out while there is nothing it could convert, with the
+  reason beside it (no XML, no playlist or track, only "Unknown", two
+  selected playlists with one name, an unusable output folder) instead of a
+  pop-up after clicking.
+- One progress bar from preparing to the last file that never goes back,
+  held while the preview is open; the status line reads "Converting 12 of
+  80 — <file> — about 3 min left".
+- The preview opens with a plain summary ("2 files to convert, 1 missing;
+  about 144 MB needed, 192 GB free"), and missing or unreadable sources are
+  marked ⚠ in red.
+- The Done dialog puts the Rekordbox import steps first with a **Copy
+  Import XML path** button, and opens the playlists with a failed or
+  missing track.
+- Welcome and How to Use are short numbered steps in the system font
+  instead of a block of monospaced text.
+- File → Search for Rekordbox XML… says it is searching, then what it
+  found or that it found nothing.
+- **Copy path** and **Reveal** buttons beside Import XML, and a note that
+  Max. quality never upsamples.
+- Dialogs fit on small screens; the conversion preview needs 760 px
+  instead of 1100. Error text is a lighter red in dark mode.
 
 ## 2.1.0
 
