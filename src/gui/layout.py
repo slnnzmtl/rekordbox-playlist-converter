@@ -60,6 +60,31 @@ def center_over_window_geometry(
     return f"+{x}+{y}"
 
 
+# Space kept free around a dialog that would not fit on the screen (menu bar,
+# Dock, window title bar).
+SCREEN_MARGIN = 40
+
+
+def clamp_dialog_rect(
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    screen: tuple[int, int, int, int],
+    *,
+    keep_position: bool = True,
+) -> tuple[int, int, int, int]:
+    """Shrink a dialog to fit *screen* (left, top, right, bottom) less a margin
+    and, with *keep_position*, move it fully onto that screen."""
+    left, top, right, bottom = screen
+    width = max(1, min(width, right - left - 2 * SCREEN_MARGIN))
+    height = max(1, min(height, bottom - top - 2 * SCREEN_MARGIN))
+    if keep_position:
+        x = max(left, min(x, right - width))
+        y = max(top + SCREEN_MARGIN // 2, min(y, bottom - height - SCREEN_MARGIN))
+    return x, y, width, height
+
+
 def active_display_bounds() -> tuple[int, int, int, int] | None:
     """Usable bounds of the display under the pointer (Tk left, top, right, bottom)."""
     if sys.platform != "darwin":
@@ -202,17 +227,24 @@ def place_dialog_over_parent(dlg: tk.Toplevel, parent: tk.Misc) -> None:
             return
         parent.update_idletasks()
         child_w, child_h = _toplevel_intended_size(dlg)
-        dlg.geometry(
-            f"{child_w}x{child_h}"
-            + center_over_window_geometry(
-                parent.winfo_rootx(),
-                parent.winfo_rooty(),
-                max(parent.winfo_width(), 1),
-                max(parent.winfo_height(), 1),
-                child_w,
-                child_h,
-            )
+        px, py = parent.winfo_rootx(), parent.winfo_rooty()
+        pw, ph = max(parent.winfo_width(), 1), max(parent.winfo_height(), 1)
+        offset = center_over_window_geometry(px, py, pw, ph, child_w, child_h)
+        x, y = (int(part) for part in offset.lstrip("+").split("+"))
+        screen = (0, 0, parent.winfo_screenwidth(), parent.winfo_screenheight())
+        # Tk only knows the main screen's size: move the dialog onto it only
+        # when the window is there too, so one on a second display stays put.
+        on_main = px < screen[2] and py < screen[3] and px >= 0 and py >= 0
+        x, y, child_w, child_h = clamp_dialog_rect(
+            x, y, child_w, child_h, screen, keep_position=on_main
         )
+        try:
+            min_w, min_h = (int(v) for v in dlg.minsize())
+            if min_w > child_w or min_h > child_h:
+                dlg.minsize(min(min_w, child_w), min(min_h, child_h))
+        except (tk.TclError, TypeError, ValueError):
+            pass
+        dlg.geometry(f"{child_w}x{child_h}+{x}+{y}")
 
     _apply()
     dlg.after_idle(_apply)

@@ -140,6 +140,63 @@ class PreviewSummaryTests(unittest.TestCase):
         self.assertEqual(format_size_short(192 * 1024 * self.MB), "192 GB")
 
 
+class ClampDialogTests(unittest.TestCase):
+    SCREEN = (0, 0, 1024, 768)
+
+    def test_fits_already(self) -> None:
+        from gui.layout import clamp_dialog_rect
+
+        self.assertEqual(
+            clamp_dialog_rect(100, 100, 600, 400, self.SCREEN), (100, 100, 600, 400)
+        )
+
+    def test_too_big_shrinks_and_moves_on_screen(self) -> None:
+        from gui.layout import SCREEN_MARGIN, clamp_dialog_rect
+
+        x, y, w, h = clamp_dialog_rect(-128, -50, 1280, 900, self.SCREEN)
+        self.assertEqual((w, h), (1024 - 2 * SCREEN_MARGIN, 768 - 2 * SCREEN_MARGIN))
+        self.assertGreaterEqual(x, 0)
+        self.assertGreaterEqual(y, 0)
+        self.assertLessEqual(x + w, 1024)
+        self.assertLessEqual(y + h, 768)
+
+    def test_off_the_main_screen_keeps_its_place(self) -> None:
+        from gui.layout import clamp_dialog_rect
+
+        self.assertEqual(
+            clamp_dialog_rect(2000, 100, 600, 400, self.SCREEN, keep_position=False),
+            (2000, 100, 600, 400),
+        )
+
+
+@unittest.skipUnless(tk_available(), "_tkinter not available")
+class PlaceDialogTests(unittest.TestCase):
+    def test_dialog_larger_than_the_screen_is_shrunk_to_fit(self) -> None:
+        import tkinter as tk
+        from unittest.mock import patch
+
+        from gui.layout import place_dialog_over_parent
+
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            self.skipTest("display not available")
+        self.addCleanup(root.destroy)
+        root.geometry("600x400+10+10")
+        dlg = tk.Toplevel(root)
+        dlg.geometry("1280x900")
+        dlg.minsize(1100, 540)
+        with patch.object(root, "winfo_screenwidth", return_value=1024), patch.object(
+            root, "winfo_screenheight", return_value=768
+        ):
+            place_dialog_over_parent(dlg, root)
+            dlg.update_idletasks()
+        width, height = (int(v) for v in dlg.wm_geometry().split("+")[0].split("x"))
+        self.assertLessEqual(width, 1024)
+        self.assertLessEqual(height, 768)
+        self.assertLessEqual(dlg.minsize()[0], width)
+
+
 @unittest.skipUnless(tk_available(), "_tkinter not available")
 class ErrorColourTests(unittest.TestCase):
     def test_red_follows_the_window_background(self) -> None:

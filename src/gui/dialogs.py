@@ -24,6 +24,8 @@ from gui.layout import (
     tree_with_yscroll,
 )
 
+# Narrow enough for a 1024 px wide screen; the stretchy columns give way.
+PREVIEW_MIN_WIDTH = 760
 # Preview rows whose source cannot be converted.
 PREVIEW_PROBLEM_TAG = "problem"
 PREVIEW_PROBLEM_ACTIONS = frozenset({"missing_source", "unreadable_source"})
@@ -171,7 +173,7 @@ def show_conversion_preview_dialog(
     dlg = tk.Toplevel(parent)
     dlg.title("Conversion preview")
     dlg.geometry("1280x540")
-    dlg.minsize(1100, 540)
+    dlg.minsize(PREVIEW_MIN_WIDTH, 420)
     dlg.resizable(True, True)
     dlg.transient(parent)
 
@@ -205,10 +207,10 @@ def show_conversion_preview_dialog(
     table.heading("reason", text="Reason", anchor="w")
     table.heading("quality", text="Quality", anchor="w")
     table.heading("size", text="Size", anchor="e")
-    table.column("#0", width=380, stretch=True, minwidth=200)
+    table.column("#0", width=380, stretch=True, minwidth=160)
     table.column("format", width=60, stretch=False, anchor="w")
     table.column("action", width=140, stretch=False, anchor="w")
-    table.column("reason", width=380, stretch=True, minwidth=200, anchor="w")
+    table.column("reason", width=380, stretch=True, minwidth=120, anchor="w")
     table.column("quality", width=130, stretch=False, anchor="w")
     table.column("size", width=100, stretch=False, minwidth=80, anchor="e")
     table.grid(row=0, column=0, sticky="nsew")
@@ -516,7 +518,7 @@ def show_done_dialog(
 ) -> None:
     """Finish report with optional track-status table, or a scrollable line list."""
     dlg, frm = make_dialog(parent, title, grab=True, resizable=True)
-    dlg.minsize(900, 420)
+    dlg.minsize(640, 420)
     frm.columnconfigure(0, weight=1)
 
     row = 0
@@ -550,7 +552,7 @@ def show_done_dialog(
                 max(font.measure(text) for text in header_texts) + 56,
             )
         dlg.geometry(f"{max(900, _DONE_DIALOG_CHROME_W + track_col_w)}x480")
-        table.column("#0", width=track_col_w, stretch=True, minwidth=360)
+        table.column("#0", width=track_col_w, stretch=True, minwidth=240)
         table.column(
             "status", width=_DONE_STATUS_COL_W, stretch=False, anchor="w", minwidth=100
         )
