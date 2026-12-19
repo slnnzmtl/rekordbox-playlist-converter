@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import sys
 import tkinter as tk
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from gui import constants
@@ -28,7 +30,51 @@ def _extends_selection(event: object) -> bool:
     return bool(int(getattr(event, "state", 0) or 0) & _EXTEND_MODIFIERS)
 
 
+@dataclass(frozen=True)
+class BrowserViewState:
+    """What Refresh keeps: both searches and the selection."""
+
+    playlist_query: str = ""
+    track_query: str = ""
+    playlists: tuple[tuple[str, str], ...] = ()
+    # (folder, name) -> chosen keys; a playlist whose every track was chosen is
+    # left out, so tracks added to it since come back selected too.
+    tracks: dict[tuple[str, str], frozenset[str]] = field(default_factory=dict)
+
+
 class PlaylistsMixin:
+    def _selection_locked(self) -> bool:
+        """Clicks and keys must not change the selection while this holds."""
+        return bool(self._busy or self._xml_loading)
+
+    def _request_tracklist_refresh(self) -> None:
+        """Rebuild the tracklist once, after the pending events have run.
+
+        Selecting many playlists fires several <<TreeviewSelect>> events, and
+        each rebuild of a large tracklist takes a noticeable time.
+        """
+        if self._tracklist_refresh_pending:
+            return
+        self._tracklist_refresh_pending = True
+        self.root.after_idle(self._flush_tracklist_refresh)
+
+    def _flush_tracklist_refresh(self) -> None:
+        """Run a requested rebuild now; nothing happens if none is pending."""
+        if self._tracklist_refresh_pending:
+            self._refresh_tracklist_preview()
+
+    def _on_playlist_search_typed(self) -> None:
+        if self._playlist_search.query().casefold() != self._playlist_filter_query:
+            self._apply_playlist_filter()
+
+    def _on_track_search_typed(self) -> None:
+        if self._track_search.query().casefold() != self._track_filter_query:
+            self._refresh_tracklist_preview()
+
+    def _clear_playlist_tree(self) -> None:
+        self.playlist_tree.delete(*self.playlist_tree.get_children())
+        self._playlist_iids = {}
+        self._playlist_selection_seen = frozenset()
     def _active_view_root(self):
         root = getattr(self, "_view_root", None)
         if root is not None:
@@ -52,8 +98,7 @@ class PlaylistsMixin:
         with self._preview_bit_depth_lock:
             self._preview_bit_depth_cache.clear()
         if root is None:
-            self.playlist_tree.delete(*self.playlist_tree.get_children())
-            self._playlist_iids = {}
+            self._clear_playlist_tree()
             self._hidden_playlist_selection = []
             self._refresh_tracklist_preview()
             return
@@ -117,12 +162,23 @@ class PlaylistsMixin:
             )
         self._apply_playlist_filter(select=keep)
 
-    def _load_playlists(self) -> None:
+    def _load_playlists(
+        self,
+        *,
+        keep: BrowserViewState | None = None,
+        on_done: Callable[[], None] | None = None,
+    ) -> None:
+        """Read the XML in xml_var on a worker thread, then show its playlists.
+
+        *keep* restores searches and selection (Refresh); *on_done* runs on the
+        window's thread once the result is shown, whether or not it loaded.
+        """
         if self._import_edit_active():
             return
-        self.playlist_tree.delete(*self.playlist_tree.get_children())
+        self._xml_load_gen += 1
+        gen = self._xml_load_gen
+        self._clear_playlist_tree()
         self._playlist_entries = []
-        self._playlist_iids = {}
         self._hidden_playlist_selection = []
         self._track_selection.clear()
         self._source_root = None
@@ -135,25 +191,104 @@ class PlaylistsMixin:
         with self._preview_bit_depth_lock:
             self._preview_bit_depth_cache.clear()
         xml_s = self.xml_var.get().strip()
-        if not xml_s:
-            self._refresh_tracklist_preview()
-            return
-        path = Path(xml_s).expanduser()
-        if not path.is_file():
+        path = Path(xml_s).expanduser() if xml_s else None
+        if path is not None and not path.is_file():
             self._xml_load_error = f"XML not found: {path}"
+        if path is None or self._xml_load_error:
+            self._set_xml_loading(False)
             self._refresh_tracklist_preview()
+            if on_done is not None:
+                on_done()
             return
-        try:
-            root = runtime.load_dj_playlists(path)
-        except runtime.CliError as exc:
-            self._xml_load_error = str(exc)
+        self._set_xml_loading(True)
+        self._refresh_tracklist_preview()
+        typed = (self._playlist_search.query(), self._track_search.query())
+        runtime.load_xml_in_background(
+            path,
+            lambda outcome: self._apply_loaded_xml(
+                gen, path, outcome, keep=keep, on_done=on_done, typed=typed
+            ),
+            ui=self._ui,
+        )
+
+    def _apply_loaded_xml(
+        self,
+        gen: int,
+        path: Path,
+        outcome: object,
+        *,
+        keep: BrowserViewState | None,
+        on_done: Callable[[], None] | None,
+        typed: tuple[str, str] = ("", ""),
+    ) -> None:
+        """Show a finished load. *typed* holds both searches as they were when
+        it started: text typed into a box since then is left alone."""
+        if gen != self._xml_load_gen:
+            return  # a later load replaced this one
+        self._set_xml_loading(False)
+        if self._import_edit_active():
+            return
+        if isinstance(outcome, BaseException):
+            self._xml_load_error = str(outcome)
             self._refresh_tracklist_preview()
-            return
-        self._source_root = root
-        self._loaded_xml_path = path
-        self._playlist_search.show()
-        self._track_search.show()
-        self._paint_playlist_tree(root, select=[])
+        else:
+            self._source_root = outcome
+            self._loaded_xml_path = path
+            keep = keep or BrowserViewState()
+            for search, wanted, before in (
+                (self._playlist_search, keep.playlist_query, typed[0]),
+                (self._track_search, keep.track_query, typed[1]),
+            ):
+                if search.query() == before:
+                    search.set_text(wanted)
+            self._track_selection = {
+                pair: set(keys) for pair, keys in keep.tracks.items()
+            }
+            self._paint_playlist_tree(outcome, select=list(keep.playlists))
+            self._prune_track_selection()
+        if on_done is not None:
+            on_done()
+
+    def _browser_view_state(self) -> BrowserViewState:
+        self._remember_track_selection()
+        tracks: dict[tuple[str, str], frozenset[str]] = {}
+        for pair, keys in self._track_selection.items():
+            if keys != self._listed_track_keys(*pair):
+                tracks[pair] = frozenset(keys)
+        return BrowserViewState(
+            playlist_query=self._playlist_search.query(),
+            track_query=self._track_search.query(),
+            playlists=tuple(self._selected_playlists(unique_names=False)),
+            tracks=tracks,
+        )
+
+    def _listed_track_keys(self, folder: str, name: str) -> set[str]:
+        """Keys of the playlist's tracks the tracklist lists, with no search.
+
+        Files it cannot convert (MP3 and so on) are never listed, so they can
+        never be selected either.
+        """
+        node = self._playlist_node(folder, name)
+        view_root = self._active_view_root()
+        if node is None or view_root is None:
+            return set()
+        if self._collection_indexes_cache is None:
+            self._collection_indexes_cache = runtime.collection_indexes(view_root)
+        by_id, by_location = self._collection_indexes_cache
+        by_key = by_location if node.get("KeyType", "0") == "1" else by_id
+        return {
+            key
+            for t in node.findall("TRACK")
+            if (key := t.get("Key") or "")
+            and runtime.track_included_in_playlist_preview(
+                by_key.get(key), supported_ext=runtime.SUPPORTED_LOSSLESS_EXT
+            )
+        }
+
+    def _prune_track_selection(self) -> None:
+        """Drop kept track keys the reloaded playlists no longer contain."""
+        for pair, keys in self._track_selection.items():
+            keys &= self._listed_track_keys(*pair)
 
     @staticmethod
     def _playlist_iid(kind: str, folder: str, name: str) -> str:
@@ -174,8 +309,8 @@ class PlaylistsMixin:
             else self._selected_playlists(unique_names=False)
         )
         query = self._playlist_search.query().casefold()
-        self.playlist_tree.delete(*self.playlist_tree.get_children())
-        self._playlist_iids = {}
+        self._playlist_filter_query = query
+        self._clear_playlist_tree()
 
         if query:
             keep: set[tuple[str, str, str]] = set()
@@ -253,24 +388,65 @@ class PlaylistsMixin:
             for iid, meta in self._playlist_iids.items()
             if meta[0] == "playlist" and (meta[1], meta[2]) in wanted
         ]
-        self._playlist_selecting = True
-        try:
-            if iids:
-                self.playlist_tree.selection_set(iids)
-                for iid in iids:
-                    parent = self.playlist_tree.parent(iid)
-                    while parent:
-                        self.playlist_tree.item(parent, open=True)
-                        parent = self.playlist_tree.parent(parent)
+        self.playlist_tree.selection_set(iids)
+        # Tk reports this change later; _on_playlist_select then ignores it.
+        self._playlist_selection_seen = frozenset(iids)
+        for iid in iids:
+            parent = self.playlist_tree.parent(iid)
+            while parent:
+                self.playlist_tree.item(parent, open=True)
+                parent = self.playlist_tree.parent(parent)
+
+    def _shown_playlist_pairs(self, parent: str = "") -> list[tuple[str, str]]:
+        """Playlists listed under *parent* (the whole tree by default)."""
+        pairs: list[tuple[str, str]] = []
+        for iid in self.playlist_tree.get_children(parent):
+            meta = self._playlist_iids.get(iid)
+            if meta is None:
+                continue
+            if meta[0] == "playlist":
+                pairs.append((meta[1], meta[2]))
             else:
-                self.playlist_tree.selection_set(())
-        finally:
-            self._playlist_selecting = False
+                pairs.extend(self._shown_playlist_pairs(iid))
+        return pairs
+
+    def _choose_playlists(self, pairs: list[tuple[str, str]]) -> None:
+        self._select_playlist_rows(pairs)
+        self._request_tracklist_refresh()
+
+    def _select_all_playlists(self) -> str:
+        """Select every listed playlist, keeping those hidden by the search."""
+        if not self._selection_locked():
+            kept = self._selected_playlists(unique_names=False)
+            self._choose_playlists(kept + self._shown_playlist_pairs())
+        return "break"
+
+    def _select_no_playlists(self) -> str:
+        if not self._selection_locked():
+            self._choose_playlists([])
+        return "break"
+
+    def _select_all_tracks(self) -> str:
+        if not self._selection_locked():
+            self.tracklist_tree.selection_set(list(self._tracklist_iids))
+            self._on_tracklist_select()
+        return "break"
+
+    def _select_no_tracks(self) -> str:
+        """Clear the track selection, tracks hidden by the search included."""
+        if not self._selection_locked():
+            # Every selected playlist, also those not listed yet because the
+            # search hides all their tracks: they would start fully selected.
+            for pair in self._selected_playlists(unique_names=False):
+                self._track_selection[pair] = set()
+            self.tracklist_tree.selection_set(())
+            self._on_tracklist_select()
+        return "break"
 
     def _on_playlist_button1(self, event: object) -> str | None:
-        """Folder row clicks only expand/collapse; playlists keep normal select."""
-        if self._busy:
-            return None
+        """A folder's arrow opens it; its name selects the playlists inside."""
+        if self._selection_locked():
+            return "break"
         tree = self.playlist_tree
         y = getattr(event, "y", None)
         if y is None:
@@ -284,45 +460,75 @@ class PlaylistsMixin:
         if meta[0] != "folder":
             self._forget_hidden_playlists(event)
             return None
-        tree.item(row, open=not bool(tree.item(row, "open")))
+        # "break" skips the class binding that would move keyboard focus here,
+        # and Cmd-A or the arrow keys should act on this list next.
+        tree.focus_set()
+        x = getattr(event, "x", None)
+        if x is not None and tree.identify_element(x, y) == "Treeitem.indicator":
+            tree.item(row, open=not bool(tree.item(row, "open")))
+            return "break"
+        inside = self._shown_playlist_pairs(row)
+        if _extends_selection(event):
+            inside = self._selected_playlists(unique_names=False) + inside
+        tree.focus(row)
+        self._choose_playlists(inside)
         return "break"
 
     def _forget_hidden_playlists(self, event: object = None) -> None:
         """A plain click means "only this one", filtered-out playlists included."""
         if self._hidden_playlist_selection and not _extends_selection(event):
             self._hidden_playlist_selection = []
-            self.root.after_idle(self._refresh_tracklist_preview)
+            self._request_tracklist_refresh()
 
-    def _on_playlist_arrow(self, event: object) -> None:
-        if not self._busy and self.playlist_tree.focus():
+    def _on_playlist_arrow(self, event: object) -> str | None:
+        if self._selection_locked():
+            return "break"
+        if self.playlist_tree.focus():
             self._forget_hidden_playlists(event)
+        return None
 
-    def _on_tracklist_arrow(self, event: object) -> None:
-        if not self._busy and self.tracklist_tree.focus():
+    def _on_tracklist_arrow(self, event: object) -> str | None:
+        if self._selection_locked():
+            return "break"
+        if self.tracklist_tree.focus():
             self._forget_hidden_tracks(event)
+        return None
+
+    def _block_while_locked(self, _event: object = None) -> str | None:
+        """Swallow tree keys and clicks while converting or loading."""
+        return "break" if self._selection_locked() else None
 
     def _on_playlist_select(self, _event: object = None) -> None:
-        if self._busy or self._playlist_selecting:
+        if self._selection_locked():
             return
         tree = self.playlist_tree
+        current = tree.selection()
         keep = [
             iid
-            for iid in tree.selection()
+            for iid in current
             if (meta := self._playlist_iids.get(iid)) is not None
             and meta[0] == "playlist"
         ]
-        if set(keep) != set(tree.selection()):
-            self._playlist_selecting = True
-            try:
-                tree.selection_set(keep)
-            finally:
-                self._playlist_selecting = False
-        self._refresh_tracklist_preview()
+        if len(keep) != len(current):
+            tree.selection_set(keep)
+        # Tk also reports selections this app set itself, after the fact, and
+        # each would rebuild the tracklist again.
+        if frozenset(keep) == self._playlist_selection_seen:
+            return
+        self._playlist_selection_seen = frozenset(keep)
+        self._request_tracklist_refresh()
+
+    def _resync_selection_after_lock(self) -> None:
+        """Pick up a selection made while clicks were blocked."""
+        if frozenset(self.playlist_tree.selection()) != self._playlist_selection_seen:
+            self._on_playlist_select()
+        else:
+            self._on_tracklist_select()
 
     def _on_tracklist_button1(self, event: object) -> str | None:
         """Expand/collapse on a playlist group must not change selection."""
-        if self._busy:
-            return None
+        if self._selection_locked():
+            return "break"
         tree = self.tracklist_tree
         y = getattr(event, "y", None)
         x = getattr(event, "x", None)
@@ -399,7 +605,7 @@ class PlaylistsMixin:
             )
 
     def _on_tracklist_select(self, _event: object = None) -> None:
-        if self._busy or self._tracklist_selecting:
+        if self._selection_locked():
             return
         preview = self.tracklist_tree
         selected = list(preview.selection())
@@ -420,44 +626,66 @@ class PlaylistsMixin:
                 seen.add(iid)
                 unique_leaves.append(iid)
         if remapped or set(selected) != set(unique_leaves):
-            self._tracklist_selecting = True
-            try:
-                preview.selection_set(unique_leaves)
-            finally:
-                self._tracklist_selecting = False
+            preview.selection_set(unique_leaves)
+        if frozenset(unique_leaves) == self._tracklist_selection_seen:
+            return  # Tk reporting a selection this app set itself
+        self._tracklist_selection_seen = frozenset(unique_leaves)
         self._remember_track_selection()
         self._sync_tracklist_header_highlights()
-        self._set_idle_status(self._tracklist_selection_summary())
+        self._update_selection_counter()
 
     def _sync_tracklist_header_highlights(self) -> None:
         """Darker blue on playlist group rows when any of their tracks are selected."""
         preview = self.tracklist_tree
-        selected = set(preview.selection())
-        for group_iid in preview.get_children(""):
-            children = preview.get_children(group_iid)
-            active = bool(children) and any(child in selected for child in children)
+        active = {
+            group
+            for iid in preview.selection()
+            if (group := self._tracklist_leaf_group.get(iid)) is not None
+        }
+        # Only touch rows whose state changed: a large tracklist has hundreds.
+        for group_iid in active ^ self._tracklist_highlighted:
             tags = (
                 (constants.TRACKLIST_HEADER_TAG, constants.TRACKLIST_HEADER_SELECTED_TAG)
-                if active
+                if group_iid in active
                 else (constants.TRACKLIST_HEADER_TAG,)
             )
             preview.item(group_iid, tags=tags)
+        self._tracklist_highlighted = active
 
-    def _tracklist_selection_summary(self) -> str | None:
+    def _tracklist_selection_counts(self) -> tuple[int, int]:
+        """(unique tracks, playlists) among the selected rows: what Convert uses."""
         unique_keys: set[str] = set()
         playlists: set[tuple[str, str]] = set()
+        virtual = {
+            (entry.folder, entry.name)
+            for entry in self._playlist_entries
+            if entry.virtual
+        }
         for iid in self.tracklist_tree.selection():
             meta = self._tracklist_iids.get(iid)
-            if meta is None:
-                continue
+            if meta is None or not meta.key or (meta.folder, meta.name) in virtual:
+                continue  # Convert skips "Unknown", so the count does too
             playlists.add((meta.folder, meta.name))
-            if meta.key:
-                unique_keys.add(meta.key)
-        if not unique_keys or not playlists:
-            return None
-        painted = len(playlists)
-        playlist_word = "playlist" if painted == 1 else "playlists"
-        return f"{len(unique_keys)} unique tracks from {painted} {playlist_word}"
+            unique_keys.add(meta.key)
+        return len(unique_keys), len(playlists)
+
+    def _update_selection_counter(self) -> None:
+        tracks, playlists = self._tracklist_selection_counts()
+        self.selection_count_var.set(
+            gui_tracklist.selection_counter_text(
+                tracks, playlists, loaded=self._active_view_root() is not None
+            )
+        )
+
+    def _show_tracklist_hint(self, text: str) -> None:
+        """Text over the empty tracklist; an empty string removes it."""
+        self.tracklist_hint_var.set(text)
+        if text:
+            self.tracklist_hint.place(
+                in_=self.tracklist_tree, relx=0.5, rely=0.4, anchor="center"
+            )
+        else:
+            self.tracklist_hint.place_forget()
 
     def _tracklist_hover_path(self, iid: str) -> str | None:
         path = self._tracklist_paths.get(iid)
@@ -502,6 +730,24 @@ class PlaylistsMixin:
         self._sync_scan_indicator()
 
     def _refresh_tracklist_preview(self) -> None:
+        self._tracklist_refresh_pending = False
+        try:
+            hint = self._rebuild_tracklist()
+        finally:
+            self._update_selection_counter()
+        self._show_tracklist_hint(hint)
+        self._set_idle_status()
+
+    def _empty_tracklist(self) -> None:
+        self._tracklist_group_open.clear()
+        self._track_selection.clear()
+        self._set_preview_scan_active(False)
+        self.tracklist_tree.configure(
+            displaycolumns=gui_tracklist.tracklist_display_columns(show_missing=False)
+        )
+
+    def _rebuild_tracklist(self) -> str:
+        """Paint the selected playlists' tracks; return the hint for no rows."""
         # Rows are about to go; a pending <<TreeviewSelect>> would arrive too late.
         self._remember_track_selection()
         self._tracklist_tech_gen += 1
@@ -510,30 +756,19 @@ class PlaylistsMixin:
         self._tracklist_iids = {}
         self._tracklist_paths = {}
         self._tracklist_group_iids = {}
+        self._tracklist_leaf_group = {}
+        self._tracklist_highlighted = set()
+        self._tracklist_selection_seen = frozenset()
         view_root = self._active_view_root()
         if view_root is None:
-            self._tracklist_group_open.clear()
-            self._track_selection.clear()
-            self._set_preview_scan_active(False)
-            self.tracklist_tree.configure(
-                displaycolumns=gui_tracklist.tracklist_display_columns(
-                    show_missing=False
-                )
-            )
-            self._set_idle_status()
-            return
+            self._empty_tracklist()
+            if self._xml_loading:
+                return constants.LOADING_XML
+            return constants.TRACKLIST_FIRST_RUN_HINT
         selected = self._selected_playlists(unique_names=False)
         if not selected:
-            self._tracklist_group_open.clear()
-            self._track_selection.clear()
-            self._set_preview_scan_active(False)
-            self.tracklist_tree.configure(
-                displaycolumns=gui_tracklist.tracklist_display_columns(
-                    show_missing=False
-                )
-            )
-            self._set_idle_status()
-            return
+            self._empty_tracklist()
+            return constants.TRACKLIST_SELECT_HINT
         selected_keys = set(selected)
         for pair in list(self._track_selection):
             if pair not in selected_keys:
@@ -542,6 +777,7 @@ class PlaylistsMixin:
             if key not in selected_keys:
                 del self._tracklist_group_open[key]
         query = self._track_search.query().casefold()
+        self._track_filter_query = query
         if self._collection_indexes_cache is None:
             self._collection_indexes_cache = runtime.collection_indexes(view_root)
         by_id, by_location = self._collection_indexes_cache
@@ -636,6 +872,7 @@ class PlaylistsMixin:
                 self._tracklist_iids[leaf_iid] = TrackLeafRef(
                     folder=folder, name=name, key=key
                 )
+                self._tracklist_leaf_group[leaf_iid] = group_iid
                 if path is not None:
                     self._tracklist_paths[leaf_iid] = path
         self.tracklist_tree.configure(
@@ -645,24 +882,26 @@ class PlaylistsMixin:
         )
         if not painted:
             self._set_preview_scan_active(False)
-            self._set_idle_status()
-            return
-        # A newly listed playlist starts with every shown track selected.
-        for pair, keys in self._shown_track_keys().items():
-            self._track_selection.setdefault(pair, keys)
-        self._tracklist_selecting = True
-        try:
-            self.tracklist_tree.selection_set(
-                [
-                    iid
-                    for iid, ref in self._tracklist_iids.items()
-                    if ref.key in self._track_selection[(ref.folder, ref.name)]
-                ]
-            )
-        finally:
-            self._tracklist_selecting = False
+            if query:
+                return constants.TRACKLIST_NO_MATCH_HINT.format(
+                    query=self._track_search.query()
+                )
+            return constants.TRACKLIST_NO_TRACKS_HINT
+        # A newly listed playlist starts with every track selected, those the
+        # search hides included, so a search (or a Refresh during one) never
+        # drops them.
+        for pair in self._shown_track_keys():
+            if pair not in self._track_selection:
+                self._track_selection[pair] = self._listed_track_keys(*pair)
+        chosen = [
+            iid
+            for iid, ref in self._tracklist_iids.items()
+            if ref.key in self._track_selection[(ref.folder, ref.name)]
+        ]
+        self.tracklist_tree.selection_set(chosen)
+        # Tk reports this change later; _on_tracklist_select then ignores it.
+        self._tracklist_selection_seen = frozenset(chosen)
         self._sync_tracklist_header_highlights()
-        self._set_idle_status(self._tracklist_selection_summary())
         if self._tracklist_sort_column is not None:
             self._apply_tracklist_sort()
         if paths:
@@ -675,6 +914,7 @@ class PlaylistsMixin:
             worker.start()
         else:
             self._set_preview_scan_active(False)
+        return ""
 
     def _on_tracklist_sort(self, column: str) -> None:
         if self._tracklist_sort_column == column:

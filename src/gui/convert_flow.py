@@ -52,8 +52,10 @@ class _PrepareHandoff:
 
 class ConvertFlowMixin:
     def _start_convert(self) -> None:
-        if self._busy:
+        if self._selection_locked():
             return
+        # A playlist chosen a moment ago may not have its tracks listed yet.
+        self._flush_tracklist_refresh()
         if self._import_edit_active():
             runtime.show_centered_message(
                 self.root,
@@ -310,7 +312,7 @@ class ConvertFlowMixin:
         self._cancel_event.clear()
         self._set_busy(False)
         self._animate_progress_to(0, snap=True)
-        self._set_idle_status(self._tracklist_selection_summary())
+        self._set_idle_status()
 
     def _confirm_prepared_conversion(self) -> None:
         prepared = self._prepared_conversion

@@ -11,6 +11,7 @@ import subprocess
 import threading
 import time
 import webbrowser
+from collections.abc import Callable
 from pathlib import Path
 from tkinter import filedialog
 
@@ -70,7 +71,38 @@ def open_in_finder(path: Path) -> None:
         subprocess.run(["open", str(parent)], check=False)
 
 
+def read_xml_outcome(path: Path) -> object:
+    """Parsed XML root, or the exception that explains why it could not load."""
+    try:
+        return load_dj_playlists(path)
+    except CliError as exc:
+        return exc
+    except Exception as exc:  # a worker thread must always report back
+        return CliError(f"Could not read {path}: {exc}")
+
+
+def load_xml_in_background(
+    path: Path,
+    on_loaded: Callable[[object], None],
+    *,
+    ui: Callable[[Callable[[], None]], None],
+) -> None:
+    """Parse *path* on a worker thread; *on_loaded* runs on the window's thread.
+
+    *ui* hands a callable to the window's thread. Tests replace this function
+    with one that calls *on_loaded* at once.
+    """
+
+    def worker() -> None:
+        outcome = read_xml_outcome(path)
+        ui(lambda: on_loaded(outcome))
+
+    threading.Thread(target=worker, daemon=True).start()
+
+
 __all__ = [
+    "read_xml_outcome",
+    "load_xml_in_background",
     "CancelledError",
     "CliError",
     "SUPPORTED_LOSSLESS_EXT",

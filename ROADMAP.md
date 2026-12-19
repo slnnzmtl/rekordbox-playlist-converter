@@ -104,9 +104,9 @@ Bugs that silently produce wrong audio, a wrong selection, or a blocked first ru
 
 ## 2.2 — UX
 
-- [ ] Persistent "N tracks in M playlists selected" counter, Select
+- [x] Persistent "N tracks in M playlists selected" counter, Select
       all/none, Cmd-A, folder-level selection.
-- [ ] Empty states: tracklist hint and a three-step first-run guide.
+- [x] Empty states: tracklist hint and a three-step first-run guide.
 - [ ] Disable Convert with a reason instead of a modal error.
 - [ ] Plain preview summary ("2 files to convert, 1 missing; 144 MB needed,
       192 GB free"); highlight Missing rows.
@@ -123,11 +123,11 @@ Bugs that silently produce wrong audio, a wrong selection, or a blocked first ru
       "Loading XML…" state with parsing off the UI thread.
 - [ ] Clamp dialogs to the screen and lower the 1100 px preview minimum
       (`src/gui/layout.py:177`).
-- [ ] Block tree clicks while busy, or re-sync selection afterwards
+- [x] Block tree clicks while busy, or re-sync selection afterwards
       (`src/gui/shell.py:602`).
-- [ ] Coalesce tracklist rebuilds into one idle refresh; selecting 300
+- [x] Coalesce tracklist rebuilds into one idle refresh; selecting 300
       playlists froze 4.5 s (`src/gui/playlists.py:198`). **(reproduced)**
-- [ ] Preserve search text and selection on Refresh; grey placeholder style
+- [x] Preserve search text and selection on Refresh; grey placeholder style
       (`src/gui/playlists.py:124`).
 - [ ] Feedback for File → Search for Rekordbox XML…, including "none
       found"; guard it in Edit mode (`src/gui/shell.py:378`).

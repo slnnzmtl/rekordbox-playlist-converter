@@ -5,6 +5,7 @@ import isolated_home  # noqa: F401  (must come first)
 
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -17,7 +18,7 @@ if str(_TESTS) not in sys.path:
     sys.path.insert(0, str(_TESTS))
 
 from cli_error import CliError
-from gui_tk import app_patches, mark_output_folder_valid, run_inline_thread, startup_patches, tk_available
+from gui_tk import app_patches, load_xml_inline, select_playlists_now, mark_output_folder_valid, run_inline_thread, startup_patches, tk_available
 from gui_xml_fixtures import TRACKLIST_XML, write_xml
 
 def _flush_debounced(app, attr: str, callback) -> None:
@@ -155,7 +156,8 @@ class GuiPlaylistExplorerTests(unittest.TestCase):
                     **{
                         "load_dj_playlists": {
                             "side_effect": CliError("Invalid XML: broken")
-                        }
+                        },
+                        "load_xml_in_background": {"new": load_xml_inline},
                     }
                 ):
                     app._load_playlists()
@@ -167,8 +169,8 @@ class GuiPlaylistExplorerTests(unittest.TestCase):
                 root.destroy()
 
     def test_folders_do_not_select_playlists(self) -> None:
-        """Folders never contribute playlists: click expands only; programmatic
-        folder selection is ignored; folder+child keeps only the playlist."""
+        """The arrow opens a folder; its name selects the playlists inside.
+        Folder rows themselves never count as selected playlists."""
         if not tk_available():
             self.skipTest("_tkinter not available")
 
@@ -184,12 +186,29 @@ class GuiPlaylistExplorerTests(unittest.TestCase):
                 nested_iid = tree.get_children(folder_iid)[0]
 
                 self.assertFalse(tree.item(folder_iid, "open"))
-                with patch.object(tree, "identify_row", return_value=folder_iid):
-                    result = app._on_playlist_button1(type("E", (), {"y": 1})())
+                click = SimpleNamespace(x=1, y=1, state=0)
+                with patch.object(
+                    tree, "identify_row", return_value=folder_iid
+                ), patch.object(
+                    tree, "identify_element", return_value="Treeitem.indicator"
+                ):
+                    result = app._on_playlist_button1(click)
                 self.assertEqual(result, "break")
                 self.assertTrue(tree.item(folder_iid, "open"))
                 self.assertEqual(tree.selection(), ())
                 self.assertEqual(app._selected_playlists(), [])
+
+                with patch.object(
+                    tree, "identify_row", return_value=folder_iid
+                ), patch.object(tree, "identify_element", return_value="text"):
+                    self.assertEqual(app._on_playlist_button1(click), "break")
+                self.assertEqual(
+                    app._selected_playlists(unique_names=False),
+                    [
+                        ("Intelligent playlists", "Nested"),
+                        ("Intelligent playlists", "Sibling"),
+                    ],
+                )
 
                 tree.selection_set(folder_iid)
                 self.assertEqual(app._selected_playlists(), [])
@@ -220,7 +239,7 @@ class GuiPlaylistExplorerTests(unittest.TestCase):
                 one = tree.get_children("")[0]
                 two = tree.get_children("")[1]
                 tree.selection_set(tree.get_children(one)[0], tree.get_children(two)[0])
-                app._on_playlist_select()
+                select_playlists_now(app)
                 preview = app.tracklist_tree
                 groups = preview.get_children("")
                 self.assertEqual(
@@ -251,7 +270,7 @@ class GuiPlaylistExplorerTests(unittest.TestCase):
                 one = tree.get_children("")[0]
                 two = tree.get_children("")[1]
                 tree.selection_set(tree.get_children(one)[0], tree.get_children(two)[0])
-                app._on_playlist_select()
+                select_playlists_now(app)
                 # Default selection includes both groups' leaves.
 
                 with app_patches(
@@ -320,7 +339,7 @@ class GuiPlaylistExplorerTests(unittest.TestCase):
                 tree = app.playlist_tree
                 dark, morning = tree.get_children("")
                 tree.selection_set(dark, morning)
-                app._on_playlist_select()
+                select_playlists_now(app)
 
                 preview = app.tracklist_tree
                 groups = preview.get_children("")
@@ -377,7 +396,7 @@ class GuiPlaylistExplorerTests(unittest.TestCase):
                 tree = app.playlist_tree
                 dark, morning = tree.get_children("")
                 tree.selection_set(dark, morning)
-                app._on_playlist_select()
+                select_playlists_now(app)
 
                 preview = app.tracklist_tree
                 groups = preview.get_children("")

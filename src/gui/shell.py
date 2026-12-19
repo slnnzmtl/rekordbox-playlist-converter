@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import queue
+import sys
 import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
@@ -16,6 +17,7 @@ from gui import constants
 from gui import dialogs as gui_dialogs
 from gui import runtime
 from gui.browser import (
+    SelectionControls,
     build_format_quality_controls,
     build_menubar,
     build_playlist_pane,
@@ -170,14 +172,26 @@ class ShellMixin:
         self.browser_panes = panes
         panes.bind("<Configure>", self._on_browser_panes_configure, add="+")
 
+        self.selection_buttons: list[ttk.Button] = []
         left, self.search_entry, self.playlist_tree = build_playlist_pane(
             panes,
             search_var=self.search_var,
             bind_search=self._playlist_search.bind,
             on_select=self._on_playlist_select,
             on_button1=self._on_playlist_button1,
+            controls=SelectionControls(
+                on_select_all=self._select_all_playlists,
+                on_select_none=self._select_no_playlists,
+                block_while_locked=self._block_while_locked,
+                buttons=self.selection_buttons,
+            ),
         )
-        right, self.track_search_entry, self.tracklist_tree = build_tracklist_pane(
+        (
+            right,
+            self.track_search_entry,
+            self.tracklist_tree,
+            self.tracklist_hint,
+        ) = build_tracklist_pane(
             panes,
             search_var=self.track_search_var,
             bind_search=self._track_search.bind,
@@ -188,10 +202,20 @@ class ShellMixin:
             header_selected_tag=constants.TRACKLIST_HEADER_SELECTED_TAG,
             header_selected_bg=constants.TRACKLIST_HEADER_SELECTED_BG,
             header_selected_fg=constants.TRACKLIST_HEADER_SELECTED_FG,
+            controls=SelectionControls(
+                on_select_all=self._select_all_tracks,
+                on_select_none=self._select_no_tracks,
+                block_while_locked=self._block_while_locked,
+                buttons=self.selection_buttons,
+            ),
+            hint_var=self.tracklist_hint_var,
         )
 
         panes.add(left, weight=1)
         panes.add(right, weight=4)
+        ttk.Label(list_frame, textvariable=self.selection_count_var).grid(
+            row=1, column=0, sticky="w", pady=(4, 0)
+        )
         self._tracklist_path_tooltip = RowHoverTooltip(
             self.tracklist_tree, self._tracklist_hover_path
         )
@@ -260,12 +284,9 @@ class ShellMixin:
         for key in ("<Up>", "<Down>"):
             self.playlist_tree.bind(key, self._on_playlist_arrow, add="+")
             self.tracklist_tree.bind(key, self._on_tracklist_arrow, add="+")
-        # macOS Ctrl-click and right-click.
+        # Right-click is Button-2 on macOS and Button-3 elsewhere.
         self.playlist_tree.bind(
             "<Button-2>", self._on_playlist_context_menu, add="+"
-        )
-        self.playlist_tree.bind(
-            "<Control-Button-1>", self._on_playlist_context_menu, add="+"
         )
         self.tracklist_tree.bind(
             "<Button-2>", self._on_tracklist_context_menu, add="+"
@@ -273,9 +294,15 @@ class ShellMixin:
         self.tracklist_tree.bind(
             "<Button-3>", self._on_tracklist_context_menu, add="+"
         )
-        self.tracklist_tree.bind(
-            "<Control-Button-1>", self._on_tracklist_context_menu, add="+"
-        )
+        if sys.platform == "darwin":
+            # Control-click is a right-click on macOS only; elsewhere it adds
+            # to the selection and must reach the <Button-1> handlers.
+            self.playlist_tree.bind(
+                "<Control-Button-1>", self._on_playlist_context_menu, add="+"
+            )
+            self.tracklist_tree.bind(
+                "<Control-Button-1>", self._on_tracklist_context_menu, add="+"
+            )
         self._bind_import_edit_window_guards()
 
         (
@@ -508,7 +535,7 @@ class ShellMixin:
             return
         if not self.status_var.get().startswith("Copied path:"):
             return
-        self._set_idle_status(self._tracklist_selection_summary())
+        self._set_idle_status()
 
     def _persist_output_preferences(self, *, include_source_xml: bool = False) -> None:
         wav_dir, _output = self._resolved_output_paths()
@@ -566,16 +593,19 @@ class ShellMixin:
 
     def _load_typed_xml(self) -> None:
         """Load the path typed in the XML field; say why when that fails."""
-        self._load_playlists()
-        if self._source_root is not None:
-            self._persist_output_preferences(include_source_xml=True)
-        elif self._xml_load_error:
-            runtime.show_centered_message(
-                self.root, "Cannot load XML", self._xml_load_error
-            )
+
+        def done() -> None:
+            if self._source_root is not None:
+                self._persist_output_preferences(include_source_xml=True)
+            elif self._xml_load_error:
+                runtime.show_centered_message(
+                    self.root, "Cannot load XML", self._xml_load_error
+                )
+
+        self._load_playlists(on_done=done)
 
     def _refresh_xml(self) -> None:
-        if self._busy or self._import_edit_active():
+        if self._selection_locked() or self._import_edit_active():
             return
         xml_s = self.xml_var.get().strip()
         if not xml_s:
@@ -583,7 +613,34 @@ class ShellMixin:
                 self.root, "Missing XML", "Choose a Rekordbox XML export."
             )
             return
-        self._load_playlists()
+        # Same file again: keep both searches and what was selected.
+        keep = None
+        if (
+            self._source_root is not None
+            and Path(xml_s).expanduser() == self._loaded_xml_path
+        ):
+            keep = self._browser_view_state()
+        self._load_playlists(keep=keep)
+
+    def _set_xml_loading(self, loading: bool) -> None:
+        """Show "Loading XML…" and keep the browser still while parsing."""
+        if loading == self._xml_loading:
+            return
+        self._xml_loading = loading
+        self._sync_selection_buttons()
+        if not self._busy:
+            state = tk.DISABLED if loading else tk.NORMAL
+            for widget in (self.xml_entry, self.xml_browse_btn, self.refresh_btn):
+                widget.configure(state=state)
+            if loading:
+                self.progress.configure(mode="indeterminate")
+                self.progress.start(15)
+            else:
+                self.progress.stop()
+                self.progress.configure(mode="determinate")
+                self.progress["value"] = 0
+        self._update_convert_enabled()
+        self._set_idle_status()
 
     def _browse_wav_dir(self) -> None:
         if self._busy or self._import_edit_active():
@@ -631,6 +688,7 @@ class ShellMixin:
         self.refresh_btn.configure(state=edit_state)
         self.playlist_tree.state(tree_state)
         self.tracklist_tree.state(tree_state)
+        self._sync_selection_buttons()
         if busy:
             self._cancel_cancelled_clear()
             self._cancel_progress_anim()
@@ -649,11 +707,20 @@ class ShellMixin:
             self._update_convert_enabled()
             self._sync_scan_indicator()
             self._update_import_edit_button()
+            self._resync_selection_after_lock()
+
+    def _sync_selection_buttons(self) -> None:
+        """All / None do nothing while converting or loading: say so."""
+        state = tk.DISABLED if self._selection_locked() else tk.NORMAL
+        for button in self.selection_buttons:
+            button.configure(state=state)
 
     def _update_convert_enabled(self) -> None:
         if self._busy or self._import_edit_active():
             return
-        enabled = self._wav_dir_valid and not self._wav_dir_checking
+        enabled = (
+            self._wav_dir_valid and not self._wav_dir_checking and not self._xml_loading
+        )
         self.convert_btn.configure(state=tk.NORMAL if enabled else tk.DISABLED)
         self._update_import_edit_button()
 
@@ -739,19 +806,15 @@ class ShellMixin:
             self.root.after_cancel(self._cancelled_clear_id)
             self._cancelled_clear_id = None
 
-    def _set_idle_status(self, unique_summary: str | None = None) -> None:
+    def _set_idle_status(self) -> None:
+        """Status line when nothing runs; the selection has its own counter."""
         if self._busy:
             return
-        if self._import_edit_active():
-            if unique_summary:
-                self.status_var.set(unique_summary)
-            else:
-                self.status_var.set(
-                    "Editing Import XML — Save or Cancel when done."
-                )
+        if self._xml_loading:
+            self.status_var.set(constants.LOADING_XML)
             return
-        if unique_summary:
-            self.status_var.set(unique_summary)
+        if self._import_edit_active():
+            self.status_var.set("Editing Import XML — Save or Cancel when done.")
             return
         playlist_count = sum(
             1

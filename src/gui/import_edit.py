@@ -23,7 +23,7 @@ class ImportEditMixin:
     def _update_import_edit_button(self) -> None:
         if not hasattr(self, "import_edit_btn"):
             return
-        if self._import_edit_active() or self._busy:
+        if self._import_edit_active() or self._selection_locked():
             self.import_edit_btn.pack_forget()
             return
         wav_dir, _output = self._resolved_output_paths()
@@ -85,7 +85,7 @@ class ImportEditMixin:
                 self._update_convert_enabled()
 
     def _enter_import_edit_mode(self) -> None:
-        if self._busy or self._import_edit_active():
+        if self._selection_locked() or self._import_edit_active():
             return
         wav_dir, _output = self._resolved_output_paths()
         try:
@@ -122,9 +122,8 @@ class ImportEditMixin:
             wanted = list(self._import_edit_selection_snapshot or ())
             self._paint_playlist_tree(self._source_root, select=wanted)
         else:
-            self.playlist_tree.delete(*self.playlist_tree.get_children())
+            self._clear_playlist_tree()
             self._playlist_entries = []
-            self._playlist_iids = {}
             self._hidden_playlist_selection = []
             self._refresh_tracklist_preview()
         self._sync_import_edit_chrome()
@@ -200,9 +199,9 @@ class ImportEditMixin:
         self._leave_import_edit_mode(discard=True)
         return not self._import_edit_active()
 
-    def _on_playlist_context_menu(self, event: tk.Event) -> None:
-        if self._busy:
-            return
+    def _on_playlist_context_menu(self, event: tk.Event) -> str | None:
+        if self._selection_locked():
+            return "break"  # Control-click would change the selection
         # Reached instead of the Button-1 handler on Control-click, which Tk
         # treats as a plain click on macOS.
         self._forget_hidden_playlists(event)
@@ -229,9 +228,9 @@ class ImportEditMixin:
         finally:
             menu.grab_release()
 
-    def _on_tracklist_context_menu(self, event: tk.Event) -> None:
-        if self._busy:
-            return
+    def _on_tracklist_context_menu(self, event: tk.Event) -> str | None:
+        if self._selection_locked():
+            return "break"  # Control-click would change the selection
         row = self.tracklist_tree.identify_row(event.y)
         if not row or row not in self._tracklist_iids:
             return

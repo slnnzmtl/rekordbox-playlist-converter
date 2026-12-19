@@ -75,8 +75,13 @@ class ConverterApp(ImportEditMixin, ConvertFlowMixin, PlaylistsMixin, ShellMixin
             self.track_search_var, constants.TRACK_SEARCH_PLACEHOLDER
         )
         self.status_var = tk.StringVar(value="Choose a Rekordbox XML export.")
+        self.selection_count_var = tk.StringVar(value="")
+        self.tracklist_hint_var = tk.StringVar(value="")
         self.scan_status_var = tk.StringVar(value="")
         self._busy = False
+        # Parsing the XML on a worker thread; later loads bump the generation.
+        self._xml_loading = False
+        self._xml_load_gen = 0
         self._close_after_cancel = False
         self._cancel_event = runtime.threading.Event()
         self._prepared_conversion: PreparedConversion | None = None
@@ -111,8 +116,17 @@ class ConverterApp(ImportEditMixin, ConvertFlowMixin, PlaylistsMixin, ShellMixin
         # chosen track keys per selected playlist (including filtered-out rows).
         self._hidden_playlist_selection: list[tuple[str, str]] = []
         self._track_selection: dict[tuple[str, str], set[str]] = {}
-        self._tracklist_selecting = False
-        self._playlist_selecting = False
+        # Last selection each handler acted on: Tk reports selections the app
+        # sets itself after the fact, and those must not trigger a rebuild.
+        self._playlist_selection_seen: frozenset[str] = frozenset()
+        self._tracklist_selection_seen: frozenset[str] = frozenset()
+        self._tracklist_refresh_pending = False
+        # Queries the lists were last filtered with; showing the grey hint
+        # writes to the box without changing them.
+        self._playlist_filter_query = ""
+        self._track_filter_query = ""
+        self._tracklist_leaf_group: dict[str, str] = {}
+        self._tracklist_highlighted: set[str] = set()
         self._tracklist_tech_gen = 0
         self._preview_bit_depth_cache: dict = {}
         self._preview_bit_depth_lock = runtime.threading.Lock()
@@ -137,13 +151,13 @@ class ConverterApp(ImportEditMixin, ConvertFlowMixin, PlaylistsMixin, ShellMixin
         self.search_var.trace_add(
             "write",
             lambda *_: self._debounce(
-                "_playlist_search_after_id", self._apply_playlist_filter
+                "_playlist_search_after_id", self._on_playlist_search_typed
             ),
         )
         self.track_search_var.trace_add(
             "write",
             lambda *_: self._debounce(
-                "_track_search_after_id", self._refresh_tracklist_preview
+                "_track_search_after_id", self._on_track_search_typed
             ),
         )
         self.library_dir_var.trace_add(
