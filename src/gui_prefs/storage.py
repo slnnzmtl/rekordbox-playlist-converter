@@ -30,6 +30,16 @@ _INSTALL_ID_RE = re.compile(
 )
 
 
+class NewerPreferencesError(OSError):
+    """The file belongs to a newer app version, so this one must not change it."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The settings were saved by a newer version of the app, so this "
+            "version cannot change them. Change them in the newer version."
+        )
+
+
 def default_config_path() -> Path:
     return (
         Path.home()
@@ -134,10 +144,11 @@ def save_preferences(
     install_id: str | None = None,
     config_path: Path | None = None,
 ) -> None:
+    """Update the stored settings; raise OSError when they cannot be saved."""
     path = config_path or default_config_path()
     raw = _read_for_update(path)
     if raw is None:
-        return  # written by a newer version: leave its settings alone
+        raise NewerPreferencesError
     existing = load_preferences(config_path=path)
     # Keys this version does not know are kept for the one that does.
     payload: dict[str, Any] = {

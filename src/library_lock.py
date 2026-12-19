@@ -51,14 +51,29 @@ def _try_lock(fd: int) -> bool:
     return True
 
 
+def _open_lock(path: Path) -> int:
+    try:
+        return os.open(path, os.O_RDWR | os.O_CREAT, 0o666)
+    except PermissionError:
+        # In a shared folder the file can belong to someone else. Reading it is
+        # enough to lock it.
+        return os.open(path, os.O_RDONLY)
+
+
 @contextmanager
 def library_lock(library_dir: Path) -> Iterator[None]:
     """Hold *library_dir* for writing; raise CliError when it is in use.
 
     The lock file stays: deleting it could let two processes lock two files.
     """
-    library_dir.mkdir(parents=True, exist_ok=True)
-    fd = os.open(library_dir / LOCK_NAME, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        library_dir.mkdir(parents=True, exist_ok=True)
+        fd = _open_lock(library_dir / LOCK_NAME)
+    except OSError as exc:
+        raise CliError(
+            f"cannot write to the output folder {library_dir}: "
+            f"{exc.strerror or exc}"
+        ) from exc
     try:
         if not _try_lock(fd):
             raise CliError(BUSY_MESSAGE)

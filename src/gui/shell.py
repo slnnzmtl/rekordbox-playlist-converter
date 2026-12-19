@@ -327,10 +327,17 @@ class ShellMixin:
             pass
 
     def _on_analytics_toggle(self) -> None:
-        if self.analytics_var.get():
-            runtime.enable_analytics(surface="gui")
-        else:
-            runtime.disable_analytics()
+        wanted = self.analytics_var.get()
+        try:
+            if wanted:
+                runtime.enable_analytics(surface="gui")
+            else:
+                runtime.disable_analytics()
+        except OSError as exc:
+            self.analytics_var.set(not wanted)
+            runtime.show_centered_message(
+                self.root, "Couldn’t save preferences", str(exc)
+            )
 
     def _maybe_show_welcome(self, _attempts: int = 0) -> None:
         if runtime.default_config_path().is_file():
@@ -354,7 +361,10 @@ class ShellMixin:
                 self.analytics_var.set(True)
                 self._on_analytics_toggle()
             else:
-                runtime.save_preferences(analytics="off")
+                try:
+                    runtime.save_preferences(analytics="off")
+                except OSError:
+                    self.status_var.set("Couldn’t save preferences")
             if action == "guide":
                 self._show_usage_guide()
             else:

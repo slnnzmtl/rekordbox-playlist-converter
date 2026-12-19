@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import isolated_home  # noqa: F401  (must come first)
+
 import json
 import subprocess
 import sys
@@ -142,7 +144,8 @@ class LoadPreferencesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             config = Path(tmp) / "preferences.json"
             config.write_text('{"version": 2, "theme": "x"}', encoding="utf-8")
-            save_preferences(analytics="off", config_path=config)
+            with self.assertRaisesRegex(OSError, "newer version"):
+                save_preferences(analytics="off", config_path=config)
             self.assertEqual(config.read_text(), '{"version": 2, "theme": "x"}')
 
     def test_save_keeps_unknown_keys(self) -> None:

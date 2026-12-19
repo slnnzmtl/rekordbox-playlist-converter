@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import isolated_home  # noqa: F401  (must come first)
+
 import math
 import subprocess
 import sys
@@ -78,6 +80,37 @@ class AudioQualityTests(LibraryCase):
                 left = [s[0] for s in _samples(self._convert(bits=24, rate=44100))]
                 self.assertLess(_level_db(left, 20600, 44100), -100)
                 self.assertAlmostEqual(_level_db(left, 1000, 44100), -12.04, delta=0.1)
+
+    def test_the_first_audio_stream_is_converted_whole(self) -> None:
+        # ffmpeg alone would pick the second stream, which is marked default.
+        path = self.root / "two.m4a"
+        subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-y",
+             "-f", "lavfi", "-i", "aevalsrc=0.25*sin(2*PI*440*t):d=1:s=44100",
+             "-f", "lavfi", "-i", "aevalsrc=0|0.5*sin(2*PI*880*t):d=1:s=44100",
+             "-map", "0:a", "-map", "1:a", "-c:a", "alac",
+             "-disposition:a:0", "0", "-disposition:a:1", "default", str(path)],
+            check=True,
+        )
+        self.locations["Tone"] = encode_location(path)
+        pairs = _samples(self._convert(bits=24, rate=44100))
+        for side in (0, 1):
+            self.assertAlmostEqual(
+                max(p[side] for p in pairs) / 2**23, 0.25, delta=0.01
+            )
+
+    def test_a_very_short_source_still_gives_audio(self) -> None:
+        self._source("0.5*sin(2*PI*1000*t)", rate=96000, bits=24)
+        short = self.root / "short.flac"
+        subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i",
+             str(self.root / "tone.flac"), "-af", "atrim=end_sample=200", str(short)],
+            check=True,
+        )
+        self.locations["Tone"] = encode_location(short)
+        self.assertAlmostEqual(
+            len(_samples(self._convert(bits=24, rate=44100))), 92, delta=2
+        )
 
     def test_resampling_keeps_length_and_position(self) -> None:
         self._source("0.9*eq(n\\,96000)", rate=96000, bits=24)

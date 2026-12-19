@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import isolated_home  # noqa: F401  (must come first)
+
 import sys
 import tempfile
 import unittest
@@ -218,7 +220,7 @@ class GuiPlaylistExplorerTests(unittest.TestCase):
                 one = tree.get_children("")[0]
                 two = tree.get_children("")[1]
                 tree.selection_set(tree.get_children(one)[0], tree.get_children(two)[0])
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
                 preview = app.tracklist_tree
                 groups = preview.get_children("")
                 self.assertEqual(
@@ -249,7 +251,7 @@ class GuiPlaylistExplorerTests(unittest.TestCase):
                 one = tree.get_children("")[0]
                 two = tree.get_children("")[1]
                 tree.selection_set(tree.get_children(one)[0], tree.get_children(two)[0])
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
                 # Default selection includes both groups' leaves.
 
                 with app_patches(
@@ -318,7 +320,7 @@ class GuiPlaylistExplorerTests(unittest.TestCase):
                 tree = app.playlist_tree
                 dark, morning = tree.get_children("")
                 tree.selection_set(dark, morning)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
 
                 preview = app.tracklist_tree
                 groups = preview.get_children("")
@@ -326,7 +328,7 @@ class GuiPlaylistExplorerTests(unittest.TestCase):
                     leaf for group in groups for leaf in preview.get_children(group)
                 ]
                 preview.selection_set(*all_leaves)
-                preview.event_generate("<<TreeviewSelect>>")
+                app._on_tracklist_select()
 
                 prepare_calls: list[tuple] = []
 
@@ -375,14 +377,14 @@ class GuiPlaylistExplorerTests(unittest.TestCase):
                 tree = app.playlist_tree
                 dark, morning = tree.get_children("")
                 tree.selection_set(dark, morning)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
 
                 preview = app.tracklist_tree
                 groups = preview.get_children("")
                 dark_leaves = list(preview.get_children(groups[0]))
                 # Keep Key 1 + 2 from Dark forest; drop missing Key 999 and all Morning.
                 preview.selection_set(dark_leaves[0], dark_leaves[1])
-                preview.event_generate("<<TreeviewSelect>>")
+                app._on_tracklist_select()
 
                 prepare_calls: list[tuple] = []
 
@@ -410,7 +412,7 @@ class GuiPlaylistExplorerTests(unittest.TestCase):
                 )
 
                 preview.selection_remove(*preview.selection())
-                preview.event_generate("<<TreeviewSelect>>")
+                app._on_tracklist_select()
                 prepare_calls.clear()
                 with app_patches(
                     {

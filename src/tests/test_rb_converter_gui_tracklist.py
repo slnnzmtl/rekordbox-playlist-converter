@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import isolated_home  # noqa: F401  (must come first)
+
 import sys
 import tempfile
 import unittest
@@ -79,7 +81,7 @@ class GuiTracklistTests(unittest.TestCase):
                 tree = app.playlist_tree
                 dark, morning = tree.get_children("")
                 tree.selection_set(dark)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
 
                 preview = app.tracklist_tree
                 self.assertEqual(
@@ -148,7 +150,7 @@ class GuiTracklistTests(unittest.TestCase):
                 )
 
                 tree.selection_set(dark, morning)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
                 self.assertEqual(
                     [
                         preview.item(g, "values")[3]
@@ -170,7 +172,7 @@ class GuiTracklistTests(unittest.TestCase):
                 )
 
                 tree.selection_set()
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
                 self.assertEqual(preview.get_children(""), ())
                 self.assertEqual(
                     app.status_var.get(),
@@ -200,12 +202,12 @@ class GuiTracklistTests(unittest.TestCase):
                 tree = app.playlist_tree
                 dark, morning = tree.get_children("")
                 tree.selection_set(dark)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
 
                 preview = app.tracklist_tree
                 dark_group = preview.get_children("")[0]
                 preview.selection_set()
-                preview.event_generate("<<TreeviewSelect>>")
+                app._on_tracklist_select()
                 self.assertTrue(preview.item(dark_group, "open"))
                 with patch.object(
                     preview, "identify_row", return_value=dark_group
@@ -223,16 +225,16 @@ class GuiTracklistTests(unittest.TestCase):
                 self.assertEqual(preview.selection(), ())
 
                 tree.selection_set(dark, morning)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
                 groups = preview.get_children("")
                 self.assertEqual(len(groups), 2)
                 self.assertFalse(preview.item(groups[0], "open"))
                 self.assertTrue(preview.item(groups[1], "open"))
 
                 tree.selection_set(morning)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
                 tree.selection_set(dark, morning)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
                 groups = preview.get_children("")
                 self.assertTrue(preview.item(groups[0], "open"))
                 self.assertTrue(preview.item(groups[1], "open"))
@@ -258,7 +260,7 @@ class GuiTracklistTests(unittest.TestCase):
                 tree = app.playlist_tree
                 dark, morning = tree.get_children("")
                 tree.selection_set(dark, morning)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
 
                 preview = app.tracklist_tree
                 groups = preview.get_children("")
@@ -268,14 +270,14 @@ class GuiTracklistTests(unittest.TestCase):
                 self.assertEqual(set(preview.selection()), set(all_leaves))
 
                 preview.selection_set(*[l for l in all_leaves if l != dark_leaves[1]])
-                preview.event_generate("<<TreeviewSelect>>")
+                app._on_tracklist_select()
                 self.assertEqual(
                     app.status_var.get(),
                     "3 unique tracks from 2 playlists",
                 )
 
                 preview.selection_set(groups[0])
-                preview.event_generate("<<TreeviewSelect>>")
+                app._on_tracklist_select()
                 self.assertEqual(set(preview.selection()), set(dark_leaves))
                 self.assertEqual(
                     app.status_var.get(),
@@ -291,7 +293,7 @@ class GuiTracklistTests(unittest.TestCase):
                 )
 
                 preview.selection_set()
-                preview.event_generate("<<TreeviewSelect>>")
+                app._on_tracklist_select()
                 for group in groups:
                     self.assertNotIn(
                         "playlist_header_selected",
@@ -319,7 +321,7 @@ class GuiTracklistTests(unittest.TestCase):
                 tree = app.playlist_tree
                 dark, morning = tree.get_children("")
                 tree.selection_set(dark, morning)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
 
                 preview = app.tracklist_tree
                 app.track_search_var.set("revelation")
@@ -418,7 +420,7 @@ class GuiTracklistTests(unittest.TestCase):
                     **{"threading.Thread": {"side_effect": run_inline_thread}}
                 ):
                     tree.selection_set(crate)
-                    tree.event_generate("<<TreeviewSelect>>")
+                    app._on_playlist_select()
                     preview = app.tracklist_tree
                     leaves = preview.get_children(preview.get_children("")[0])
                     self.assertEqual(
@@ -441,7 +443,7 @@ class GuiTracklistTests(unittest.TestCase):
                     )
                     self.assertEqual(app.scan_status_var.get(), "")
                     tree.selection_set(crate)
-                    tree.event_generate("<<TreeviewSelect>>")
+                    app._on_playlist_select()
                     self.assertEqual(app.scan_status_var.get(), "")
                     self.assertEqual(
                         app.status_var.get(),
@@ -492,12 +494,12 @@ class GuiTracklistTests(unittest.TestCase):
                 ):
                     crate = tree.get_children("")[0]
                     tree.selection_set(crate)
-                    tree.event_generate("<<TreeviewSelect>>")
+                    app._on_playlist_select()
                     root.update()
                     app._refresh_xml()
                     crate = tree.get_children("")[0]
                     tree.selection_set(crate)
-                    tree.event_generate("<<TreeviewSelect>>")
+                    app._on_playlist_select()
                     preview = app.tracklist_tree
                     leaves = preview.get_children(preview.get_children("")[0])
                     self.assertEqual(
@@ -553,7 +555,7 @@ class GuiTracklistTests(unittest.TestCase):
                 tree = app.playlist_tree
                 mixed = tree.get_children("")[0]
                 tree.selection_set(mixed)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
 
                 preview = app.tracklist_tree
                 groups = preview.get_children("")
@@ -570,7 +572,7 @@ class GuiTracklistTests(unittest.TestCase):
                 )
 
                 preview.selection_set(*leaves)
-                preview.event_generate("<<TreeviewSelect>>")
+                app._on_tracklist_select()
 
                 prepare_calls: list[tuple] = []
 
@@ -651,7 +653,7 @@ class GuiTracklistTests(unittest.TestCase):
                 tree = app.playlist_tree
                 crate, solo = tree.get_children("")
                 tree.selection_set(crate, solo)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
                 preview = app.tracklist_tree
                 groups = preview.get_children("")
                 crate_leaves = list(preview.get_children(groups[0]))
@@ -805,7 +807,7 @@ class GuiTracklistTests(unittest.TestCase):
                 tree = app.playlist_tree
                 night = tree.get_children("")[0]
                 tree.selection_set(night)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
                 preview = app.tracklist_tree
                 leaves = list(preview.get_children(preview.get_children("")[0]))
                 self.assertEqual(
@@ -912,7 +914,7 @@ class GuiTracklistTests(unittest.TestCase):
                     **{"threading.Thread": {"side_effect": run_inline_thread}}
                 ):
                     tree.selection_set(crate)
-                    tree.event_generate("<<TreeviewSelect>>")
+                    app._on_playlist_select()
                     preview = app.tracklist_tree
                     preview.tk.call(preview.heading("bit_depth", "command"))
                     root.update()
@@ -947,7 +949,7 @@ class GuiTracklistTests(unittest.TestCase):
                 tree = app.playlist_tree
                 dark = tree.get_children("")[0]
                 tree.selection_set(dark)
-                tree.event_generate("<<TreeviewSelect>>")
+                app._on_playlist_select()
                 preview = app.tracklist_tree
                 group = preview.get_children("")[0]
                 leaf = preview.get_children(group)[0]

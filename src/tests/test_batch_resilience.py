@@ -3,8 +3,11 @@
 
 from __future__ import annotations
 
+import isolated_home  # noqa: F401  (must come first)
+
 import contextlib
 import io
+import os
 import shutil
 import subprocess
 import sys
@@ -36,7 +39,12 @@ from convert.preview import (
     preview_block_message,
     preview_write_bytes,
 )
-from library_lock import STALE_AFTER_S, remove_stale_temp_files
+from library_lock import (
+    LOCK_NAME,
+    STALE_AFTER_S,
+    library_lock,
+    remove_stale_temp_files,
+)
 from rekordbox_xml import encode_location, load_dj_playlists
 
 _HAS_FFMPEG = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
@@ -224,6 +232,63 @@ class UnreadableTrackTests(LibraryCase):
         self.assertEqual(stats.converted, 1)
 
 
+def _folder_bytes(folder: Path) -> int:
+    return sum(p.stat().st_size for p in folder.glob("*")) if folder.is_dir() else 0
+
+
+@unittest.skipUnless(_HAS_FFMPEG, "ffmpeg not available")
+class UnreadableNameTests(LibraryCase):
+    def _plan(self):
+        self.locations = {k: self.locations[k] for k in ("Junk", "One")}
+        xml = self._xml({"P": ["Junk", "One"]})
+        text = xml.read_text("utf-8")
+        for name in self.locations:
+            text = text.replace(f'Name="{name}"', 'Name="Same"')
+        xml.write_text(text, encoding="utf-8")
+        prepared, errors = prepare_batch(
+            xml, [(None, "P")], self.library, self.output, output_format="wav"
+        )
+        self.assertEqual(errors, [])
+        return prepared
+
+    def test_it_does_not_take_the_name_of_a_good_track(self) -> None:
+        prepared = self._plan()
+        self.assertEqual([i.dest_path.name for i in prepared.items], ["A - Same.wav"])
+        self.assertEqual(len(prepared.manifest.tracks), 1)
+
+    def test_the_preview_reason_is_one_line_without_the_path(self) -> None:
+        prepared = self._plan()
+        (row,) = [
+            i for i in prepared.preview.items if i.action == "unreadable_source"
+        ]
+        self.assertNotIn(str(self.root), row.reason)
+        self.assertNotIn("\n", row.reason)
+        self.assertGreater(len(row.reason), 10)
+
+
+class LibraryLockTests(unittest.TestCase):
+    def test_a_lock_file_someone_else_owns_still_locks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            lock = Path(tmp) / LOCK_NAME
+            lock.touch()
+            lock.chmod(0o444)
+            with library_lock(Path(tmp)):
+                with self.assertRaisesRegex(CliError, "Another conversion"):
+                    with library_lock(Path(tmp)):
+                        pass
+
+    @unittest.skipIf(
+        sys.platform == "win32" or os.geteuid() == 0, "needs folder permissions"
+    )
+    def test_a_read_only_output_folder_is_named(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "lib"
+            folder.mkdir(mode=0o555)
+            with self.assertRaisesRegex(CliError, "cannot write to the output folder"):
+                with library_lock(folder):
+                    pass
+
+
 class StaleTempFileTests(unittest.TestCase):
     def test_only_old_files_this_app_named_are_removed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -274,8 +339,46 @@ class DiskEstimateTests(unittest.TestCase):
         # Ten same-size rewrites: room for the four workers, not for all ten.
         self.assertEqual(self._needed(*[(100, 100)] * 10), 400)
         # Growing from 16- to 24-bit needs the difference as well.
-        self.assertEqual(self._needed(*[(150, 100)] * 10), 500 + 600)
+        # (six finished, four holding a whole new file beside the old one).
+        self.assertEqual(self._needed(*[(150, 100)] * 10), 6 * 50 + 4 * 150)
         self.assertEqual(self._needed((100, 100)), 100)
+
+    @unittest.skipUnless(_HAS_FFMPEG, "ffmpeg not available")
+    def test_estimate_covers_the_space_really_used(self) -> None:
+        case = LibraryCase()
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        source = case.root / "deep.flac"
+        subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i",
+             "sine=d=1:r=44100", "-ac", "2", "-sample_fmt", "s32", str(source)],
+            check=True,
+        )
+        case.locations["Deep"] = encode_location(source)
+        for bits in (24, 16):
+            for fmt in ("wav", "aiff"):
+                for rerun in (False, True):
+                    with self.subTest(bits=bits, fmt=fmt, rerun=rerun):
+                        prepared, _errors = prepare_batch(
+                            case._xml({"P": ["Deep"]}), [(None, "P")], case.library,
+                            case.output, output_format=fmt, max_bit_depth=bits,
+                            max_sample_rate=44100, force=True,
+                        )
+                        media = case.library / fmt.upper()
+                        before = _folder_bytes(media)
+                        peak = 0
+
+                        def replace_file(src, dst, real=os.replace, folder=media):
+                            nonlocal peak
+                            peak = max(peak, _folder_bytes(folder))
+                            real(src, dst)
+
+                        with patch.object(os, "replace", replace_file):
+                            convert_write.execute_prepared(prepared, force=True)
+                        # Headers and tags are what the disk check's reserve is for.
+                        self.assertLessEqual(
+                            peak - before, preview_write_bytes(prepared.preview) + 20000
+                        )
 
 
 class InventoryCheckTests(unittest.TestCase):

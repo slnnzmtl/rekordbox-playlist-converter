@@ -12,11 +12,13 @@
   tried again. Audio that cannot be put back is kept, and the error says where.
 - Edit mode works when the output folder's accented name is spelled
   differently in the XML and on disk.
-- Preferences written by a newer version are left alone, unknown settings are
-  kept, and a corrupt file is moved to `preferences.json.corrupt`.
+- Preferences written by a newer version are left alone, and the app says so
+  when a setting could not be saved. Unknown settings are kept, and a corrupt
+  file is moved to `preferences.json.corrupt`.
 - A converted file changed outside the app no longer blocks the whole run: choose
   **Keep my file** or **Overwrite** in the preview, or `--on-conflict` in the
-  CLI. A kept file is never written to unless you choose Overwrite. Version
+  CLI. A kept file is never written to unless you choose Overwrite, and if that
+  run is cancelled or fails, the app asks again next time. Version
   2.0.1 and older cannot open a library that has kept files.
 - Copying a library to a FAT32 or exFAT drive no longer marks every file as
   changed.
@@ -37,7 +39,9 @@
 - Tracks too long for a WAV or AIFF file (over 4 GB) are skipped with a reason
   before anything is converted.
 - The free-space check counts files being replaced, so a rerun no longer asks
-  for room for the whole library again.
+  for room for the whole library again. It also counts temporary copies.
+- Files with several audio streams are converted from the first one, the one the
+  quality shown in the preview is read from.
 - Preparing several playlists reads each shared track once.
 - Searching for a Rekordbox XML no longer follows linked folders, which could
   loop forever, lists each file once, and gives up after 30 seconds.

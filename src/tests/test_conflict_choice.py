@@ -3,12 +3,16 @@
 
 from __future__ import annotations
 
+import isolated_home  # noqa: F401  (must come first)
+
 import contextlib
 import io
 import subprocess
 import sys
+import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 _TESTS = Path(__file__).resolve().parent
 for _path in (_TESTS.parent, _TESTS):
@@ -18,6 +22,7 @@ for _path in (_TESTS.parent, _TESTS):
 from gui_tk import tk_available
 from test_batch_resilience import _HAS_FFMPEG, LibraryCase
 
+import convert.encode as convert_encode
 import convert.write as convert_write
 import converter_manifest
 import rb_playlist_to_wav as cli
@@ -118,6 +123,54 @@ class ConflictChoiceTests(LibraryCase):
         self.assertEqual(
             self._actions(self._plan(["One", "Ready"])), ["reuse", "reuse"]
         )
+
+    def test_an_overwrite_that_did_not_happen_asks_again(self) -> None:
+        stop = threading.Event()
+        stop.set()
+        broken_encoder = patch.object(
+            convert_encode, "_temp_beside", side_effect=OSError("disk full")
+        )
+        for kept in (False, True):
+            for why in ("cancelled", "failed"):
+                with self.subTest(kept=kept, why=why):
+                    self.setUp()
+                    (dest,) = self._convert(["One"])
+                    _tone(dest, freq=880)
+                    mine = dest.read_bytes()
+                    if kept:
+                        prepared = self._plan(["One"])
+                        resolve_conflicts(prepared, "keep")
+                        convert_write.execute_prepared(prepared)
+                    prepared = self._plan(["One"], force=True)
+                    resolve_conflicts(prepared, "overwrite")
+                    if why == "cancelled":
+                        convert_write.execute_prepared(prepared, cancel_event=stop)
+                    else:
+                        with broken_encoder:
+                            stats = convert_write.execute_prepared(prepared)
+                        self.assertEqual(len(stats.errors), 1)
+                        self.assertIn("disk full", stats.errors[0])
+
+                    again = self._plan(["One"], force=True)
+                    self.assertEqual(
+                        self._actions(again), ["external_modification_conflict"]
+                    )
+                    convert_write.execute_prepared(again)
+                    self.assertEqual(dest.read_bytes(), mine)
+
+    def test_a_picture_cannot_be_kept_as_audio(self) -> None:
+        (dest,) = self._convert(["One"])
+        subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i",
+             "color=s=16x16", "-frames:v", "1", "-f", "image2", "-c:v", "png",
+             str(dest)],
+            check=True,
+        )
+        prepared = self._plan(["One"])
+        resolve_conflicts(prepared, "keep")
+        stats = convert_write.execute_prepared(prepared)
+        self.assertEqual(len(stats.errors), 1)
+        self.assertIn("not a readable audio file", stats.errors[0])
 
     def test_a_file_that_is_not_audio_cannot_be_kept(self) -> None:
         dest, _other = self._convert(["One", "Two"])

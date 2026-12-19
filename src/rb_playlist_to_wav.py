@@ -525,10 +525,15 @@ def print_summary(
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    if args.analytics == "on":
-        enable_analytics(surface="cli")
-    elif args.analytics == "off":
-        disable_analytics()
+    if args.analytics is not None:
+        try:
+            if args.analytics == "on":
+                enable_analytics(surface="cli")
+            else:
+                disable_analytics()
+        except OSError as exc:
+            print(f"error: analytics setting not saved: {exc}", file=sys.stderr)
+            return 1
     elif analytics_enabled():
         flush_pending()
     if args.analytics is not None and args.xml is None and args.playlist is None:

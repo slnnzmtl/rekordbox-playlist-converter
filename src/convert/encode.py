@@ -159,12 +159,17 @@ _RESAMPLE_OPTIONS = (
 )
 
 
+# The long filter returns nothing for a source shorter than itself.
+_RESAMPLE_MIN_S = 0.05
+
+
 def _audio_filters(
     *,
     bit_depth: int,
     sample_rate: int,
     source_rate: int | None,
     source_channels: int | None,
+    duration: float | None,
 ) -> str:
     """ffmpeg filters that a plain -ar / -ac / codec change does badly."""
     filters = []
@@ -172,7 +177,8 @@ def _audio_filters(
         # -ac 2 would make mono 3 dB quieter.
         filters.append("pan=stereo|c0=c0|c1=c0")
     options = []
-    if source_rate is not None and source_rate != sample_rate:
+    too_short = duration is not None and duration < _RESAMPLE_MIN_S
+    if source_rate is not None and source_rate != sample_rate and not too_short:
         options.append(_RESAMPLE_OPTIONS)
     if bit_depth == 16:
         # Only acts when bits are dropped: 16-bit audio at its own rate is copied.
@@ -239,6 +245,8 @@ def run_ffmpeg(
         "crccheck",
         "-i",
         str(source),
+        "-map",
+        "0:a:0",  # the stream that was probed; ffmpeg may prefer another
         "-vn",
         "-map_metadata",
         "-1",
@@ -252,6 +260,7 @@ def run_ffmpeg(
         sample_rate=rate,
         source_rate=source_rate,
         source_channels=source_channels,
+        duration=expected_duration,
     )
     if filters:
         cmd.extend(["-af", filters])

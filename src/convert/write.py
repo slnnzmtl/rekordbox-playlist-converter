@@ -60,9 +60,11 @@ _MUTATING_ACTIONS = frozenset(
         "rewrite_container",
         "update_metadata",
         "recreate_missing",
-        "overwrite_modified",
     }
 )
+# overwrite_modified is left out on purpose. These actions mark the record
+# incomplete first, and an incomplete file is rebuilt without asking. Until the
+# new version is in place, the file on disk is still the user's own.
 
 
 class ManifestPersistError(CliError):
@@ -575,7 +577,9 @@ def execute_item(
             ctx.plan.library_dir, item.dest_path
         )
         if action == "keep_modified":
-            xml_output.probe_dest_tech(item.dest_path)  # must be readable audio
+            _size, _bitrate, rate = xml_output.probe_dest_tech(item.dest_path)
+            if rate == "0":
+                raise CliError(f"not a readable audio file: {item.dest_path}")
             with ctx.stats_lock:
                 ctx.stats.skipped += 1
                 pending_copy = ctx.checkpoint.mark_item_complete(

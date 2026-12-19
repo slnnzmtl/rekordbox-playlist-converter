@@ -46,6 +46,7 @@ class ConversionPreviewItem:
     dest_stat: dict | None = None
     output_format: str = "wav"
     replaces_bytes: int = 0  # size of the file this write replaces
+    temp_copies: int = 1  # full-size files on disk while it is written
 
 
 @dataclass

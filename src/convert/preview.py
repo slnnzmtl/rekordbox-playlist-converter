@@ -96,6 +96,15 @@ def format_preview_row(item: ConversionPreviewItem) -> PreviewRow:
     )
 
 
+def _temp_copies(item: PlannedTrack, action: str) -> int:
+    """ffmpeg's AIFF and 24-bit WAV are rewritten in a second file to fix headers."""
+    encodes = action == "transcode" or (
+        action in {"recreate_missing", "overwrite_modified"} and not item.passthrough
+    )
+    is_aiff = coerce_output_format(item.output_format) == "aiff"
+    return 2 if encodes and (is_aiff or item.bit_depth == 24) else 1
+
+
 def _replaced_bytes(item: PlannedTrack, write_kind: str) -> int:
     if write_kind != "audio":
         return 0
@@ -157,6 +166,13 @@ def _missing_source_preview_items(plans: list[Plan]) -> list[ConversionPreviewIt
     return items
 
 
+def short_reason(reason: str, path: Path) -> str:
+    """One line without the path, which the Input file column already names."""
+    for text in (f" for {path}", f"{path}: ", f": {path}", f" {path}"):
+        reason = reason.replace(text, "")
+    return " ".join(reason.split())
+
+
 def _unreadable_preview_items(plans: list[Plan]) -> list[ConversionPreviewItem]:
     return [
         ConversionPreviewItem(
@@ -165,7 +181,7 @@ def _unreadable_preview_items(plans: list[Plan]) -> list[ConversionPreviewItem]:
             bit_depth=0,
             sample_rate=0,
             source_display=track.source_path.name,
-            reason=track.reason,
+            reason=short_reason(track.reason, track.source_path),
             output_format="",
         )
         for track in unique_unreadable(plans)
@@ -253,6 +269,7 @@ def build_conversion_preview(
             dest_stat=decision.dest_stat,
             output_format=fmt,
             replaces_bytes=_replaced_bytes(item, decision.write_kind),
+            temp_copies=_temp_copies(item, decision.action),
         )
 
     workers = plan_module.convert_worker_count(total, workers=workers)
@@ -328,30 +345,27 @@ def resolve_conflicts(
             size_bytes=size_bytes,
             size_display=size_display,
             replaces_bytes=_replaced_bytes(item, decision.write_kind),
+            temp_copies=_temp_copies(item, decision.action),
         )
 
 
 def preview_write_bytes(preview: ConversionPreview) -> int:
     """Most extra space audio writes can need; metadata/none need none.
 
-    A replaced file is only freed once its new version is complete, so each
-    worker can briefly hold both.
+    Finished files take the space they grew by. On top of that, each worker can
+    hold the old file and one or two temporary copies of the new one.
     """
-    total = growth = 0
-    replacing: list[int] = []
+    growth = 0
+    in_progress: list[int] = []
     for item in preview.items:
         write_kind = item.write_kind or ACTION_WRITE_KIND.get(item.action, "none")
-        if write_kind != "audio":
+        if write_kind != "audio" or item.size_bytes is None:
             continue
-        if item.size_bytes is None:
-            continue
-        total += item.size_bytes
-        growth += max(item.size_bytes - item.replaces_bytes, 0)
-        if item.replaces_bytes:
-            replacing.append(item.size_bytes)
-    replacing.sort(reverse=True)
-    in_flight = sum(replacing[: plan_module.CONVERT_WORKERS_MAX])
-    return min(total, growth + in_flight)
+        grows_by = max(item.size_bytes - item.replaces_bytes, 0)
+        growth += grows_by
+        in_progress.append(item.size_bytes * item.temp_copies - grows_by)
+    in_progress.sort(reverse=True)
+    return growth + sum(in_progress[: plan_module.CONVERT_WORKERS_MAX])
 
 
 def _disk_usage_path(path: Path) -> Path:
