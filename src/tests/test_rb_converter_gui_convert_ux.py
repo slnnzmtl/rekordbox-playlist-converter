@@ -197,6 +197,59 @@ class PlaceDialogTests(unittest.TestCase):
         self.assertLessEqual(dlg.minsize()[0], width)
 
 
+class GuideTextTests(unittest.TestCase):
+    def test_guides_are_steps_with_titles(self) -> None:
+        from usage_guide import USAGE_GUIDE, WELCOME_GUIDE, guide_as_text
+
+        self.assertEqual(
+            [step.title for step in WELCOME_GUIDE.sections[0].steps],
+            ["Export from Rekordbox", "Convert here", "Import into Rekordbox"],
+        )
+        text = guide_as_text(WELCOME_GUIDE)
+        self.assertIn("\n1. Export from Rekordbox\n   File → Export", text)
+        self.assertGreaterEqual(len(USAGE_GUIDE.sections), 4)
+        usage = guide_as_text(USAGE_GUIDE)
+        self.assertIn("• Don’t move the output folder", usage)
+        self.assertNotIn("v2.", usage)  # no version to go stale
+
+    def test_menu_names_in_the_guide_exist(self) -> None:
+        from usage_guide import USAGE_GUIDE, guide_as_text
+
+        text = guide_as_text(USAGE_GUIDE)
+        for name in (
+            "File → Search for Rekordbox XML…",
+            "Help → Check for Updates…",
+            "Help → Share anonymous usage analytics",
+        ):
+            self.assertIn(name, text)
+
+
+@unittest.skipUnless(tk_available(), "_tkinter not available")
+class GuideRenderTests(unittest.TestCase):
+    def test_render_uses_the_system_font_and_bold_steps(self) -> None:
+        import tkinter as tk
+
+        from gui.dialogs import render_guide
+        from usage_guide import WELCOME_GUIDE
+
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            self.skipTest("display not available")
+        self.addCleanup(root.destroy)
+        text = render_guide(root, WELCOME_GUIDE, height=10)
+        self.assertNotIn("Menlo", str(text.cget("font")))
+        self.assertEqual(str(text.cget("state")), "disabled")
+        ranges = text.tag_ranges("step")
+        steps = [
+            text.get(ranges[i], ranges[i + 1]).strip()
+            for i in range(0, len(ranges), 2)
+        ]
+        self.assertEqual(steps[0], "1. Export from Rekordbox")
+        self.assertIn("bold", str(text.tag_cget("step", "font")))
+        self.assertEqual(text.get("1.0", "1.end"), WELCOME_GUIDE.title)
+
+
 @unittest.skipUnless(tk_available(), "_tkinter not available")
 class ErrorColourTests(unittest.TestCase):
     def test_red_follows_the_window_background(self) -> None:

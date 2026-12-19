@@ -10,10 +10,11 @@ import tkinter as tk
 import tkinter.font as tkfont
 from collections.abc import Callable
 from pathlib import Path
-from tkinter import scrolledtext, ttk
+from tkinter import ttk
 from typing import Any
 
 from convert.models import FinishResultGroup
+from usage_guide import Guide
 from gui.layout import (
     ACTION_BUTTON_WIDTH,
     bind_wraplength,
@@ -103,9 +104,83 @@ def show_xml_choice_dialog(
     dlg.wait_window()
 
 
+def render_guide(parent: tk.Misc, guide: Guide | str, *, height: int) -> tk.Text:
+    """A read-only, scrolling guide in the system font: a bold title and
+    headings, numbered bold step titles, wrapped and indented step text.
+
+    The caller grids the returned widget's master (a frame with a scrollbar).
+    """
+    holder = ttk.Frame(parent)
+    holder.columnconfigure(0, weight=1)
+    holder.rowconfigure(0, weight=1)
+    base = tkfont.nametofont("TkTextFont")
+    size = int(base.cget("size")) or 13
+    family = base.cget("family")
+    background = ttk.Style(parent).lookup("TFrame", "background") or None
+    text = tk.Text(
+        holder,
+        wrap=tk.WORD,
+        height=height,
+        width=60,
+        font=base,
+        relief=tk.FLAT,
+        borderwidth=0,
+        highlightthickness=0,
+        padx=4,
+        pady=4,
+        cursor="arrow",
+    )
+    if background:
+        text.configure(background=background)
+    scroll = ttk.Scrollbar(holder, orient=tk.VERTICAL, command=text.yview)
+    text.configure(yscrollcommand=scroll.set)
+    text.grid(row=0, column=0, sticky="nsew")
+    scroll.grid(row=0, column=1, sticky="ns")
+    # Step text lines up under the step title, past its "1. ".
+    indent = tkfont.Font(family=family, size=size, weight="bold").measure("0. ")
+    text.tag_configure(
+        "title", font=(family, size + 4, "bold"), spacing3=8
+    )
+    text.tag_configure("intro", spacing3=6)
+    text.tag_configure(
+        "heading", font=(family, size + 1, "bold"), spacing1=12, spacing3=4
+    )
+    text.tag_configure(
+        "step", font=(family, size, "bold"), spacing1=6, lmargin2=indent
+    )
+    text.tag_configure("body", lmargin1=indent, lmargin2=indent, spacing3=2)
+    text.tag_configure("paragraph", spacing1=6)
+    text.tag_configure("footer", spacing1=12)
+    if isinstance(guide, str):
+        text.insert(tk.END, guide.strip(), "paragraph")
+    else:
+        text.insert(tk.END, guide.title + "\n", "title")
+        text.insert(tk.END, guide.intro + "\n", "intro")
+        for section in guide.sections:
+            if section.heading:
+                text.insert(tk.END, section.heading + "\n", "heading")
+            number = 0
+            for step in section.steps:
+                if step.title:
+                    if section.numbered:
+                        number += 1
+                        mark = f"{number}. "
+                    else:
+                        mark = "• "
+                    text.insert(tk.END, mark + step.title + "\n", "step")
+                    if step.body:
+                        text.insert(tk.END, step.body + "\n", "body")
+                elif step.body:
+                    text.insert(tk.END, step.body + "\n", "paragraph")
+        if guide.footer:
+            text.insert(tk.END, guide.footer, "footer")
+    text.configure(state=tk.DISABLED)
+    return text
+
+
 def show_usage_guide_dialog(
     parent: tk.Tk,
-    guide_text: str,
+    guide_text: Guide | str,
     *,
     existing: tk.Toplevel | None,
     on_closed: Callable[[], None],
@@ -119,16 +194,12 @@ def show_usage_guide_dialog(
     dlg, frm = make_dialog(
         parent, "How to use", resizable=True, padding=12, grab=False
     )
-    dlg.geometry("640x520")
+    dlg.geometry("640x600")
     dlg.minsize(480, 360)
     frm.rowconfigure(0, weight=1)
 
-    text = scrolledtext.ScrolledText(
-        frm, wrap=tk.WORD, width=72, height=28, font=("Menlo", 11)
-    )
-    text.grid(row=0, column=0, sticky="nsew")
-    text.insert("1.0", guide_text.strip() + "\n")
-    text.configure(state=tk.DISABLED)
+    text = render_guide(frm, guide_text, height=28)
+    text.master.grid(row=0, column=0, sticky="nsew")
 
     def close() -> None:
         on_closed()
@@ -665,7 +736,7 @@ def show_done_dialog(
 
 def show_welcome_dialog(
     parent: tk.Tk,
-    guide_text: str,
+    guide_text: Guide | str,
     *,
     on_result: Callable[[str, bool], None],
 ) -> None:
@@ -676,16 +747,12 @@ def show_welcome_dialog(
     (Escape or the close button) never opts in.
     """
     dlg, frm = make_dialog(parent, "Welcome", grab=True, resizable=True, padding=12)
-    dlg.geometry("560x480")
+    dlg.geometry("560x520")
     dlg.minsize(420, 360)
     frm.rowconfigure(0, weight=1)
 
-    text = scrolledtext.ScrolledText(
-        frm, wrap=tk.WORD, width=64, height=18, font=("Menlo", 11)
-    )
-    text.grid(row=0, column=0, sticky="nsew")
-    text.insert("1.0", guide_text.strip() + "\n")
-    text.configure(state=tk.DISABLED)
+    text = render_guide(frm, guide_text, height=16)
+    text.master.grid(row=0, column=0, sticky="nsew")
 
     opt_in = tk.BooleanVar(dlg, value=True)
     analytics = ttk.Frame(frm)
