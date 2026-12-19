@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import queue
+import sys
 import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
@@ -171,6 +172,7 @@ class ShellMixin:
         self.browser_panes = panes
         panes.bind("<Configure>", self._on_browser_panes_configure, add="+")
 
+        self.selection_buttons: list[ttk.Button] = []
         left, self.search_entry, self.playlist_tree = build_playlist_pane(
             panes,
             search_var=self.search_var,
@@ -181,6 +183,7 @@ class ShellMixin:
                 on_select_all=self._select_all_playlists,
                 on_select_none=self._select_no_playlists,
                 block_while_locked=self._block_while_locked,
+                buttons=self.selection_buttons,
             ),
         )
         (
@@ -203,6 +206,7 @@ class ShellMixin:
                 on_select_all=self._select_all_tracks,
                 on_select_none=self._select_no_tracks,
                 block_while_locked=self._block_while_locked,
+                buttons=self.selection_buttons,
             ),
             hint_var=self.tracklist_hint_var,
         )
@@ -280,12 +284,9 @@ class ShellMixin:
         for key in ("<Up>", "<Down>"):
             self.playlist_tree.bind(key, self._on_playlist_arrow, add="+")
             self.tracklist_tree.bind(key, self._on_tracklist_arrow, add="+")
-        # macOS Ctrl-click and right-click.
+        # Right-click is Button-2 on macOS and Button-3 elsewhere.
         self.playlist_tree.bind(
             "<Button-2>", self._on_playlist_context_menu, add="+"
-        )
-        self.playlist_tree.bind(
-            "<Control-Button-1>", self._on_playlist_context_menu, add="+"
         )
         self.tracklist_tree.bind(
             "<Button-2>", self._on_tracklist_context_menu, add="+"
@@ -293,9 +294,15 @@ class ShellMixin:
         self.tracklist_tree.bind(
             "<Button-3>", self._on_tracklist_context_menu, add="+"
         )
-        self.tracklist_tree.bind(
-            "<Control-Button-1>", self._on_tracklist_context_menu, add="+"
-        )
+        if sys.platform == "darwin":
+            # Control-click is a right-click on macOS only; elsewhere it adds
+            # to the selection and must reach the <Button-1> handlers.
+            self.playlist_tree.bind(
+                "<Control-Button-1>", self._on_playlist_context_menu, add="+"
+            )
+            self.tracklist_tree.bind(
+                "<Control-Button-1>", self._on_tracklist_context_menu, add="+"
+            )
         self._bind_import_edit_window_guards()
 
         (
@@ -620,6 +627,7 @@ class ShellMixin:
         if loading == self._xml_loading:
             return
         self._xml_loading = loading
+        self._sync_selection_buttons()
         if not self._busy:
             state = tk.DISABLED if loading else tk.NORMAL
             for widget in (self.xml_entry, self.xml_browse_btn, self.refresh_btn):
@@ -680,6 +688,7 @@ class ShellMixin:
         self.refresh_btn.configure(state=edit_state)
         self.playlist_tree.state(tree_state)
         self.tracklist_tree.state(tree_state)
+        self._sync_selection_buttons()
         if busy:
             self._cancel_cancelled_clear()
             self._cancel_progress_anim()
@@ -699,6 +708,12 @@ class ShellMixin:
             self._sync_scan_indicator()
             self._update_import_edit_button()
             self._resync_selection_after_lock()
+
+    def _sync_selection_buttons(self) -> None:
+        """All / None do nothing while converting or loading: say so."""
+        state = tk.DISABLED if self._selection_locked() else tk.NORMAL
+        for button in self.selection_buttons:
+            button.configure(state=state)
 
     def _update_convert_enabled(self) -> None:
         if self._busy or self._import_edit_active():

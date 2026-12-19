@@ -10,14 +10,17 @@
 - **All** and **None** buttons beside each search box, and Command-A
   (Control-A on Windows and Linux) in a list selects everything listed.
 - Clicking a folder's name selects every playlist inside it; the arrow still
-  opens and closes it. Shift- or Command-click adds the folder to the
-  selection.
-- Clicks and keys in the lists do nothing while a conversion runs, so the
-  selection on screen always matches what is being converted.
+  opens and closes it. Shift-click, or Command-click (Control-click on
+  Windows and Linux), adds the folder to the selection.
+- Clicks and keys in the lists do nothing while a conversion runs or the XML
+  loads, so the selection on screen always matches what is being converted;
+  **All**, **None** and **Edit** are greyed out or hidden meanwhile.
 - The XML is read in the background with a "Loading XML…" state, so the
   window stays responsive with a large collection.
 - **Refresh** keeps both searches and the selection; playlists that are gone
-  are dropped, and tracks added to a fully selected playlist are selected too.
+  are dropped, tracks added to a fully selected playlist are selected too,
+  and text typed into a search box while it loads is kept.
+- The counter leaves out the "Unknown" playlist, which Convert skips.
 - The search hint text is grey, and the empty track list explains the next
   step: the three steps to get started, or "Select a playlist to see its
   tracks."

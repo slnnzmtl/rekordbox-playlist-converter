@@ -196,6 +196,25 @@ class BrowserUxTests(unittest.TestCase):
         app._refresh_tracklist_preview()
         self.assertEqual(self._picked(app), set())
 
+    def test_counter_leaves_out_the_unknown_playlist(self) -> None:
+        """Convert skips the virtual "Unknown" playlist, so the count does."""
+        orphan = TRACKLIST_XML.replace(
+            '<COLLECTION Entries="3">',
+            '<COLLECTION Entries="4"><TRACK TrackID="4" Name="Stray" '
+            'Location="file://localhost/Users/me/music/stray.flac" '
+            'Kind="FLAC File"/>',
+        )
+        app = self._app(orphan)
+        unknown = ("", "Unknown")
+        app.playlist_tree.selection_set(
+            [self._iid(app, MORNING), self._iid(app, unknown)]
+        )
+        select_playlists_now(app)
+        self.assertIn(("Unknown", "4"), self._picked(app))
+        self.assertEqual(
+            app.selection_count_var.get(), "2 tracks in 1 playlist selected"
+        )
+
     def test_busy_lists_still_let_tab_and_shortcuts_through(self) -> None:
         """Only the Treeview's own selection keys are swallowed while busy."""
         app = self._app()
@@ -221,6 +240,26 @@ class BrowserUxTests(unittest.TestCase):
         self.assertTrue(tree.item(folder, "open"))
         self.assertEqual(len(app.tracklist_tree.get_children("")), 2)
 
+    def test_folder_click_moves_keyboard_focus_to_the_list(self) -> None:
+        app = self._app(FOLDER_XML)
+        tree = app.playlist_tree
+        folder = tree.get_children("")[0]
+        for element in ("text", "Treeitem.indicator"):
+            with self.subTest(element=element), patch.object(
+                tree, "identify_row", return_value=folder
+            ), patch.object(
+                tree, "identify_element", return_value=element
+            ), patch.object(tree, "focus_set") as focus_set:
+                app._on_playlist_button1(SimpleNamespace(x=40, y=1, state=0))
+            focus_set.assert_called_once_with()
+
+    def test_control_click_opens_menus_only_on_macos(self) -> None:
+        """Elsewhere Control-click adds to the selection, like any list."""
+        app = self._app()
+        expected = sys.platform == "darwin"
+        for tree in (app.playlist_tree, app.tracklist_tree):
+            self.assertEqual("<Control-Button-1>" in tree.bind(), expected)
+
     # Locked while busy or loading
 
     def test_clicks_and_keys_do_nothing_while_busy(self) -> None:
@@ -236,6 +275,45 @@ class BrowserUxTests(unittest.TestCase):
         self.assertEqual(app._select_all_playlists(), "break")
         app._flush_tracklist_refresh()
         self.assertEqual(app._selected_playlists(), [DARK])
+
+    def test_all_none_and_edit_are_unavailable_while_loading(self) -> None:
+        app = self._app()
+        app.playlist_tree.selection_set(self._iid(app, DARK))
+        select_playlists_now(app)
+        self.assertEqual(len(app.selection_buttons), 4)
+        with patch("gui.runtime.load_xml_in_background"):
+            app._load_playlists()
+            self.assertTrue(
+                all(str(b.cget("state")) == "disabled" for b in app.selection_buttons)
+            )
+            self.assertNotIn(
+                app.import_edit_btn, app.import_edit_btn.master.pack_slaves()
+            )
+        app._set_xml_loading(False)
+        self.assertTrue(
+            all(str(b.cget("state")) == "normal" for b in app.selection_buttons)
+        )
+        app._set_busy(True)
+        self.assertTrue(
+            all(str(b.cget("state")) == "disabled" for b in app.selection_buttons)
+        )
+
+    def test_search_typed_during_a_load_is_kept(self) -> None:
+        app = self._app()
+        app._track_search.set_text("bestial")
+        pending: list = []
+        with patch(
+            "gui.runtime.load_xml_in_background",
+            lambda path, on_loaded, *, ui: pending.append((path, on_loaded)),
+        ):
+            app._refresh_xml()
+        app._playlist_search.set_text("morn")  # typed while it loads
+        from gui import runtime
+
+        path, done = pending[0]
+        done(runtime.read_xml_outcome(path))
+        self.assertEqual(app._playlist_search.query(), "morn")
+        self.assertEqual(app._track_search.query(), "bestial")
 
     def test_selection_changed_while_busy_is_picked_up_afterwards(self) -> None:
         app = self._app()
@@ -310,6 +388,20 @@ class BrowserUxTests(unittest.TestCase):
         self.assertEqual(
             self._picked(app),
             {("Morning", "1"), ("Morning", "2"), ("Morning", "3")},
+        )
+
+    def test_refresh_keeps_tracks_the_search_hides_in_a_full_playlist(self) -> None:
+        app = self._app()
+        app.playlist_tree.selection_set(self._iid(app, DARK))
+        select_playlists_now(app)
+        app._track_search.set_text("revelation")
+        app._refresh_tracklist_preview()
+        app._refresh_xml()
+        app._track_search.set_text("")
+        app._refresh_tracklist_preview()
+        self.assertEqual(
+            self._picked(app),
+            {("Dark forest", "1"), ("Dark forest", "2"), ("Dark forest", "999")},
         )
 
     def test_refresh_drops_playlists_that_are_gone(self) -> None:

@@ -23,7 +23,7 @@ class ImportEditMixin:
     def _update_import_edit_button(self) -> None:
         if not hasattr(self, "import_edit_btn"):
             return
-        if self._import_edit_active() or self._busy:
+        if self._import_edit_active() or self._selection_locked():
             self.import_edit_btn.pack_forget()
             return
         wav_dir, _output = self._resolved_output_paths()

@@ -202,10 +202,11 @@ class PlaylistsMixin:
             return
         self._set_xml_loading(True)
         self._refresh_tracklist_preview()
+        typed = (self._playlist_search.query(), self._track_search.query())
         runtime.load_xml_in_background(
             path,
             lambda outcome: self._apply_loaded_xml(
-                gen, path, outcome, keep=keep, on_done=on_done
+                gen, path, outcome, keep=keep, on_done=on_done, typed=typed
             ),
             ui=self._ui,
         )
@@ -218,7 +219,10 @@ class PlaylistsMixin:
         *,
         keep: BrowserViewState | None,
         on_done: Callable[[], None] | None,
+        typed: tuple[str, str] = ("", ""),
     ) -> None:
+        """Show a finished load. *typed* holds both searches as they were when
+        it started: text typed into a box since then is left alone."""
         if gen != self._xml_load_gen:
             return  # a later load replaced this one
         self._set_xml_loading(False)
@@ -231,8 +235,12 @@ class PlaylistsMixin:
             self._source_root = outcome
             self._loaded_xml_path = path
             keep = keep or BrowserViewState()
-            self._playlist_search.set_text(keep.playlist_query)
-            self._track_search.set_text(keep.track_query)
+            for search, wanted, before in (
+                (self._playlist_search, keep.playlist_query, typed[0]),
+                (self._track_search, keep.track_query, typed[1]),
+            ):
+                if search.query() == before:
+                    search.set_text(wanted)
             self._track_selection = {
                 pair: set(keys) for pair, keys in keep.tracks.items()
             }
@@ -452,6 +460,9 @@ class PlaylistsMixin:
         if meta[0] != "folder":
             self._forget_hidden_playlists(event)
             return None
+        # "break" skips the class binding that would move keyboard focus here,
+        # and Cmd-A or the arrow keys should act on this list next.
+        tree.focus_set()
         x = getattr(event, "x", None)
         if x is not None and tree.identify_element(x, y) == "Treeitem.indicator":
             tree.item(row, open=not bool(tree.item(row, "open")))
@@ -645,10 +656,15 @@ class PlaylistsMixin:
         """(unique tracks, playlists) among the selected rows: what Convert uses."""
         unique_keys: set[str] = set()
         playlists: set[tuple[str, str]] = set()
+        virtual = {
+            (entry.folder, entry.name)
+            for entry in self._playlist_entries
+            if entry.virtual
+        }
         for iid in self.tracklist_tree.selection():
             meta = self._tracklist_iids.get(iid)
-            if meta is None or not meta.key:
-                continue
+            if meta is None or not meta.key or (meta.folder, meta.name) in virtual:
+                continue  # Convert skips "Unknown", so the count does too
             playlists.add((meta.folder, meta.name))
             unique_keys.add(meta.key)
         return len(unique_keys), len(playlists)
@@ -871,9 +887,12 @@ class PlaylistsMixin:
                     query=self._track_search.query()
                 )
             return constants.TRACKLIST_NO_TRACKS_HINT
-        # A newly listed playlist starts with every shown track selected.
-        for pair, keys in self._shown_track_keys().items():
-            self._track_selection.setdefault(pair, keys)
+        # A newly listed playlist starts with every track selected, those the
+        # search hides included, so a search (or a Refresh during one) never
+        # drops them.
+        for pair in self._shown_track_keys():
+            if pair not in self._track_selection:
+                self._track_selection[pair] = self._listed_track_keys(*pair)
         chosen = [
             iid
             for iid, ref in self._tracklist_iids.items()

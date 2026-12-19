@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 import tkinter as tk
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from tkinter import ttk
 from typing import Any
 
@@ -80,6 +80,9 @@ class SelectionControls:
     on_select_none: Callable[[], object]
     # Returns "break" to swallow a key or click while converting or loading.
     block_while_locked: Callable[..., str | None]
+    # The pane adds its All / None buttons here, for the caller to disable
+    # while selection is locked.
+    buttons: list[ttk.Button] = field(default_factory=list)
 
 
 def _search_row(
@@ -89,7 +92,7 @@ def _search_row(
     bind_search: Callable[[ttk.Entry], None],
     controls: SelectionControls,
     what: str,
-) -> ttk.Entry:
+) -> tuple[ttk.Entry, ttk.Button, ttk.Button]:
     """Search box with Select all / Select none buttons on its right."""
     row = ttk.Frame(pane)
     row.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 4))
@@ -107,13 +110,12 @@ def _search_row(
     )
     none_btn.grid(row=0, column=2, padx=(4, 0))
     HoverTooltip(none_btn, f"Select no {what}")
-    return search_entry
+    return search_entry, all_btn, none_btn
 
 
 def _bind_tree_selection_keys(
     tree: ttk.Treeview,
     controls: SelectionControls,
-    on_button1: Callable[..., str | None],
 ) -> None:
     tree.bind(
         f"<{ACCEL_MODIFIER}-a>", lambda _e: controls.on_select_all(), add="+"
@@ -123,11 +125,6 @@ def _bind_tree_selection_keys(
     # that would also swallow Tab and app-wide shortcuts.
     for key in _TREE_SELECTION_KEYS:
         tree.bind(key, controls.block_while_locked, add="+")
-    # A modifier click would skip the plain <Button-1> handler otherwise. On
-    # macOS, Control-click is a right-click and has its own binding.
-    modifiers = ("Shift", "Command") if sys.platform == "darwin" else ("Shift",)
-    for modifier in modifiers:
-        tree.bind(f"<{modifier}-Button-1>", on_button1, add="+")
 
 
 def build_playlist_pane(
@@ -143,13 +140,14 @@ def build_playlist_pane(
     left = ttk.Frame(parent)
     left.columnconfigure(0, weight=1)
     left.rowconfigure(1, weight=1)
-    search_entry = _search_row(
+    search_entry, *buttons = _search_row(
         left,
         search_var=search_var,
         bind_search=bind_search,
         controls=controls,
         what="playlists",
     )
+    controls.buttons.extend(buttons)
     playlist_tree, scroll = tree_with_yscroll(
         left, show="tree", selectmode="extended", height=12
     )
@@ -157,7 +155,7 @@ def build_playlist_pane(
     scroll.grid(row=1, column=1, sticky="ns")
     playlist_tree.bind("<<TreeviewSelect>>", on_select, add="+")
     playlist_tree.bind("<Button-1>", on_button1, add="+")
-    _bind_tree_selection_keys(playlist_tree, controls, on_button1)
+    _bind_tree_selection_keys(playlist_tree, controls)
     return left, search_entry, playlist_tree
 
 
@@ -184,13 +182,14 @@ def build_tracklist_pane(
     right = ttk.Frame(parent)
     right.columnconfigure(0, weight=1)
     right.rowconfigure(1, weight=1)
-    search_entry = _search_row(
+    search_entry, *buttons = _search_row(
         right,
         search_var=search_var,
         bind_search=bind_search,
         controls=controls,
         what="tracks",
     )
+    controls.buttons.extend(buttons)
     tracklist_tree, track_scroll = tree_with_yscroll(
         right,
         columns=TRACKLIST_VALUE_COLUMNS,
@@ -277,7 +276,7 @@ def build_tracklist_pane(
     tracklist_tree.bind("<Button-1>", on_button1, add="+")
     tracklist_tree.bind("<<TreeviewOpen>>", on_group_open, add="+")
     tracklist_tree.bind("<<TreeviewClose>>", on_group_open, add="+")
-    _bind_tree_selection_keys(tracklist_tree, controls, on_button1)
+    _bind_tree_selection_keys(tracklist_tree, controls)
     # Same background as the empty tree it sits on (a system colour on macOS,
     # so it follows light and dark mode).
     tree_bg = style.lookup("Treeview", "fieldbackground") or style.lookup(
