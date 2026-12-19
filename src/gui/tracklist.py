@@ -152,3 +152,14 @@ def order_tracklist_leaves(
         key=lambda iid: sort_key(iid, column),
         reverse=reverse,
     )
+
+
+def selection_counter_text(tracks: int, playlists: int, *, loaded: bool) -> str:
+    """Line under the browser: how many tracks Convert would take."""
+    if not loaded:
+        return ""
+    if not tracks:
+        return "No tracks selected"
+    track_word = "track" if tracks == 1 else "tracks"
+    playlist_word = "playlist" if playlists == 1 else "playlists"
+    return f"{tracks} {track_word} in {playlists} {playlist_word} selected"

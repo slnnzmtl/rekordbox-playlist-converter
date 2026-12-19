@@ -70,9 +70,24 @@ def startup_patches(
         "show_centered_message": None,
         "ask_centered_yesno": {"return_value": True},
         "flush_pending": None,
+        # Load the XML at once, so a test sees playlists right after loading.
+        "load_xml_in_background": {"new": load_xml_inline},
     }
     result.update(extra)
     return result
+
+
+def load_xml_inline(path, on_loaded, *, ui):
+    """Stand-in for runtime.load_xml_in_background that finishes before returning."""
+    from gui import runtime
+
+    on_loaded(runtime.read_xml_outcome(path))
+
+
+def select_playlists_now(app) -> None:
+    """Handle the playlist tree's selection and rebuild the tracklist now."""
+    app._on_playlist_select()
+    app._flush_tracklist_refresh()
 
 
 def merge_patches(*dicts: dict[str, Any] | None) -> dict[str, Any]:

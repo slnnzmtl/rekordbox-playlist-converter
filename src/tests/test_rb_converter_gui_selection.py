@@ -18,7 +18,7 @@ for _p in (_SRC, _TESTS):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from gui_tk import app_patches, startup_patches, tk_available
+from gui_tk import app_patches, select_playlists_now, startup_patches, tk_available
 from gui_xml_fixtures import TRACKLIST_XML, write_xml
 
 DARK = ("", "Dark forest")
@@ -58,7 +58,7 @@ class GuiSelectionTests(unittest.TestCase):
         app.playlist_tree.selection_set(
             [i for i, m in app._playlist_iids.items() if (m[1], m[2]) in pairs]
         )
-        app._on_playlist_select()
+        select_playlists_now(app)
 
     def _pick_tracks(self, app, pair, keys) -> None:
         app.tracklist_tree.selection_set(

@@ -347,6 +347,10 @@ class RowHoverTooltip:
         self._iid = None
 
 
+PLACEHOLDER_ENTRY_STYLE = "Placeholder.TEntry"
+PLACEHOLDER_FOREGROUND = "gray55"  # readable on light and dark backgrounds
+
+
 class SearchPlaceholder:
     """Grey hint text for a StringVar; query ignores the hint itself."""
 
@@ -354,16 +358,37 @@ class SearchPlaceholder:
         self.var = var
         self.text = text
         self.showing = False
+        self.entry: ttk.Entry | None = None
+
+    def _restyle(self) -> None:
+        if self.entry is None:
+            return
+        style = PLACEHOLDER_ENTRY_STYLE if self.showing else "TEntry"
+        try:
+            self.entry.configure(style=style)
+        except tk.TclError:
+            pass
 
     def show(self) -> None:
         self.showing = True
         self.var.set(self.text)
+        self._restyle()
 
     def clear(self) -> None:
         if not self.showing:
             return
         self.showing = False
         self.var.set("")
+        self._restyle()
+
+    def set_text(self, text: str) -> None:
+        """Put *text* in the box, or the hint when it is empty."""
+        if not text:
+            self.show()
+            return
+        self.showing = False
+        self.var.set(text)
+        self._restyle()
 
     def query(self) -> str:
         raw = self.var.get()
@@ -372,9 +397,21 @@ class SearchPlaceholder:
         self.showing = False
         return raw.strip()
 
+    def _on_write(self, *_args: object) -> None:
+        # Typing over the hint (or pasting) ends it without a FocusIn.
+        if self.showing and self.var.get() != self.text:
+            self.showing = False
+            self._restyle()
+
     def bind(self, entry: ttk.Entry) -> None:
+        self.entry = entry
+        ttk.Style(entry).configure(
+            PLACEHOLDER_ENTRY_STYLE, foreground=PLACEHOLDER_FOREGROUND
+        )
+        self.var.trace_add("write", self._on_write)
         entry.bind("<FocusIn>", lambda _e: self.clear())
         entry.bind(
             "<FocusOut>",
             lambda _e: self.show() if not self.var.get().strip() else None,
         )
+        self._restyle()

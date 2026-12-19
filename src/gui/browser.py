@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import sys
 import tkinter as tk
 from collections.abc import Callable
+from dataclasses import dataclass
 from tkinter import ttk
 from typing import Any
 
-from gui.layout import ACTION_BUTTON_WIDTH, HoverTooltip, bind_wraplength, tree_with_yscroll
+from gui.layout import (
+    ACTION_BUTTON_WIDTH,
+    PLACEHOLDER_FOREGROUND,
+    HoverTooltip,
+    bind_wraplength,
+    tree_with_yscroll,
+)
 from gui.tracklist import TRACKLIST_VALUE_COLUMNS, tracklist_display_columns
 
 
@@ -48,6 +56,66 @@ def build_menubar(
     return menubar
 
 
+# Command on macOS, Control elsewhere: the modifier for Select All.
+ACCEL_MODIFIER = "Command" if sys.platform == "darwin" else "Control"
+
+
+@dataclass(frozen=True)
+class SelectionControls:
+    """Callbacks shared by both browser panes."""
+
+    on_select_all: Callable[[], object]
+    on_select_none: Callable[[], object]
+    # Returns "break" to swallow a key or click while converting or loading.
+    block_while_locked: Callable[..., str | None]
+
+
+def _search_row(
+    pane: ttk.Frame,
+    *,
+    search_var: tk.StringVar,
+    bind_search: Callable[[ttk.Entry], None],
+    controls: SelectionControls,
+    what: str,
+) -> ttk.Entry:
+    """Search box with Select all / Select none buttons on its right."""
+    row = ttk.Frame(pane)
+    row.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 4))
+    row.columnconfigure(0, weight=1)
+    search_entry = ttk.Entry(row, textvariable=search_var)
+    search_entry.grid(row=0, column=0, sticky="ew")
+    bind_search(search_entry)
+    all_btn = ttk.Button(
+        row, text="All", width=5, command=controls.on_select_all
+    )
+    all_btn.grid(row=0, column=1, padx=(4, 0))
+    HoverTooltip(all_btn, f"Select all listed {what}")
+    none_btn = ttk.Button(
+        row, text="None", width=5, command=controls.on_select_none
+    )
+    none_btn.grid(row=0, column=2, padx=(4, 0))
+    HoverTooltip(none_btn, f"Select no {what}")
+    return search_entry
+
+
+def _bind_tree_selection_keys(
+    tree: ttk.Treeview,
+    controls: SelectionControls,
+    on_button1: Callable[..., str | None],
+) -> None:
+    tree.bind(
+        f"<{ACCEL_MODIFIER}-a>", lambda _e: controls.on_select_all(), add="+"
+    )
+    # Any other key the tree handles (Home, End, space…); arrows have their
+    # own handlers, which also stop while locked.
+    tree.bind("<KeyPress>", controls.block_while_locked, add="+")
+    # A modifier click would skip the plain <Button-1> handler otherwise. On
+    # macOS, Control-click is a right-click and has its own binding.
+    modifiers = ("Shift", "Command") if sys.platform == "darwin" else ("Shift",)
+    for modifier in modifiers:
+        tree.bind(f"<{modifier}-Button-1>", on_button1, add="+")
+
+
 def build_playlist_pane(
     parent: ttk.Frame,
     *,
@@ -55,14 +123,19 @@ def build_playlist_pane(
     bind_search: Callable[[ttk.Entry], None],
     on_select: Callable[..., None],
     on_button1: Callable[..., str | None],
+    controls: SelectionControls,
 ) -> tuple[ttk.Frame, ttk.Entry, ttk.Treeview]:
     """Left browser: playlist search + tree. Returns (pane, search_entry, tree)."""
     left = ttk.Frame(parent)
     left.columnconfigure(0, weight=1)
     left.rowconfigure(1, weight=1)
-    search_entry = ttk.Entry(left, textvariable=search_var)
-    search_entry.grid(row=0, column=0, sticky="ew", pady=(0, 4))
-    bind_search(search_entry)
+    search_entry = _search_row(
+        left,
+        search_var=search_var,
+        bind_search=bind_search,
+        controls=controls,
+        what="playlists",
+    )
     playlist_tree, scroll = tree_with_yscroll(
         left, show="tree", selectmode="extended", height=12
     )
@@ -70,6 +143,7 @@ def build_playlist_pane(
     scroll.grid(row=1, column=1, sticky="ns")
     playlist_tree.bind("<<TreeviewSelect>>", on_select, add="+")
     playlist_tree.bind("<Button-1>", on_button1, add="+")
+    _bind_tree_selection_keys(playlist_tree, controls, on_button1)
     return left, search_entry, playlist_tree
 
 
@@ -85,14 +159,24 @@ def build_tracklist_pane(
     header_selected_tag: str,
     header_selected_bg: str,
     header_selected_fg: str,
-) -> tuple[ttk.Frame, ttk.Entry, ttk.Treeview]:
-    """Right browser: track search + tree. Returns (pane, search_entry, tree)."""
+    controls: SelectionControls,
+    hint_var: tk.StringVar,
+) -> tuple[ttk.Frame, ttk.Entry, ttk.Treeview, ttk.Label]:
+    """Right browser: track search + tree.
+
+    Returns (pane, search_entry, tree, hint); the caller places *hint* over
+    the tree while it has no rows.
+    """
     right = ttk.Frame(parent)
     right.columnconfigure(0, weight=1)
     right.rowconfigure(1, weight=1)
-    search_entry = ttk.Entry(right, textvariable=search_var)
-    search_entry.grid(row=0, column=0, sticky="ew", pady=(0, 4))
-    bind_search(search_entry)
+    search_entry = _search_row(
+        right,
+        search_var=search_var,
+        bind_search=bind_search,
+        controls=controls,
+        what="tracks",
+    )
     tracklist_tree, track_scroll = tree_with_yscroll(
         right,
         columns=TRACKLIST_VALUE_COLUMNS,
@@ -179,7 +263,24 @@ def build_tracklist_pane(
     tracklist_tree.bind("<Button-1>", on_button1, add="+")
     tracklist_tree.bind("<<TreeviewOpen>>", on_group_open, add="+")
     tracklist_tree.bind("<<TreeviewClose>>", on_group_open, add="+")
-    return right, search_entry, tracklist_tree
+    _bind_tree_selection_keys(tracklist_tree, controls, on_button1)
+    # Same background as the empty tree it sits on (a system colour on macOS,
+    # so it follows light and dark mode).
+    tree_bg = style.lookup("Treeview", "fieldbackground") or style.lookup(
+        "Treeview", "background"
+    )
+    hint_style = "TracklistHint.TLabel"
+    style.configure(hint_style, foreground=PLACEHOLDER_FOREGROUND)
+    if tree_bg:
+        style.configure(hint_style, background=tree_bg)
+    hint = ttk.Label(
+        right,
+        textvariable=hint_var,
+        justify=tk.LEFT,
+        style=hint_style,
+        wraplength=420,
+    )
+    return right, search_entry, tracklist_tree, hint
 
 
 def build_format_quality_controls(

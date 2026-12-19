@@ -9,6 +9,16 @@ FALLBACK_WAV_DIR, FALLBACK_OUTPUT = default_output_paths(documents_accessible=Fa
 SEARCH_PLACEHOLDER = "Search playlists…"
 TRACK_SEARCH_PLACEHOLDER = "Search tracks…"
 SCANNING_BIT_DEPTH = "Scanning bit depth…"
+LOADING_XML = "Loading XML…"
+# Shown over the empty tracklist.
+TRACKLIST_FIRST_RUN_HINT = (
+    "1. In Rekordbox, choose File → Export Collection in xml format.\n"
+    "2. Choose that file with Browse… next to Rekordbox XML.\n"
+    "3. Select playlists, then click Convert."
+)
+TRACKLIST_SELECT_HINT = "Select a playlist to see its tracks."
+TRACKLIST_NO_MATCH_HINT = "No tracks match “{query}”."
+TRACKLIST_NO_TRACKS_HINT = "The selected playlists have no tracks to convert."
 
 # Tracklist playlist-group highlight when any of its tracks are selected
 # (darker than the Treeview selection blue used on leaf rows).
