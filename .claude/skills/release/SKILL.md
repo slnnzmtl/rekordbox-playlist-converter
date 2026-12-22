@@ -5,9 +5,13 @@ argument-hint: "[version]"
 disable-model-invocation: true
 ---
 
-A **release** is two runs: *Prepare* ends at a pull request, *Publish* starts once it is merged. Building the app needs a Mac.
+A **release** has three parts: *Prepare* ends at a pull request, *Package* builds the app from it on a Mac for the user to try, and *Publish* starts once it is merged.
 
-Find where you are: `git fetch origin master --tags`, then compare `src/version.py` on `origin/master` with the newest tag. Same version: *Prepare*. Newer than the tag: *Publish*. A release pull request still open: say what it waits for.
+Find where you are, after `git fetch origin --tags`:
+
+- An open pull request changes `src/version.py`: go to *Package*.
+- `src/version.py` on `origin/master` is newer than the newest tag: go to *Publish*.
+- Otherwise: *Prepare*.
 
 ## Prepare
 
@@ -20,7 +24,11 @@ Read `.claude/factory/PIPELINE.md` and follow it, on `release/<version>`, with t
 - Turn "Unreleased" in `CHANGELOG.md` into the version, with an opening paragraph on what it means for the user and whether existing libraries keep working. Compare it with the commits since the tag.
 - The reviewer reviews everything since the last tag, `git diff <tag>...<commit>`, not only this branch. Say so when you start it.
 
-**After the pull request**, on a Mac: `.claude/factory/package.sh <version>` in the release checkout. Give the user the app's path and the checks only a person can do: convert a few real tracks and listen, and import the result into Rekordbox. In a cloud session, tell them to run `/release` on the Mac for this.
+Then go on to *Package*.
+
+## Package
+
+In a cloud session, tell the user to run `/release` on the Mac for this, and stop. On the Mac, work in the release worktree; when the pull request came from another machine, make one from its branch: `git worktree add --detach .claude/worktrees/release-<version> origin/<its branch>`. Run `.claude/factory/package.sh <version>` there. If `output/release-<version>/commit.txt` already holds the pull request's commit, it is done. Give the user the app's path and the checks only a person can do: convert a few real tracks and listen, and import the result into Rekordbox.
 
 The download links point at the new version, so they are dead between merging and publishing. Tell the user to merge once they have tried the app, and then to run `/release` again.
 

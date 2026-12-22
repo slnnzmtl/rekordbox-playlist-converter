@@ -13,8 +13,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 BRANCH="$(git symbolic-ref --quiet --short HEAD)" || fail "no branch is checked out."
 HEAD="$(git rev-parse HEAD)"
 REVIEWED="$(git rev-parse --quiet --verify "$1^{commit}")" || fail "$1 is not a commit."
-# What a branch changes, whatever master it sits on.
-patch_id() { git diff "$(git merge-base origin/master "$1")" "$1" | git patch-id --stable | cut -d' ' -f1; }
+# What a branch changes, whatever master it sits on. Verbatim, because the
+# default ignores whitespace, which means something in Python.
+patch_id() { git diff "$(git merge-base origin/master "$1")" "$1" | git patch-id --verbatim | cut -d' ' -f1; }
 
 [[ "$BRANCH" != master ]] || fail "this is master."
 [[ -z "$(git status --porcelain)" ]] || fail "there are uncommitted changes."
@@ -27,6 +28,7 @@ RECORD="$(git rev-parse --path-format=absolute --git-common-dir)/factory-tests/$
 while IFS= read -r HEADING; do
   grep -qxF -- "$HEADING" "$BODY" || fail "the body lacks the section '$HEADING' (see PR.md)."
 done < <(grep '^## ' "$HERE/PR.md")
+! grep -qF -- '<!--' "$BODY" || fail "the body still has comments from PR.md: fill those parts in."
 grep -qF -- "${HEAD:0:10}" "$BODY" || fail "the body's test results are not from ${HEAD:0:10}. Paste them from $RECORD."
 
 # The remote may use an old name of the repository, which only redirects reads.

@@ -37,6 +37,11 @@ def _ffmpeg_major() -> int:
     return int(found.group(1)) if found else 0
 
 
+# setup.sh provides Tk, a display and ffmpeg, so a test that skips for lack of
+# one is a failure. The window tests turn every TclError into such a skip, also
+# one that the app itself caused.
+NEEDED = re.compile(r"tkinter|TclError|display|ffmpeg|window was not mapped")
+
 # test id -> (when it is known to fail, why). Only for a red this machine
 # causes and CI does not have; anything else gets fixed, not listed.
 KNOWN_RED = {
@@ -59,7 +64,18 @@ def git(*args: str, cwd: Path = ROOT) -> str:
 
 def worker(names: list[str], out: Path) -> None:
     """Run test names in this process and write the result as JSON."""
+    import gc
     import unittest
+
+    class Result(unittest.TextTestResult):
+        def startTest(self, test):
+            gc.collect()
+            super().startTest(test)
+
+    # Python may collect garbage on any thread, and Tcl aborts the process when
+    # a leftover window is freed on another thread than its own. So collect only
+    # here, between tests, on the main thread.
+    gc.disable()
 
     sys.path[:0] = [str(TESTS.resolve()), str(SRC.resolve())]
     import isolated_home  # noqa: F401  a home folder of its own, before anything else
@@ -69,7 +85,7 @@ def worker(names: list[str], out: Path) -> None:
     import rb_playlist_to_wav  # noqa: F401
 
     suite = unittest.defaultTestLoader.loadTestsFromNames(names)
-    result = unittest.TextTestRunner(verbosity=1).run(suite)
+    result = unittest.TextTestRunner(verbosity=1, resultclass=Result).run(suite)
 
     def rows(pairs, kind):
         # A subtest reports under its parent test's id.
@@ -83,7 +99,13 @@ def worker(names: list[str], out: Path) -> None:
         {"id": t.id(), "kind": "FAIL", "text": "passed, but is marked expectedFailure"}
         for t in result.unexpectedSuccesses
     ]
-    skipped = [{"id": t.id(), "why": why} for t, why in result.skipped]
+    skips = [{"id": t.id(), "why": why} for t, why in result.skipped]
+    skipped = [s for s in skips if not NEEDED.search(s["why"])]
+    bad += [
+        {"id": s["id"], "kind": "SKIPPED", "text": f"it must run here, but skipped: {s['why']}"}
+        for s in skips
+        if s not in skipped
+    ]
     passed = result.testsRun - len({r["id"] for r in bad + skipped})
     out.write_text(json.dumps({"ran": result.testsRun, "passed": passed, "bad": bad, "skipped": skipped}))
 
@@ -242,8 +264,9 @@ def only(names: list[str]) -> int:
     result = run_tests(names)
     show(result)
     skipped = "".join(f"\n  skipped {s['id']}: {s['why']}" for s in result["skipped"])
-    print(f"\n{'FAIL' if result['bad'] else 'PASS'}: {result['ran']} ran{skipped}")
-    return 1 if result["bad"] or not result["ran"] else 0
+    verdict = "FAIL" if result["bad"] else "PASS" if result["passed"] else "NOTHING RAN"
+    print(f"\n{verdict}: {result['ran']} ran{skipped}")
+    return 0 if verdict == "PASS" else 1
 
 
 def red(names: list[str]) -> int:
@@ -260,7 +283,7 @@ def red(names: list[str]) -> int:
     ok = True
     print(f"On origin/master {git('rev-parse', '--short', 'origin/master')}, with this checkout's tests:")
     for name, result in old:
-        if not result["bad"]:
+        if not any(bad["kind"] != "SKIPPED" for bad in result["bad"]):
             ok = False
             print(f"- {name}: NOT RED ({result['ran']} ran, {len(result['skipped'])} skipped)")
         for bad in result["bad"][:3]:
@@ -269,7 +292,7 @@ def red(names: list[str]) -> int:
                 print("  (an error, not a failed assertion: is this the fault, or only a missing name?)")
     new = run_tests(names)
     show(new)
-    green = not new["bad"] and new["ran"] > len(new["skipped"])
+    green = not new["bad"] and new["passed"] > 0
     print(f"Here: {'green' if green else 'NOT GREEN'} ({new['ran']} ran, {len(new['skipped'])} skipped)")
     return 0 if ok and green else 1
 

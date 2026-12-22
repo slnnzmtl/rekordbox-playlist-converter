@@ -15,7 +15,7 @@ Check, in this order:
    - rerunning into an existing library; files the user changed; manifests and preferences of older versions
    - Tk called from a worker thread; slow work on the UI thread; macOS and Linux event differences
 3. **Promises.** Source files are never written to. Cues, grids and tags survive. Nothing is sent without consent. README.md, USAGE.md, SECURITY.md and the in-app guide are still true.
-4. **Tests.** Would each new test fail without the change? Which criterion has none?
+4. **Tests.** Would each new test fail without the change? Can it pass or skip while the app is broken, for example by catching the error it should report? Which criterion has none?
 5. **Scope.** Anything the brief didn't ask for.
 
 A finding is **blocking** when you can name the input or state and the wrong result that follows, when a criterion is unmet, or when a promise is broken. Everything else is a note; give at most five.

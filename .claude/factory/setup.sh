@@ -7,14 +7,16 @@ set -euo pipefail
 TREE="$(cd "${1:-.}" && git rev-parse --show-toplevel)"
 PY="$TREE/.venv/bin/python"
 has_tk() { "$1" -c 'import sys, tkinter; assert sys.version_info >= (3, 10)' >/dev/null 2>&1; }
+# A Linux Python without its venv package leaves a .venv that has no pip.
+usable() { has_tk "$PY" && "$PY" -m pip --version >/dev/null 2>&1; }
 
-if ! has_tk "$PY"; then
+if ! usable; then
   # Without Tk the window tests skip and the run still looks green.
-  [[ ! -e "$TREE/.venv" ]] || { echo "$TREE/.venv has no Tk. Remove it and run this again." >&2; exit 1; }
+  [[ ! -e "$TREE/.venv" ]] || { echo "$TREE/.venv has no Tk or no pip. Remove it and run this again." >&2; exit 1; }
   for BASE in /Library/Frameworks/Python.framework/Versions/3.1[0-9]/bin/python3 python3.13 python3.12 python3; do
-    if command -v "$BASE" >/dev/null && has_tk "$BASE" && "$BASE" -m venv "$TREE/.venv"; then break; fi
+    if command -v "$BASE" >/dev/null && has_tk "$BASE" && "$BASE" -m venv --clear "$TREE/.venv" && usable; then break; fi
   done
-  if ! has_tk "$PY"; then
+  if ! usable; then
     command -v uv >/dev/null || { echo "No Python 3.10+ with Tk found, and no uv to fetch one." >&2; exit 1; }
     uv venv --quiet --seed --clear --managed-python --python 3.13 "$TREE/.venv"
   fi
