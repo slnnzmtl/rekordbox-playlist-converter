@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from ui_convert import DemoCase, Gate, demo_selection, make_tone, tick, until  # first: temporary home
+import isolated_home  # noqa: F401  (must come first)
 
 import contextlib
 import io
@@ -13,6 +13,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from ui_convert import DemoCase, Gate, demo_selection, make_tone, tick, until
 import analytics
 import converter_manifest
 import rb_playlist_to_wav as cli

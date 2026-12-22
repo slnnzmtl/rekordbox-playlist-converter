@@ -118,7 +118,9 @@ class ConvertCase(unittest.TestCase):
     """A fresh folder and preferences for each test; ``self.app`` is not started."""
 
     def setUp(self) -> None:
-        default_config_path().unlink(missing_ok=True)
+        config = default_config_path()
+        config.unlink(missing_ok=True)
+        self.addCleanup(config.unlink, missing_ok=True)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name).resolve()

@@ -3,11 +3,12 @@
 
 from __future__ import annotations
 
-from ui_convert import DemoCase, Gate, make_tone, tick, until  # first: temporary home
+import isolated_home  # noqa: F401  (must come first)
 
 import unittest
 from typing import Any
 
+from ui_convert import DemoCase, Gate, make_tone, tick, until
 from ui_app import PageApp, PageTestCase
 
 RADIO = ("", "Radio show")
@@ -75,7 +76,7 @@ class BarTests(ConvertPageCase):
         self.app.app.library.error = "bad"
         tick(self.app, "x")
         self.assertTrue(self.button("Convert").is_disabled())
-        self.press_button("Reload")
+        self.app.click("#bottom button:text-is('Reload')")
         self.assertEqual(asked, ["reload"])
 
     def test_loading_locks_the_choices(self) -> None:

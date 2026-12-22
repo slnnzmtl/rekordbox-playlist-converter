@@ -3,13 +3,14 @@
 
 from __future__ import annotations
 
-from ui_convert import ConvertCase, NOTHING_TICKED, open_library, tick  # first: temporary home
+import isolated_home  # noqa: F401  (must come first)
 
 import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from ui_convert import ConvertCase, NOTHING_TICKED, open_library, tick
 import converter_manifest
 from gui_prefs import default_config_path, load_preferences, save_preferences
 from ui_app import App
