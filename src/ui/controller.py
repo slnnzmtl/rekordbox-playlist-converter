@@ -15,6 +15,7 @@ from ui.loop import Loop, Timer
 from ui.manage import Manage
 from ui.messages import MAPS, SECTIONS, App, Notice, Patch, Tone, map_changes
 from ui.part import Part, action
+from ui.prefs import Prefs
 from ui.settings import Settings
 from ui.startup import Startup
 from version import __version__
@@ -41,13 +42,14 @@ class Controller(Part):
         self._notice_timer: Timer | None = None
 
         self.dialogs = Dialogs(self)
+        self.prefs = Prefs(self)
         self.settings = Settings(self)
         self.library = Library(self)
         self.conversion = Conversion(self)
         self.manage = Manage(self)
         self.startup = Startup(self)
         self.parts: tuple[Part, ...] = (
-            self, self.dialogs, self.settings, self.library,
+            self, self.dialogs, self.prefs, self.settings, self.library,
             self.conversion, self.manage, self.startup,
         )
         self._actions: dict[str, Callable[..., object]] = {}

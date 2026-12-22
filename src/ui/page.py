@@ -10,8 +10,9 @@ import secrets
 import sys
 from pathlib import Path
 
-# In this order; core.js first, as the others use it.
-SCRIPTS = ("core.js", "main.js")
+# In this order: core first, as the others use it.
+SCRIPTS = ("core.js", "main.js", "convert.js", "startup.js", "manage.js")
+STYLES = ("app.css", "main.css", "convert.css", "startup.css", "manage.css")
 
 
 def web_folder() -> Path:
@@ -36,7 +37,7 @@ def build_page() -> str:
     page = (web / "index.html").read_text("utf-8")
     for mark, text in (
         ("__POLICY__", policy),
-        ("__STYLE__", (web / "app.css").read_text("utf-8")),
+        ("__STYLE__", "\n".join((web / name).read_text("utf-8") for name in STYLES)),
         ("__SCRIPTS__", scripts),
     ):
         assert page.count(mark) == 1, mark
