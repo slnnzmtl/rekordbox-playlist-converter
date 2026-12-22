@@ -1,1 +1,22 @@
 /* Main window: library, playlists, tracks, empty window */
+#top .library { gap: 6px; }
+#top .library .big { font-size: 15px; }
+#top .names { align-items: baseline; gap: 4px 12px; }
+
+.pane .titles { flex: none; flex-wrap: nowrap; }
+.pane .titles .step { flex: none; }
+.pane .titles .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pane .about { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 10px; }
+.pane .tracks-title .field { flex: 0 1000 280px; width: auto; min-width: 150px; }
+.pane .links { display: flex; gap: 16px; padding-left: 8px; }
+.pane .scanning { flex: none; animation: appear .2s .5s both; }  /* not for a moment only */
+@keyframes appear { from { opacity: 0; } }
+
+#middle .center { flex: 1 1 0; display: flex; overflow: auto; padding: 32px 20px; }
+#middle .message { max-width: 520px; margin: auto; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
+#middle .message h1 { font-size: 22px; font-weight: 700; }
+#middle .message .row { justify-content: center; gap: 10px; }
+#middle .message p.soft { font-size: 14px; }
+#middle .message p.muted { font-size: 12px; }
+#middle .message .find { min-height: 44px; padding: 0 20px; }
+.sheet path { fill: none; stroke: var(--link); stroke-width: 2.5; }

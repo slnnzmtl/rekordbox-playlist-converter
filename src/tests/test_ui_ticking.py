@@ -15,10 +15,10 @@ from ui_lists import LIBRARY, TRACKS, Lists, library_xml, track
 
 
 class TickingCase(unittest.TestCase):
-    def lists(self, xml: str = LIBRARY) -> Lists:
+    def lists(self, xml: str = LIBRARY, app: App | None = None) -> Lists:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        lists = Lists(App().start(), Path(folder.name) / "rekordbox.xml")
+        lists = Lists(app or App().start(), Path(folder.name) / "rekordbox.xml")
         lists.load(xml)
         return lists
 

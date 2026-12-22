@@ -119,10 +119,10 @@ def read_catalog(path: Path) -> Catalog:
         raise CliError(f"The file is not there: {tidy(path)}")
     try:
         return catalog_of(load_dj_playlists(path))
-    except CliError:
-        raise
+    except CliError as exc:
+        raise CliError(str(exc).replace(str(path), tidy(path))) from exc
     except Exception as exc:  # a broken file must end in a sentence
-        raise CliError(f"Could not read {path}: {exc}") from exc
+        raise CliError(f"Could not read {tidy(path)}: {exc}") from exc
 
 
 def catalog_of(root: ET.Element) -> Catalog:

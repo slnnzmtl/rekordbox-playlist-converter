@@ -11,8 +11,8 @@ import sys
 from pathlib import Path
 
 # In this order: core first, as the others use it.
-SCRIPTS = ("core.js", "main.js", "convert.js", "startup.js", "manage.js")
-STYLES = ("app.css", "main.css", "convert.css", "startup.css", "manage.css")
+SCRIPTS = ("core.js", "lists.js", "main.js", "convert.js", "startup.js", "manage.js")
+STYLES = ("app.css", "lists.css", "main.css", "convert.css", "startup.css", "manage.css")
 
 
 def web_folder() -> Path:
