@@ -8,6 +8,7 @@ Writes ``{"problems": [...], "facts": {...}}`` to FILE.
 from __future__ import annotations
 
 import json
+import logging
 import threading
 import time
 from collections.abc import Callable
@@ -29,6 +30,11 @@ class SelfCheck:
 
     def __call__(self, app: Controller, host: DesktopHost) -> None:
         self.app, self.host = app, host
+        errors = logging.Handler(logging.WARNING)
+        errors.emit = lambda record: self.problems.append(  # type: ignore[method-assign]
+            logging.Formatter().format(record)
+        )
+        logging.getLogger().addHandler(errors)
         try:
             self._run()
         except Exception as exc:  # noqa: BLE001 - it belongs in the report

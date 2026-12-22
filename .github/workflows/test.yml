@@ -58,6 +58,13 @@ jobs:
         run: |
           python -m pip install -r requirements-dev.txt
           python -m playwright install --with-deps ${{ runner.os == 'macOS' && 'webkit' || 'chromium' }}
+      - name: Let the app check itself, not packaged yet
+        if: runner.os == 'macOS'
+        run: |
+          python -m pip install -r requirements.txt
+          HOME="$RUNNER_TEMP" python src/rb_converter_app.py --self-check "$RUNNER_TEMP/report.json"
+          cat "$RUNNER_TEMP/report.json"
+          grep -q '"problems": \[\]' "$RUNNER_TEMP/report.json"
       - name: Run tests
         env:
           RB_BROWSER: ${{ runner.os == 'macOS' && 'webkit' || 'chromium' }}

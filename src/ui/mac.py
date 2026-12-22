@@ -22,7 +22,13 @@ APP_NAME = "Simple Rekordbox Converter"
 
 
 def on_main(task: Callable[[], object]) -> None:
-    AppHelper.callAfter(task)
+    def run() -> None:
+        try:
+            task()
+        except Exception:  # macOS would drop it without a trace
+            log.exception("a task on the main thread failed")
+
+    AppHelper.callAfter(run)
 
 
 # --- the window ---------------------------------------------------------------
