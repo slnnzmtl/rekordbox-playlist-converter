@@ -12,6 +12,7 @@ from typing import Any
 
 import AppKit
 import Foundation
+import objc
 from PyObjCTools import AppHelper
 
 from ui.geometry import Bounds, Frame
@@ -111,7 +112,7 @@ class _MenuTarget(AppKit.NSObject):
     """Receives every click on one of our own items."""
 
     def initWithRun_(self, run):
-        self = AppKit.NSObject.init(self)
+        self = objc.super(_MenuTarget, self).init()
         self.run = run
         self.items = {}
         return self

@@ -28,5 +28,5 @@ ignore_errors = true
 
 [[tool.mypy.overrides]]
 # Installed only on a Mac, with the app's requirements.txt.
-module = ["AppKit.*", "Foundation.*", "PyObjCTools.*", "webview.*"]
+module = ["AppKit.*", "Foundation.*", "PyObjCTools.*", "objc", "webview.*"]
 ignore_missing_imports = true
