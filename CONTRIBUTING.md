@@ -35,6 +35,22 @@ python3 scripts/make-app-icns.py
 
 Do not commit `dist/`, `build/`, `vendor/`, or `.venv/` (they are gitignored).
 
+## With Claude Code
+
+Four commands in `.claude/skills/` take a task from the latest `master` to an
+open pull request with its test results, an independent review and the fixes.
+None of them merges. Type the command, or ask in your own words ("fix …",
+"build …") and Claude starts the one that fits.
+
+| Command | For |
+| --- | --- |
+| `/patch <what is wrong>` | a bug with a known cause, or a small change |
+| `/debug <what you saw>` | a symptom whose cause is unknown |
+| `/feature <item or idea>` | a roadmap item or new behaviour; you agree the brief first |
+| `/release [version]` | a version: the pull request, then, after merging, publishing on your word |
+
+The shared steps are in [.claude/factory/PIPELINE.md](.claude/factory/PIPELINE.md).
+
 ## Pull requests
 
 - Keep changes focused; match existing style in `src/`.
