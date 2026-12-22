@@ -10,11 +10,17 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
+from gui_prefs import default_config_path
 from ui_app import App
 from ui_lists import LIBRARY, TRACKS, Lists, library_xml, track
 
 
 class TickingCase(unittest.TestCase):
+    """Without preferences: a sort or a divider of another test must not be here."""
+
+    def setUp(self) -> None:
+        default_config_path().unlink(missing_ok=True)
+
     def lists(self, xml: str = LIBRARY, app: App | None = None) -> Lists:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

@@ -22,6 +22,7 @@ from ui.loop import Loop
 from ui.menu import Item, Menu
 from ui.messages import MAPS, Patch, apply_patch
 from ui.page import build_page
+from update_check import UpdateCheckResult
 
 SETTLE_S = 20.0
 BROWSER = os.environ.get("RB_BROWSER", "chromium")  # or "webkit"
@@ -38,6 +39,9 @@ class FakeHost:
         self.revealed: list[Path] = []
         self.asked: list[tuple[str, str]] = []  # title and folder of file dialogs
         self.answers: list[Path | None] = []  # what those return, in order
+        self.documents = True  # may the app read Documents?
+        self.exports: list[Path] = []  # what a search for XML files finds
+        self.update = UpdateCheckResult.up_to_date()
         self.title = ""
         self.menus: tuple[Menu, ...] = ()
         self.closed = False
@@ -69,6 +73,15 @@ class FakeHost:
     def set_menu(self, menus: tuple[Menu, ...]) -> None:
         self.menus = menus
 
+    def probe_documents(self, folder: Path) -> bool:
+        return self.documents
+
+    def find_xml(self, home: Path) -> list[Path]:
+        return self.exports
+
+    def check_for_update(self) -> UpdateCheckResult:
+        return self.update
+
     def close(self) -> None:
         self.closed = True
 
@@ -79,6 +92,7 @@ class App:
         self.host = FakeHost()
         self.loop = Loop(clock=lambda: self.now)
         self.app = Controller(self.host, self.loop)
+        self.app.prefs.first_launch = False  # no Welcome in front of other tests
         self.state: dict[str, Any] = {name: {} for name in MAPS}
 
     def start(self) -> App:

@@ -11,12 +11,15 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from gui_prefs import find_rekordbox_xml_via_child, probe_path_via_child
 from ui.controller import Controller
 from ui.geometry import MIN_SIZE, Frame, restored
 from ui.loop import Loop
 from ui.menu import Item, Menu
 from ui.messages import Patch
 from ui.page import build_page
+from update_check import UpdateCheckResult, check_for_update
+from version import __version__
 
 log = logging.getLogger("rb.ui")
 TITLE = "Simple Rekordbox Converter"
@@ -38,6 +41,7 @@ class DesktopHost:
         self._on_item = on_item
         self._menu_bar: Any = None
         self._menus: tuple[Menu, ...] = ()
+        self._choosing = False  # a file dialog of macOS is open
         self._remember: Callable[[Frame | None], object] = lambda _frame: None
         # Handing the page something waits for the main thread, which can be
         # busy with an open file dialog. So a thread of its own does it, and
@@ -80,14 +84,28 @@ class DesktopHost:
         mac.on_main(task)
 
     def choose_file(self, title: str, folder: str, done: Callable[[Path | None], None]) -> None:
-        from ui import mac
-
-        self._main(lambda: done(mac.choose(title, folder, directory=False)))
+        self._main(lambda: self._choose(title, folder, done, directory=False))
 
     def choose_folder(self, title: str, folder: str, done: Callable[[Path | None], None]) -> None:
+        self._main(lambda: self._choose(title, folder, done, directory=True))
+
+    def _choose(
+        self, title: str, folder: str, done: Callable[[Path | None], None], *, directory: bool
+    ) -> None:
+        """Always calls *done*. The menu bar still works while a file dialog is
+        open; asking for a second one then counts as cancelled."""
+        if self._choosing:
+            done(None)
+            return
         from ui import mac
 
-        self._main(lambda: done(mac.choose(title, folder, directory=True)))
+        chosen = None
+        self._choosing = True
+        try:
+            chosen = mac.choose(title, folder, directory=directory)
+        finally:
+            self._choosing = False
+            done(chosen)
 
     def copy_text(self, text: str) -> None:
         from ui import mac
@@ -121,6 +139,15 @@ class DesktopHost:
             self._menu_bar.show(menus)
 
         self._main(show)
+
+    def probe_documents(self, folder: Path) -> bool:
+        return probe_path_via_child(folder)
+
+    def find_xml(self, home: Path) -> list[Path]:
+        return find_rekordbox_xml_via_child(home)
+
+    def check_for_update(self) -> UpdateCheckResult:
+        return check_for_update(__version__)
 
     def close(self) -> None:
         def close() -> None:

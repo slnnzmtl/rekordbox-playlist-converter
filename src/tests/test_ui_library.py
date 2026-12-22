@@ -8,9 +8,12 @@ import isolated_home  # noqa: F401  (must come first)
 import json
 import os
 import tempfile
+import threading
 import unittest
 import unittest.mock
 import xml.etree.ElementTree as ET
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from test_preview_bit_depth import _flac_with_bit_depth
@@ -19,8 +22,24 @@ from ui_app import App
 from ui_lists import LIBRARY, MUSIC, TRACKS, Lists, library_xml, track
 
 from gui_prefs import UiState, default_config_path, load_ui_state, save_preferences, save_ui_state
-from ui.catalog import catalog_of, look_at
+from ui.catalog import catalog_of, look_at, read_catalog
 from ui.listing import Listing
+
+
+@contextmanager
+def slow_reading() -> Iterator[None]:
+    """The library is read, but not finished while this lasts."""
+    go_on = threading.Event()
+
+    def read(path: Path) -> object:
+        go_on.wait(20)
+        return read_catalog(path)
+
+    with unittest.mock.patch("ui.library.read_catalog", read):
+        try:
+            yield
+        finally:
+            go_on.set()
 
 
 class LoadingTests(TickingCase):
@@ -41,14 +60,15 @@ class LoadingTests(TickingCase):
         lists = self.lists()
         lists.tick("Radio")
         done: list[str] = []
-        lists.app.app.library.load(lists.path, lambda: done.append("shown"))
-        lists.app.step()
-        self.assertEqual(lists.state["app"]["locked"], "loading")
-        self.assertTrue(lists.state["library"]["loading"])
-        self.assertEqual(lists.playlists(), [])
-        self.assertEqual(lists.state["tracks"]["hint"], "Loading the library…")
-        self.assertIsInstance(lists.app.app.library.selection(), str)
-        self.assertEqual(done, [])
+        with slow_reading():
+            lists.app.app.library.load(lists.path, lambda: done.append("shown"))
+            lists.app.step()
+            self.assertEqual(lists.state["app"]["locked"], "loading")
+            self.assertTrue(lists.state["library"]["loading"])
+            self.assertEqual(lists.playlists(), [])
+            self.assertEqual(lists.state["tracks"]["hint"], "Loading the library…")
+            self.assertIsInstance(lists.app.app.library.selection(), str)
+            self.assertEqual(done, [])
         lists.app.settle()
         self.assertEqual(lists.state["app"]["locked"], "")
         self.assertEqual(done, ["shown"])
@@ -133,10 +153,11 @@ class ReloadTests(TickingCase):
         lists = self.lists()
         lists.tick("Radio")
         shown = lists.playlists(), lists.tracks()
-        lists.app.app.send("reloadLibrary")
-        lists.app.step()
-        self.assertEqual(lists.state["app"]["locked"], "loading")
-        self.assertEqual((lists.playlists(), lists.tracks()), shown)
+        with slow_reading():
+            lists.app.app.send("reloadLibrary")
+            lists.app.step()
+            self.assertEqual(lists.state["app"]["locked"], "loading")
+            self.assertEqual((lists.playlists(), lists.tracks()), shown)
         lists.app.settle()
 
     def test_new_tracks_of_a_whole_playlist_are_ticked_too(self) -> None:
@@ -336,10 +357,8 @@ class SortTests(TickingCase):
     SONGS = [("Zebra", "FLAC", 48000, 51), ("alpha", "AIFF", 44100, 204), ("Mid", "FLAC", 44100, 0)]
 
     def setUp(self) -> None:
-        config = default_config_path()
-        config.parent.mkdir(parents=True, exist_ok=True)
-        config.unlink(missing_ok=True)
-        self.addCleanup(config.unlink, missing_ok=True)
+        super().setUp()
+        self.addCleanup(default_config_path().unlink, missing_ok=True)
         save_preferences(output_format="wav")
 
     def sorted(self) -> Lists:
