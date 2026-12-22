@@ -53,8 +53,10 @@
 
 /* --- small windows --- */
 @media (max-width: 900px) {
-  .convert .stack > .muted { max-width: none; }
-  #bottom .convert { gap: 12px 24px; padding: 12px 20px 14px; }
+  .convert .stack > .muted { display: none; }  /* the lists need the room */
+  #bottom .convert { gap: 10px 24px; padding: 12px 20px 14px; }
+  .convert .choices { flex-direction: row; align-items: center; flex-basis: 100%; gap: 20px; }
+  .convert .target { gap: 4px; }
 }
 @media (max-height: 640px) {
   .dialog { gap: 12px; padding: 20px 24px; }

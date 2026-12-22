@@ -244,7 +244,7 @@ class TrackTicks(TickingCase):
         self.assertEqual(lists.state["library"]["playlists"], 2)
         lists.tick("A", "B", "Unknown")
         summary = lambda: lists.state["tracks"]["summary"]  # noqa: E731
-        self.assertEqual(summary(), "2 selected. Untick any track you want to leave out.")
+        self.assertEqual(summary(), "2 different tracks selected. Untick any track you want to leave out.")
         self.assertEqual(lists.state["playlists"]["summary"], "2 of 2")
         lists.app.do("searchTracks", query="ember")
         self.assertEqual(summary(), "2 selected, 1 of them hidden by the search")
