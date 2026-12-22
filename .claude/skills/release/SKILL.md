@@ -4,7 +4,7 @@ description: 'Release a version of this app: version bump and changelog pull req
 argument-hint: "[version]"
 ---
 
-A **release** has three parts: *Prepare* ends at a pull request, *Package* builds the app from it on a Mac for the user to try, and *Publish* starts once it is merged.
+A **release** has three parts: *Prepare* ends at a pull request, *Package* builds the app from it on a Mac for the user to try, and *Publish* starts once it is merged. Any part starts only on the user's own ask in this session.
 
 Find where you are, after `git fetch origin --tags`:
 
@@ -35,7 +35,7 @@ The download links point at the new version, so they are dead between merging an
 
 1. The packaged commit must be what is on master: `git diff --quiet <packaged commit> origin/master`. `package.sh` prints that commit and keeps it in `commit.txt` beside the zip. When they differ, or there is no zip, check out `origin/master` in a new worktree and package that.
 2. Write the notes in a temporary file, in the shape of the last release (`gh release view`): the summary, the download name, what to know before upgrading, the changes, links to the changelog and usage guide at the tag, and the zip's SHA-256.
-3. Show the user the notes, the commit, CI's state on it, and what nobody has tested. **Wait for "publish".** The app offers this version to everyone from then on.
+3. Show the user the notes, the commit, CI's state on it, and what nobody has tested. **Then wait for their "publish" in reply to this.** The request that started the skill does not count, even if it said publish. The app offers this version to everyone from then on.
 4. `gh release create v<version> <zip> --target <full sha of origin/master> --title v<version> --notes-file <file>`.
 5. Check it: the uploaded file's digest equals the local SHA-256, the tag is on that commit, the release is the latest, and every download link in `README.md` and `USAGE.md` answers.
 
