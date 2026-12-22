@@ -109,8 +109,9 @@ def match_tracks(prepared: PreparedConversion, selection: Selection) -> Tracks:
     items: list[list[Place]] = [[] for _ in prepared.items]
     missing: list[Place] = []
     unreadable: list[Place] = []
+    # All playlists come from one library.
+    by_id, by_location = collection_indexes(prepared.plans[0].source_root)
     for pair, plan in zip(selection.playlists, prepared.plans):
-        by_id, by_location = collection_indexes(plan.source_root)
         planned = {id(track.source_el): track.source_path for track in plan.tracks}
         for key in selection.keys[pair]:
             el = by_id.get(key)
@@ -141,9 +142,9 @@ _ACTIONS = {
     "reuse": "Skip",
     "in_place_noop": "Skip",
     "refresh_xml": "Skip",
-    "keep_modified": "Keep my file",
+    "keep_modified": "Keep",
     "overwrite_modified": "Overwrite",
-    UNDECIDED: "Your choice",
+    UNDECIDED: "Choose",
     "missing_source": "Missing",
     "unreadable_source": "Left out",
 }
@@ -192,7 +193,7 @@ def _groups(item: ConversionPreviewItem) -> list[str]:
         groups.append("attention")
     if files_to_write([item]):
         groups.append("write")
-    elif item.action not in LOST and item.action != UNDECIDED:
+    elif item.action not in LOST and item.action not in CONFLICT_ACTIONS:
         groups.append("same")
     return groups
 

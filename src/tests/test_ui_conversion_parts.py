@@ -220,7 +220,7 @@ class PreviewWordsTests(unittest.TestCase):
                 ("Skip", "Already converted"),
                 ("Skip", "The source is the converted file"),
                 ("Skip", "Already converted, only its details changed in Rekordbox"),
-                ("Your choice", "Changed outside this app"),
+                ("Choose", "Changed outside this app"),
             ],
         )
 
@@ -232,7 +232,7 @@ class PreviewWordsTests(unittest.TestCase):
         )
         self.assertEqual(
             {f["id"]: f["count"] for f in props["filters"]},
-            {"all": 3, "write": 1, "same": 2, "attention": 1},
+            {"all": 3, "write": 1, "same": 1, "attention": 1},
         )
         rows = {row["id"]: row for row in props["rows"]}
         self.assertEqual((rows[0]["result"], rows[0]["size"]), ("", ""))
@@ -352,7 +352,7 @@ class ReportWordsTests(unittest.TestCase):
 
     def test_a_run_that_broke_off(self) -> None:
         title, props = broken_report(["no disk"], written=0)
-        self.assertEqual((title, props["lines"]), ("Nothing was converted", ["no disk"]))
+        self.assertEqual((title, props["lines"]), ("Nothing was converted", ["No disk"]))
         self.assertFalse(props["canReveal"])
         title, props = broken_report(["no disk"], written=3)
         self.assertEqual(title, "The conversion stopped")

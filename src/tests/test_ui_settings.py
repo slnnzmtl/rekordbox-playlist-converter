@@ -145,7 +145,9 @@ class OutputFolderTests(SettingsCase):
         self.start()
         self.host.answers = [self.broken_folder(), self.output]
         self.app.do("changeOutput")
-        self.assertTrue(self.convert["outputError"])
+        plain, details = self.convert["outputError"].split("\n")
+        self.assertIn("Choose another folder.", plain)
+        self.assertIn(".json", details)
         self.assertFalse(self.convert["enabled"])
         self.assertFalse(self.convert["canManage"])
         self.assertEqual(self.convert["button"], "Convert")

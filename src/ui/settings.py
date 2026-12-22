@@ -26,6 +26,8 @@ NO_LIBRARY = "Choose a Rekordbox XML export first."
 LOADING = "Loading XML…"
 NOT_LOADED = "That XML did not load: choose another, or reload to retry."
 BAD_FOLDER = "Choose a usable output folder."
+UNREADABLE = "Converter manifest is invalid: "  # as open_library() says it
+LIST_UNREADABLE = "This app’s list of the files in this folder can’t be read. Choose another folder."
 CHECKING = "Checking the output folder…"
 # A check is nearly always over before anyone could read that it runs.
 SAY_CHECKING_AFTER_S = 0.7
@@ -116,6 +118,8 @@ class Settings(Part):
             if number != self._check_number:
                 return  # another folder was chosen meanwhile
             error = found.opened.error or ""
+            if error.startswith(UNREADABLE):
+                error = f"{LIST_UNREADABLE}\n{error.removeprefix(UNREADABLE)}"
             self.opened = None if error else found.opened
             self._folder_exists = found.exists
             self._can_manage = found.can_manage

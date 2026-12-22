@@ -98,7 +98,7 @@ class Convert(TypedDict):
     bitDepth: Literal["16", "24"]
     sampleRate: Literal["44100", "48000"]
     output: str  # shown with ~
-    outputError: str
+    outputError: str  # details may follow on a second line, for the tooltip
     importFile: str  # shown with ~
     canReveal: bool
     canManage: bool

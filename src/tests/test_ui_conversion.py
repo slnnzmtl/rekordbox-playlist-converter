@@ -529,13 +529,22 @@ class FailureTests(DemoCase):
         self.assertFalse(report["props"]["steps"])
         self.assertEqual(len(self.results()), 6)
 
+    def test_the_list_of_converted_files_cannot_be_saved(self) -> None:
+        with patch("convert.write.ManifestPersister.save_final", side_effect=OSError("disk gone")):
+            self.convert()
+        self.assertEqual(self.app.dialog["title"], "The conversion stopped")
+        self.assertEqual(
+            self.app.dialog["props"]["lines"],
+            ["Could not save the list of converted files: disk gone"],
+        )
+
     def test_an_unexpected_error_is_shown_and_the_window_stays_usable(self) -> None:
         with (
             patch.object(ui.conversion, "prepare_batch", side_effect=RuntimeError("odd")),
             self.assertLogs("rb.ui", "ERROR"),
         ):
             self.app.do("startConvert")
-        self.assertEqual(self.app.dialog["props"]["lines"], ["odd"])
+        self.assertEqual(self.app.dialog["props"]["lines"], ["Odd"])
         self.app.answer("done")
         self.assertTrue(self.app.state["convert"]["enabled"])
 

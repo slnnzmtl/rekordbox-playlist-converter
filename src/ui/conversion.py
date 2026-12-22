@@ -16,7 +16,7 @@ from cli_error import CancelledError, CliError
 from convert.models import ConvertStats, ItemResult, PlannedTrack, PreparedConversion
 from convert.preview import files_to_write, resolve_conflicts
 from convert.prepare import prepare_batch
-from convert.write import execute_prepared
+from convert.write import ManifestPersistError, execute_prepared
 from converter_manifest import OpenLibraryResult
 from ui.library import Selection
 from ui.messages import Run as RunSection
@@ -290,6 +290,8 @@ class Conversion(Part):
         writing = run.stage == "writing"
         if isinstance(exc, CancelledError) or (run.stop.is_set() and not writing):
             self._cancelled(run)
+        elif isinstance(exc, ManifestPersistError):
+            self._broken(run, [f"Could not save the list of converted files: {exc}"], "encode")
         elif isinstance(exc, CliError):
             self._broken(run, [str(exc)], "encode" if writing else "config")
         elif isinstance(exc, OSError) and writing:

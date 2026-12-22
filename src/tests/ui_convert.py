@@ -120,7 +120,10 @@ class ConvertCase(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name).resolve()
         self.output = self.folder / "converted"
-        self.app = App()
+        self.app = self.new_app()
+
+    def new_app(self) -> App:
+        return App()
 
     @property
     def host(self) -> FakeHost:
@@ -133,6 +136,7 @@ class DemoCase(ConvertCase):
 
     @classmethod
     def setUpClass(cls) -> None:
+        super().setUpClass()
         folder = tempfile.TemporaryDirectory()
         cls.addClassCleanup(folder.cleanup)
         cls._demo = Path(folder.name).resolve() / "music"

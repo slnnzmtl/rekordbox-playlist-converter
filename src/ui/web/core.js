@@ -284,8 +284,10 @@ const ui = (() => {
 
   // --- dialogs --------------------------------------------------------------------------
 
-  /** spec: width, render(dialog, answer) -> content below the title. Mark one
-   * button "data-default": it has the focus and Return presses it. */
+  /** spec: width, render(dialog, answer) -> content below the title,
+   * heading(dialog) instead of the title, drawn(el, dialog, answer) for what
+   * fills itself, like a List. Mark one button "data-default": it has the focus
+   * and Return presses it. */
   const dialog = (kind, spec) => { kinds[kind] = spec; };
   const focusBefore = [];
 
@@ -293,15 +295,20 @@ const ui = (() => {
     const slot = document.getElementById("dialogs");
     const before = slot.childElementCount;
     if (state.dialogs.length > before) focusBefore.push(document.activeElement);
+    const answerTo = (d) => (name, data) => send("dialogAnswer", { id: d.id, answer: name, data: data || {} });
     draw(slot, state.dialogs.map((d) => {
       const spec = kinds[d.kind];
-      const answer = (name, data) => send("dialogAnswer", { id: d.id, answer: name, data: data || {} });
+      const answer = answerTo(d);
       return h("div", { key: d.id, class: "veil" },
         h("div", {
           class: "dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": `dialog-${d.id}`,
           style: { width: (spec.width || 460) + "px" }, tabindex: -1, onKeydown: (e) => dialogKey(e, answer),
         }, spec.heading ? spec.heading(d) : h("h1", { id: `dialog-${d.id}` }, d.title), spec.render(d, answer)));
     }));
+    state.dialogs.forEach((d, i) => {
+      const { drawn } = kinds[d.kind];
+      if (drawn) drawn(slot.children[i].firstElementChild, d, answerTo(d));
+    });
     document.getElementById("window").setAttribute("aria-hidden", state.dialogs.length ? "true" : "false");
     const top = slot.lastElementChild;
     if (top && !top.contains(document.activeElement)) {

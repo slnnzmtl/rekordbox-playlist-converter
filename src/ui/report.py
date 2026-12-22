@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, TypedDict
 
 from convert.models import (
@@ -226,6 +227,8 @@ def finish_report(
 
 def broken_report(errors: list[str], *, written: int) -> tuple[str, dict[str, Any]]:
     """Title and props for a run that broke off after *written* files."""
+    home = str(Path.home()) + "/"
+    errors = [error[:1].upper() + error[1:].replace(home, "~/") for error in errors]
     if written:
         title = "The conversion stopped"
         sub = f"{count(written, 'track')} converted before that"
