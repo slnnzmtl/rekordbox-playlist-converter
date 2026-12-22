@@ -21,7 +21,12 @@ if ! usable; then
     uv venv --quiet --seed --clear --managed-python --python 3.13 "$TREE/.venv"
   fi
 fi
-"$PY" -m pip install --quiet --disable-pip-version-check -r "$TREE/requirements-dev.txt"
+"$PY" -m pip install --quiet --disable-pip-version-check -r "$TREE/requirements.txt" -r "$TREE/requirements-dev.txt"
+# The browser that the page tests use. Claude's cloud machines have it already.
+if ! "$PY" -c 'import os; from playwright.sync_api import sync_playwright as s
+with s() as p: assert os.path.exists(p.chromium.executable_path)' 2>/dev/null; then
+  "$PY" -m playwright install chromium
+fi
 
 MISSING=()
 command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || MISSING+=(ffmpeg)

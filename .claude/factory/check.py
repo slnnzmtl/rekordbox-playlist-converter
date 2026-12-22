@@ -40,7 +40,7 @@ def _ffmpeg_major() -> int:
 # setup.sh provides Tk, a display and ffmpeg, so a test that skips for lack of
 # one is a failure. The window tests turn every TclError into such a skip, also
 # one that the app itself caused.
-NEEDED = re.compile(r"tkinter|TclError|display|ffmpeg|window was not mapped")
+NEEDED = re.compile(r"tkinter|TclError|display|ffmpeg|window was not mapped|playwright")
 
 # test id -> (when it is known to fail, why). Only for a red this machine
 # causes and CI does not have; anything else gets fixed, not listed.

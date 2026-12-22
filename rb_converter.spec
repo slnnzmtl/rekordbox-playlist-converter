@@ -78,12 +78,16 @@ for logo_name in ("rpc-logo-white.png", "rpc-logo-white-256.png"):
         raise SystemExit(f"Missing {logo_png}")
     datas.append((str(logo_png), "assets"))
 
+web = src / "ui" / "web"
+for part in sorted(web.iterdir()):
+    datas.append((str(part), "ui/web"))
+
 app_icns = root / "assets" / "app.icns"
 if not app_icns.is_file():
     raise SystemExit(f"Missing {app_icns}")
 
 a = Analysis(
-    [str(src / "rb_converter_gui.py")],
+    [str(src / "rb_converter_app.py")],
     pathex=[str(src)],
     binaries=binaries,
     datas=datas,
@@ -91,7 +95,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=["tkinter"],
     noarchive=False,
 )
 

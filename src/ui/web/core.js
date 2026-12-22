@@ -1,0 +1,361 @@
+"use strict";
+/* The page's core: state from Python, drawing, lists, dialogs, menus.
+ *
+ *   ui.state                 what Python last sent, by section (messages.py)
+ *   ui.send(action, data)    tell Python; it answers with new state
+ *   ui.view(slot, needs, fn) redraw a slot of index.html when a section changes
+ *   ui.dialog(kind, spec)    how to draw one kind of dialog
+ *   ui.command(name, fn)     what a menu item does in the page
+ *   h(tag, props, ...kids)   one element; strings are always text, never HTML
+ */
+const ui = (() => {
+  const state = {
+    app: null, library: null, playlists: null, tracks: null, convert: null, run: null,
+    manage: null, dialogs: [], notice: null,
+    playlistTicks: {}, groups: {}, groupTicks: {}, trackTicks: {}, statuses: {}, marks: {},
+  };
+  const views = [];
+  const commands = {};
+  const kinds = {};
+
+  // --- elements ------------------------------------------------------------
+  // h() describes an element, patch() makes the page look like it. Elements
+  // are kept where tag and key match, so focus, scrolling and typing survive.
+
+  const SVG = "http://www.w3.org/2000/svg";
+  const SVG_TAGS = new Set(["svg", "path", "circle"]);
+
+  function h(tag, props, ...kids) {
+    return { tag, props: props || {}, kids: kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false && k !== "") };
+  }
+
+  function make(v) {
+    if (typeof v !== "object") return document.createTextNode(String(v));
+    const el = SVG_TAGS.has(v.tag) ? document.createElementNS(SVG, v.tag) : document.createElement(v.tag);
+    el.$props = {};
+    update(el, v);
+    return el;
+  }
+
+  function same(el, v) {
+    if (typeof v !== "object") return el.nodeType === 3;
+    return el.nodeType === 1 && el.localName === v.tag && (el.$props || {}).key === v.props.key;
+  }
+
+  function setProp(el, name, value) {
+    if (name === "key") return;
+    if (name.startsWith("on")) {
+      const type = name.slice(2).toLowerCase();
+      el.$on = el.$on || {};
+      if (!(type in el.$on)) el.addEventListener(type, (e) => el.$on[type] && el.$on[type](e));
+      el.$on[type] = value;
+    } else if (name === "style") {
+      el.style.cssText = "";
+      Object.entries(value || {}).forEach(([k, val]) => el.style.setProperty(k, val));
+    } else if (name === "value") {
+      // Typing goes ahead of Python: never overwrite a box being typed in.
+      if (value !== undefined && el.value !== value && document.activeElement !== el) el.value = value;
+      if (el.localName === "select" && value !== undefined) el.value = value;
+    } else if (value === undefined || value === null || value === false) {
+      el.removeAttribute(name);
+    } else {
+      el.setAttribute(name, value === true ? "" : String(value));
+    }
+  }
+
+  function update(el, v) {
+    const old = el.$props;
+    for (const name in old) if (!(name in v.props)) setProp(el, name, undefined);
+    for (const name in v.props) {
+      if (name !== "value" && old[name] !== v.props[name]) setProp(el, name, v.props[name]);
+    }
+    el.$props = v.props;
+    if (!v.props.own) fill(el, v.kids);  // "own": something else fills it
+    if ("value" in v.props) setProp(el, "value", v.props.value);  // a select needs its options first
+  }
+
+  function fill(parent, kids) {
+    const keyed = new Map();
+    for (const el of parent.childNodes) if (el.$props && el.$props.key !== undefined) keyed.set(el.$props.key, el);
+    let at = parent.firstChild;
+    for (const v of kids) {
+      const key = typeof v === "object" ? v.props.key : undefined;
+      const found = key === undefined ? at : keyed.get(key);
+      if (found && same(found, v)) {
+        if (found === at) at = at.nextSibling;
+        else parent.insertBefore(found, at);
+        if (typeof v === "object") update(found, v);
+        else if (found.data !== String(v)) found.data = String(v);
+      } else {
+        parent.insertBefore(make(v), at);
+      }
+    }
+    while (at) {
+      const next = at.nextSibling;
+      at.remove();
+      at = next;
+    }
+  }
+
+  const draw = (el, content) => fill(el, [content].flat(Infinity).filter(Boolean));
+
+  // --- state in, actions out --------------------------------------------------
+
+  function receive(patch) {
+    const changed = new Set();
+    for (const [name, value] of Object.entries(patch.set || {})) {
+      state[name] = value;
+      changed.add(name);
+    }
+    for (const [name, changes] of Object.entries(patch.merge || {})) {
+      for (const [key, value] of Object.entries(changes)) {
+        if (value === null) delete state[name][key];
+        else state[name][key] = value;
+      }
+      changed.add(name);
+    }
+    for (const view of views) if (view.needs.some((n) => changed.has(n))) view.run();
+  }
+
+  function view(slot, needs, render) {
+    const el = document.getElementById(slot);
+    views.push({ needs, run: () => state.app && draw(el, render(state)) });
+  }
+
+  /** Run *fn* itself when one of the sections changes; for lists. */
+  const watch = (needs, fn) => views.push({ needs, run: () => state.app && fn(state) });
+
+  let sent = 0;  // numbered, as the bridge may swap two quick ones
+  const send = (action, data) => window.pywebview.api.send(++sent, action, data || {});
+  const command = (name, fn) => { commands[name] = fn; };
+  const runCommand = (name) => { if (!state.dialogs.length && commands[name]) commands[name](); };
+
+  // --- shared pieces -----------------------------------------------------------
+
+  const icon = (d, props) => h("svg", { viewBox: "0 0 12 12", width: 12, height: 12, "aria-hidden": "true", ...props },
+    h("path", { d, fill: "none", stroke: "currentColor", "stroke-width": "1.6" }));
+
+  const parts = {
+    step: (number, text) => h("h2", { class: "step" }, number && h("span", { class: "number" }, number), text),
+    button: (text, onClick, props) => h("button", { type: "button", ...props, class: "button " + ((props || {}).class || ""), onClick }, text),
+    link: (text, onClick, props) => h("button", { type: "button", ...props, class: "link", onClick }, text),
+    /** tick: "on", "some" or undefined. Lists handle keys themselves, so their boxes take no focus. */
+    box: (tick, label, onClick, props) => h("button", {
+      type: "button", class: "box", role: "checkbox", "aria-label": label,
+      "aria-checked": tick === "on" ? "true" : tick === "some" ? "mixed" : "false", onClick, ...props,
+    }),
+    arrow: (open) => icon(open ? "M2.5 4.5L6 8l3.5-3.5" : "M4.5 2.5L8 6 4.5 9.5", { style: { flex: "none", color: "var(--muted)" } }),
+    badge: (kind) => {  // the round sign of a finish: "good" or "warn"
+      const d = kind === "good" ? "M12 20.5l5.5 5.5L28.5 14" : "M20 11v11M20 28.5v.5";
+      return h("svg", { viewBox: "0 0 40 40", width: 40, height: 40, "aria-hidden": "true", style: { flex: "none" } },
+        h("circle", { cx: 20, cy: 20, r: 19, fill: `var(--${kind}-ground)` }),
+        h("path", { d, fill: "none", stroke: kind === "good" ? "var(--good)" : "var(--warn)", "stroke-width": 3, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+    },
+    stars: (n) => n > 0 && h("span", { role: "img", "aria-label": `${n} of 5 stars`, style: { color: "var(--star)", "letter-spacing": "1px" } }, "★".repeat(n)),
+    meter: (percent, label) => h("div", {
+      class: percent === null ? "meter unknown" : "meter", role: "progressbar", "aria-label": label,
+      "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": percent === null ? undefined : Math.round(percent),
+    }, h("div", { style: percent === null ? {} : { width: percent + "%" } })),
+  };
+
+  // --- long lists ----------------------------------------------------------------
+
+  /** A scrolling list that only has the rows in view.
+   *
+   * spec: el (class "list"), height(item), render(item, isCursor) -> h() with a
+   * key, onKey(event, item, index) -> true when it handled the key.
+   * The cursor is the row the keyboard is on; it stays on its key.
+   */
+  class List {
+    constructor(spec) {
+      this.spec = spec;
+      this.items = [];
+      this.tops = [0];
+      this.cursor = 0;
+      this.rows = document.createElement("div");
+      this.rows.className = "rows";
+      spec.el.append(this.rows);
+      spec.el.tabIndex = 0;
+      spec.el.addEventListener("scroll", () => this.paint(), { passive: true });
+      spec.el.addEventListener("keydown", (e) => this.key(e));
+      new ResizeObserver(() => this.paint()).observe(spec.el);
+    }
+
+    set(items) {
+      const was = this.items[this.cursor];
+      this.items = items;
+      this.tops = [0];
+      for (const item of items) this.tops.push(this.tops[this.tops.length - 1] + this.spec.height(item));
+      const at = was ? items.findIndex((i) => i.id === was.id) : -1;
+      this.cursor = at >= 0 ? at : Math.max(0, Math.min(this.cursor, items.length - 1));
+      this.rows.style.height = this.tops[items.length] + "px";
+      this.paint();
+    }
+
+    indexAt(y) {
+      let low = 0;
+      let high = this.items.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (this.tops[middle + 1] <= y) low = middle + 1;
+        else high = middle;
+      }
+      return low;
+    }
+
+    paint() {
+      const { el, render, height } = this.spec;
+      const first = Math.max(0, this.indexAt(el.scrollTop) - 8);
+      const last = Math.min(this.items.length, this.indexAt(el.scrollTop + el.clientHeight) + 9);
+      const kids = [];
+      for (let i = first; i < last; i++) {
+        const v = render(this.items[i], i === this.cursor);
+        v.props.id = this.rowId(i);
+        v.props.class = (v.props.class || "") + (i === this.cursor ? " cursor" : "");
+        v.props.style = { ...v.props.style, top: this.tops[i] + "px", height: height(this.items[i]) + "px" };
+        v.props["aria-posinset"] = i + 1;
+        v.props["aria-setsize"] = this.items.length;
+        kids.push(v);
+      }
+      fill(this.rows, kids);
+      if (this.items.length) el.setAttribute("aria-activedescendant", this.rowId(this.cursor));
+      else el.removeAttribute("aria-activedescendant");
+    }
+
+    rowId(i) { return `${this.spec.el.id}-${i}`; }
+
+    move(to) {
+      const { el } = this.spec;
+      this.cursor = Math.max(0, Math.min(to, this.items.length - 1));
+      const top = this.tops[this.cursor];
+      const bottom = this.tops[this.cursor + 1] || 0;
+      if (top < el.scrollTop) el.scrollTop = top;
+      else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
+      this.paint();
+    }
+
+    key(e) {
+      if (e.metaKey || e.ctrlKey || e.altKey || !this.items.length) return;
+      const page = Math.max(1, Math.floor(this.spec.el.clientHeight / 34) - 1);
+      const steps = { ArrowUp: -1, ArrowDown: 1, PageUp: -page, PageDown: page };
+      if (this.spec.onKey && this.spec.onKey(e, this.items[this.cursor], this.cursor)) e.preventDefault();
+      else if (e.key in steps) { this.move(this.cursor + steps[e.key]); e.preventDefault(); }
+      else if (e.key === "Home") { this.move(0); e.preventDefault(); }
+      else if (e.key === "End") { this.move(this.items.length - 1); e.preventDefault(); }
+    }
+  }
+
+  // --- right-click menu -------------------------------------------------------------
+
+  let menuFrom = null;
+
+  function closeMenu() {
+    draw(document.getElementById("menu"), []);
+    if (menuFrom) menuFrom.focus();
+    menuFrom = null;
+  }
+
+  /** items: [text, onClick, disabled] */
+  function openMenu(event, items) {
+    event.preventDefault();
+    if (!items.length) return;
+    menuFrom = document.activeElement;
+    const slot = document.getElementById("menu");
+    draw(slot, h("div", { class: "veil", style: { background: "none" }, onMousedown: (e) => e.target === e.currentTarget && closeMenu() },
+      h("div", { class: "menu", role: "menu", onKeydown: menuKey },
+        items.map(([text, onClick, disabled]) => h("button", { type: "button", role: "menuitem", disabled, onClick: () => { closeMenu(); onClick(); } }, text)))));
+    const menu = slot.querySelector(".menu");
+    menu.style.left = Math.min(event.clientX, innerWidth - menu.offsetWidth - 8) + "px";
+    menu.style.top = Math.min(event.clientY, innerHeight - menu.offsetHeight - 8) + "px";
+    const first = menu.querySelector("button:not(:disabled)");
+    if (first) first.focus();
+  }
+
+  function menuKey(e) {
+    const all = [...e.currentTarget.querySelectorAll("button:not(:disabled)")];
+    const at = all.indexOf(document.activeElement);
+    if (e.key === "Escape" || e.key === "Tab") closeMenu();
+    else if (e.key === "ArrowDown") all[(at + 1) % all.length].focus();
+    else if (e.key === "ArrowUp") all[(at - 1 + all.length) % all.length].focus();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  // --- dialogs --------------------------------------------------------------------------
+
+  /** spec: width, render(dialog, answer) -> content below the title. Mark one
+   * button "data-default": it has the focus and Return presses it. */
+  const dialog = (kind, spec) => { kinds[kind] = spec; };
+  const focusBefore = [];
+
+  function drawDialogs() {
+    const slot = document.getElementById("dialogs");
+    const before = slot.childElementCount;
+    if (state.dialogs.length > before) focusBefore.push(document.activeElement);
+    draw(slot, state.dialogs.map((d) => {
+      const spec = kinds[d.kind];
+      const answer = (name, data) => send("dialogAnswer", { id: d.id, answer: name, data: data || {} });
+      return h("div", { key: d.id, class: "veil" },
+        h("div", {
+          class: "dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": `dialog-${d.id}`,
+          style: { width: (spec.width || 460) + "px" }, tabindex: -1, onKeydown: (e) => dialogKey(e, answer),
+        }, spec.heading ? spec.heading(d) : h("h1", { id: `dialog-${d.id}` }, d.title), spec.render(d, answer)));
+    }));
+    document.getElementById("window").setAttribute("aria-hidden", state.dialogs.length ? "true" : "false");
+    const top = slot.lastElementChild;
+    if (top && !top.contains(document.activeElement)) {
+      (top.querySelector("[data-default]:not(:disabled)") || top.firstElementChild).focus();
+    } else if (!top && focusBefore.length) {
+      const back = focusBefore[0];
+      focusBefore.length = 0;
+      if (back && back.isConnected) back.focus();
+    }
+  }
+
+  function dialogKey(e, answer) {
+    const box = e.currentTarget;
+    if (e.key === "Escape") answer("cancel");
+    else if (e.key === "Enter" && !e.target.closest("button, select")) {
+      const button = box.querySelector("[data-default]:not(:disabled)");
+      if (button) button.click();
+    } else if (e.key === "Tab") {
+      const all = [...box.querySelectorAll("button, input, select, [tabindex='0']")].filter((el) => !el.disabled && el.offsetParent);
+      const edge = e.shiftKey ? all[0] : all[all.length - 1];
+      if (all.length && document.activeElement !== edge && document.activeElement !== box) return;
+      if (all.length) (e.shiftKey ? all[all.length - 1] : all[0]).focus();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  dialog("message", {
+    render: (d, answer) => [
+      h("div", { class: "soft path selectable", style: { "white-space": "pre-wrap" } }, d.props.text),
+      h("div", { class: "buttons" }, parts.button("OK", () => answer("ok"), { class: "primary", "data-default": true })),
+    ],
+  });
+  const question = {
+    render: (d, answer) => [
+      h("div", { class: "soft path", style: { "white-space": "pre-wrap" } }, d.props.text),
+      h("div", { class: "buttons" },
+        parts.button(d.props.no, () => answer("no"), { "data-default": true }),
+        parts.button(d.props.yes, () => answer("yes"), { class: "danger" })),
+    ],
+  };
+  dialog("question", question);
+  dialog("close", question);
+
+  function start() {
+    views.push({ needs: ["dialogs"], run: drawDialogs });
+    view("notice", ["notice"], (s) => s.notice && h("span", { class: "tone-" + s.notice.tone }, s.notice.text));
+    addEventListener("contextmenu", (e) => { if (!e.defaultPrevented) e.preventDefault(); });
+    send("ready");
+  }
+  // pywebview adds its bridge after the page has loaded.
+  addEventListener("load", () => (window.pywebview && window.pywebview.api && window.pywebview.api.send
+    ? start() : addEventListener("pywebviewready", start, { once: true })));
+
+  return { state, h, draw, view, watch, send, receive, command, runCommand, dialog, openMenu, parts, List };
+})();
+const { h } = ui;

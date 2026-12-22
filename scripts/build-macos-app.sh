@@ -199,7 +199,7 @@ ensure_venv "$PY"
 # shellcheck disable=SC1091
 source "$VENV/bin/activate"
 python -m pip install --upgrade pip
-python -m pip install -r "$ROOT/requirements-build.txt"
+python -m pip install -r "$ROOT/requirements.txt" -r "$ROOT/requirements-build.txt"
 
 printf 'Running PyInstaller…\n'
 python -m PyInstaller --noconfirm "$ROOT/rb_converter.spec"

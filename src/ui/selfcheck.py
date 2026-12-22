@@ -1,0 +1,120 @@
+"""``--self-check FILE``: prove on a real Mac that the window works, then close.
+
+Tests drive the page in a browser and the logic without one. This covers what is
+left: the packaged page, the bridge, menus with shortcuts, and the close guard.
+Writes ``{"problems": [...], "facts": {...}}`` to FILE.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+from collections.abc import Callable
+from functools import partial
+from pathlib import Path
+from typing import Any
+
+from ui.controller import Controller
+from ui.desktop import DesktopHost
+
+TIMEOUT_S = 60.0
+
+
+class SelfCheck:
+    def __init__(self, report: Path) -> None:
+        self.report = report
+        self.problems: list[str] = []
+        self.facts: dict[str, Any] = {}
+
+    def __call__(self, app: Controller, host: DesktopHost) -> None:
+        self.app, self.host = app, host
+        try:
+            self._run()
+        except Exception as exc:  # noqa: BLE001 - it belongs in the report
+            self.problems.append(f"{type(exc).__name__}: {exc}")
+        self.report.write_text(
+            json.dumps({"problems": self.problems, "facts": self.facts}, indent=1)
+        )
+        app.loop.post(app.close)
+
+    def _pretend_busy(self, busy: bool) -> None:
+        kind: Any = type(self.app.conversion)
+        if busy:
+            self._real_busy = kind.__dict__["busy"]
+            kind.busy = True
+        else:
+            kind.busy = self._real_busy
+
+    def _js(self, script: str) -> Any:
+        return self.host.window.run_js(script)
+
+    def _on_main(self, task: Callable[[], Any]) -> Any:
+        from ui import mac
+
+        done = threading.Event()
+        result: list[Any] = []
+
+        def run() -> None:
+            result.append(task())
+            done.set()
+
+        mac.on_main(run)
+        assert done.wait(TIMEOUT_S), "the main thread is stuck"
+        return result[0]
+
+    def _wait(self, what: str, test: Callable[[], Any], seconds: float = TIMEOUT_S) -> bool:
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if test():
+                return True
+            time.sleep(0.05)
+        self.problems.append(what)
+        return False
+
+    def _run(self) -> None:
+        from ui import mac
+
+        if not self._wait("the page never said it is ready", lambda: self.app._page_ready):
+            return
+        heading = "(document.querySelector('#top h2') || {}).textContent || ''"
+        if not self._wait("the page drew nothing", lambda: self._js(heading)):
+            return
+        self.facts["heading"] = self._js(heading)
+        self.facts["agent"] = self._js("navigator.userAgent")
+        self.facts["dark"] = self._js("String(matchMedia('(prefers-color-scheme: dark)').matches)")
+        native = self.host.window.native
+        self.facts["frame"] = self._on_main(lambda: mac.get_frame(native))
+
+        # Menu shortcuts: count what each press starts instead of doing it.
+        self._wait("no menu", lambda: "Open…" in self._on_main(mac.shortcuts))
+        self.facts["shortcuts"] = self._on_main(mac.shortcuts)
+        seen: list[str] = []
+        actions = dict(self.app._actions)
+        for name in ("openLibrary", "reloadLibrary", "openGuide"):
+            self.app._actions[name] = lambda name=name: seen.append(name)
+        self._js("window.$seen = []; for (const n of ['find', 'selectAll']) ui.command(n, () => $seen.push(n));")
+        for key, code, shift in (("o", 31, False), ("r", 15, False), ("f", 3, False), ("a", 0, False), ("?", 44, True)):
+            self._on_main(partial(mac.press, native, key, code, shift=shift))
+            time.sleep(0.5)
+        seen += str(self._js("$seen.join(' ')")).split()
+        self.app._actions.update(actions)
+        self.facts["pressed"] = seen
+        want = ["find", "openGuide", "openLibrary", "reloadLibrary", "selectAll"]
+        if sorted(seen) != want:
+            self.problems.append(f"shortcuts did {sorted(seen)}, not {want}")
+
+        # Quitting and closing while it is busy must ask first, every way.
+        question = "document.querySelectorAll('[role=dialog]').length"
+        for name, leave in (
+            ("Quit", mac.quit_app),
+            ("the close button", lambda: native.performClose_(None)),
+            ("Command-Q", lambda: mac.press(native, "q", 12)),
+            ("Command-W", lambda: mac.press(native, "w", 13)),
+        ):
+            self._pretend_busy(True)
+            mac.on_main(leave)  # not waited for: it could open its own dialog
+            self._wait(f"{name} did not ask", lambda: self._js(question) == 1, 10)
+            self._js("document.querySelector('[data-default]').click()")
+            self._wait(f"the question of {name} stayed", lambda: self._js(question) == 0, 10)
+            self._pretend_busy(False)

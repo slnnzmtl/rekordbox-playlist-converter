@@ -1,0 +1,198 @@
+"""What Python and the page send each other.
+
+Python -> page: a patch, ``{"set": {section: value}, "merge": {section: {key:
+value or None}}}``. A section in SECTIONS is replaced whole. One in MAPS is a
+dictionary that can be large, so only its changed keys travel; None removes one.
+
+Page -> Python: ``send(action, payload)``. The payload's keys are the arguments
+of the handler registered with ``@action(name)``. Python never trusts that a row,
+dialog or button still exists: a click can be older than the state.
+
+Texts are finished sentences made in Python; the page only lays them out and
+sets them as text, never as HTML.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any, Literal, TypedDict
+
+Tone = Literal["plain", "warn", "error"]
+Tick = Literal["on", "some"]  # a key that is absent is not ticked
+# finished: "done" (written), "same" (nothing to do), "failed", "missing"
+RowStatus = Literal["waiting", "converting", "done", "same", "failed", "missing"]
+
+
+class App(TypedDict):
+    version: str
+    # empty: no library to show; main; manage: the converted library is open
+    screen: Literal["empty", "main", "manage"]
+    # Why lists and settings do not react, or "" when they do.
+    locked: Literal["", "loading", "converting"]
+    mac: bool  # says "Finder" and "Trash"
+
+
+class Library(TypedDict):
+    name: str  # file name, "" without a library
+    folder: str  # shown with ~
+    playlists: int
+    loading: bool
+    error: str  # why the XML did not load
+    searching: bool  # looking for an XML
+    message: str  # result of that search, or ""
+
+
+class PlaylistRow(TypedDict):
+    id: str
+    kind: Literal["folder", "playlist"]
+    name: str
+    depth: int
+    count: int  # tracks it can convert; 0 for a folder
+    open: bool
+
+
+class Playlists(TypedDict):
+    query: str
+    rows: list[PlaylistRow]  # in order, without those in closed folders
+    hint: str  # instead of rows
+
+
+class TrackRow(TypedDict):
+    id: str  # unique in the whole list
+    n: int  # place in the playlist, from 1
+    title: str
+    source: str  # "FLAC · 24-bit · 48 kHz"
+    note: str  # second line, "Will be reduced to 16-bit · 44.1 kHz"
+    rating: int  # 0-5
+    path: str  # tooltip
+    missing: bool
+
+
+class TrackGroup(TypedDict):
+    """One ticked playlist and its tracks."""
+
+    name: str
+    count: str  # "16 tracks"
+    open: bool
+    rows: list[TrackRow]
+
+
+class Tracks(TypedDict):
+    query: str
+    order: list[str]  # keys of the "groups" map
+    sort: str  # "" is playlist order, else "track", "source" or "rating"
+    reverse: bool
+    hint: str  # instead of groups
+    summary: str  # "159 tracks in 11 playlists selected"
+    scanning: bool
+
+
+class Reason(TypedDict):
+    text: str
+    tone: Tone
+    action: str  # button to offer beside it: "", "changeOutput" or "reload"
+
+
+class Convert(TypedDict):
+    format: Literal["wav", "aiff"]
+    bitDepth: Literal["16", "24"]
+    sampleRate: Literal["44100", "48000"]
+    output: str  # shown with ~
+    outputError: str
+    importFile: str  # shown with ~
+    canReveal: bool
+    canManage: bool
+    button: str  # "Convert 159 tracks"
+    enabled: bool
+    reason: Reason
+
+
+class Run(TypedDict):
+    """The bar while preparing and converting; None when nothing runs."""
+
+    percent: float
+    title: str  # "Converting 12 of 159"
+    detail: str  # file name
+    left: str  # "about 6 min left"
+    cancelling: bool
+
+
+class Manage(TypedDict):
+    changes: str  # "1 change waiting", "" without any
+    selected: str  # "2 tracks selected"
+    canRemovePlaylist: bool
+    canRemoveTracks: bool
+    canTrash: bool
+    # The lists themselves are the sections every screen uses. "marks" has the
+    # rows that wait for Save.
+
+
+class Mark(TypedDict):
+    text: str  # "To Trash on save"
+    undo: str  # payload of the "undoChange" action
+
+
+class Dialog(TypedDict):
+    """An open dialog; the page shows the last one of the list on top.
+
+    The page answers with ``dialogAnswer(id, answer, data)``. What *props* holds
+    belongs to the kind, and is written down where Python opens it.
+    """
+
+    id: int
+    kind: str
+    title: str
+    props: dict[str, Any]
+
+
+class Notice(TypedDict):
+    """A short message that goes away by itself; None when there is none."""
+
+    text: str
+    tone: Tone
+
+
+SECTIONS: dict[str, Any] = {
+    "app": App,
+    "library": Library,
+    "playlists": Playlists,
+    "tracks": Tracks,
+    "convert": Convert,
+    "run": Run,
+    "manage": Manage,
+    "dialogs": list[Dialog],
+    "notice": Notice,
+}
+
+MAPS: dict[str, Any] = {
+    "playlistTicks": Tick,  # by PlaylistRow id
+    "groups": TrackGroup,  # by Tracks.order
+    "groupTicks": Tick,  # by the same key
+    "trackTicks": Tick,  # by TrackRow id
+    "statuses": RowStatus,  # by TrackRow id, while and after converting
+    "marks": Mark,  # by TrackRow id, only in manage
+}
+
+
+class Patch(TypedDict, total=False):
+    set: dict[str, Any]
+    merge: dict[str, dict[str, Any]]
+
+
+def map_changes(old: Mapping[str, Any], new: Mapping[str, Any]) -> dict[str, Any]:
+    """Keys to change so that *old* becomes *new*; None removes a key."""
+    changed = {k: v for k, v in new.items() if k not in old or old[k] != v}
+    changed.update({k: None for k in old if k not in new})
+    return changed
+
+
+def apply_patch(state: dict[str, Any], patch: Patch) -> None:
+    """What the page does with a patch (core.js has the same in JavaScript)."""
+    state.update(patch.get("set", {}))
+    for section, changes in patch.get("merge", {}).items():
+        target = state.setdefault(section, {})
+        for key, value in changes.items():
+            if value is None:
+                target.pop(key, None)
+            else:
+                target[key] = value
