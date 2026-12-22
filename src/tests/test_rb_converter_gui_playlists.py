@@ -290,7 +290,7 @@ class GuiPlaylistExplorerTests(unittest.TestCase):
                 showerror.assert_not_called()
                 self.assertEqual(str(app.convert_btn.cget("state")), "disabled")
                 self.assertIn(
-                    "select only one of them", app.convert_reason_var.get()
+                    "share a name", app.convert_reason_var.get()
                 )
         except tk.TclError:
             self.skipTest("tk.TclError: display not available")

@@ -21,6 +21,7 @@ from convert.models import (
 )
 from convert.preview import (
     conflict_indexes,
+    files_to_write,
     format_preview_plain_summary,
     resolve_conflicts,
 )
@@ -108,11 +109,10 @@ class ConvertFlowMixin:
         xml_s = self.xml_var.get().strip()
         if not xml_s:
             return constants.CONVERT_NEEDS_XML
-        loaded = (
-            self._source_root is not None
-            and Path(xml_s).expanduser() == self._loaded_xml_path
-        )
-        if loaded:
+        path = Path(xml_s).expanduser()
+        if self._xml_load_error and path == self._failed_xml_path:
+            return constants.CONVERT_XML_FAILED
+        if self._source_root is not None and path == self._loaded_xml_path:
             # Not loaded (or another path typed): Convert loads it first.
             chosen = self._convert_selection()
             if isinstance(chosen, str):
@@ -359,7 +359,9 @@ class ConvertFlowMixin:
         self._prepared_conversion = None
         self._confirm_prepared = prepared
         if self._overall_progress is not None:
-            self._overall_progress.start_write()
+            self._overall_progress.start_write(
+                files_to_write(prepared.preview.items)
+            )
         self.status_var.set("Converting…")
         runtime.threading.Thread(target=self._write_worker, daemon=True).start()
 

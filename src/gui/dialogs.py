@@ -21,6 +21,7 @@ from gui.layout import (
     error_foreground,
     listbox_with_yscroll,
     make_dialog,
+    message_view,
     place_dialog_over_parent,
     tree_with_yscroll,
 )
@@ -34,6 +35,8 @@ PREVIEW_PROBLEM_ACTIONS = frozenset({"missing_source", "unreadable_source"})
 DONE_PROBLEM_TAG = "problem"
 DONE_PROBLEM_STATUSES = frozenset({"Failed", "Missing", "Conflict", "State changed"})
 DONE_COPY_PATH_LABEL = "Copy Import XML path"
+DONE_STEPS_WIDTH = 440
+DONE_STEPS_MAX_HEIGHT = 170
 _DONE_TRACK_COL_MIN = 520
 _DONE_STATUS_COL_W = 120
 _DONE_DETAIL_COL_W = 200
@@ -530,9 +533,7 @@ def _centered_message_shell(
     parent: tk.Tk, title: str, message: str
 ) -> tuple[tk.Toplevel, ttk.Frame]:
     dlg, frm = make_dialog(parent, title, grab=True, resizable=False)
-    msg_label = ttk.Label(frm, text=message, justify=tk.LEFT)
-    msg_label.grid(row=0, column=0, sticky="w")
-    bind_wraplength(msg_label, frm, inset=32)
+    message_view(frm, message).grid(row=0, column=0, sticky="w")
     btns = ttk.Frame(frm)
     btns.grid(row=1, column=0, sticky="e", pady=(16, 0))
     return dlg, btns
@@ -611,9 +612,10 @@ def show_done_dialog(
         steps = ttk.Frame(frm)
         steps.grid(row=row, column=0, sticky="ew", pady=(0, 12))
         steps.columnconfigure(0, weight=1)
-        guide_label = ttk.Label(steps, text=guidance, justify=tk.LEFT)
-        guide_label.grid(row=0, column=0, sticky="nw")
-        bind_wraplength(guide_label, steps, inset=200)
+        # Fits beside the button, above table and buttons, at the minimum size.
+        message_view(
+            steps, guidance, wrap=DONE_STEPS_WIDTH, max_height=DONE_STEPS_MAX_HEIGHT
+        ).grid(row=0, column=0, sticky="nw")
         if on_copy_import_path is not None:
             copy_btn = ttk.Button(steps, text=DONE_COPY_PATH_LABEL)
 
@@ -825,9 +827,7 @@ def show_update_available_dialog(
     )
     if release_notes:
         message += f"\n\n{release_notes}"
-    msg_label = ttk.Label(frm, text=message, justify=tk.LEFT)
-    msg_label.grid(row=0, column=0, columnspan=2, sticky="w")
-    bind_wraplength(msg_label, frm, inset=32)
+    message_view(frm, message).grid(row=0, column=0, columnspan=2, sticky="w")
 
     btns = ttk.Frame(frm)
     btns.grid(row=1, column=0, columnspan=2, sticky="e", pady=(16, 0))

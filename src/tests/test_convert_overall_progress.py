@@ -36,7 +36,7 @@ class OverallProgressTests(unittest.TestCase):
             seen.append(bar.update("prepare", i, 2, "b.flac").percent)
         for i in range(1, 5):
             seen.append(bar.update("preview", i, 4, "x.flac").percent)
-        bar.start_write()
+        bar.start_write(80)
         for i in range(1, 5):
             seen.append(bar.update("convert", i, 4, "x.wav").percent)
         seen.append(bar.update("import_xml", 4, 4, "").percent)
@@ -65,7 +65,7 @@ class OverallProgressTests(unittest.TestCase):
             bar.update("preview", 1, 4, "Bestial.flac").status,
             "Checking 1 of 4 — Bestial.flac",
         )
-        bar.start_write()
+        bar.start_write(80)
         clock.now += 1
         self.assertEqual(
             bar.update("convert", 1, 80, "Bestial.wav").status,
@@ -78,8 +78,9 @@ class OverallProgressTests(unittest.TestCase):
     def test_time_left_after_a_few_files(self) -> None:
         clock = _Clock()
         bar = OverallProgress(playlists=1, clock=clock)
-        bar.start_write()
+        bar.start_write(80)
         clock.now += 4
+        bar.update("convert", 1, 80, "a.wav")
         self.assertNotIn("left", bar.update("copy", 2, 80, "b.wav").status)
         clock.now += 26  # 30 s for 3 files: 10 s each, 77 to go
         self.assertEqual(
@@ -91,6 +92,7 @@ class OverallProgressTests(unittest.TestCase):
         self.assertEqual(format_time_left(20), "less than a minute left")
         self.assertEqual(format_time_left(89), "about 1 min left")
         self.assertEqual(format_time_left(3 * 60 + 10), "about 3 min left")
+        self.assertEqual(format_time_left(60 * 60), "about 1 h left")
         self.assertEqual(format_time_left(65 * 60), "about 1 h 5 min left")
 
 

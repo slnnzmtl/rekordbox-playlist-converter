@@ -42,7 +42,7 @@
 - File → Search for Rekordbox XML… says it is searching, then what it
   found or that it found nothing.
 - **Copy path** and **Reveal** buttons beside Import XML, and a note that
-  Max. quality never upsamples.
+  Max. quality is a maximum.
 - Dialogs fit on small screens; the conversion preview needs 760 px
   instead of 1100. Error text is a lighter red in dark mode.
 

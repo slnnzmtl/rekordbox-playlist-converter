@@ -131,6 +131,18 @@ class PreviewSummaryTests(unittest.TestCase):
             text,
         )
 
+    def test_only_the_xml_entry_changes_counts_as_converted(self) -> None:
+        self.assertEqual(
+            self._summary([self._item("refresh_xml", "metadata")]),
+            "Nothing to convert, 1 already converted",
+        )
+
+    def test_a_kept_file_is_named_as_kept(self) -> None:
+        self.assertEqual(
+            self._summary([self._item("reuse"), self._item("keep_modified")]),
+            "Nothing to convert, 1 already converted, 1 kept as you changed it",
+        )
+
     def test_short_sizes(self) -> None:
         from convert.preview import format_size_short
 
@@ -197,6 +209,139 @@ class PlaceDialogTests(unittest.TestCase):
         self.assertLessEqual(dlg.minsize()[0], width)
 
 
+@unittest.skipUnless(tk_available(), "_tkinter not available")
+class DialogOnScreenTests(unittest.TestCase):
+    """Buttons stay inside the dialog and the dialog on the screen."""
+
+    LONG = "\n".join(f"• change number {i} " + "with many words " * 6 for i in range(60))
+
+    def _root(self, geometry: str = "600x400+10+10", screen=(1024, 640)):
+        import tkinter as tk
+        from unittest.mock import patch
+
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            self.skipTest("display not available")
+        self.addCleanup(root.destroy)
+        root.geometry(geometry)
+        root.update()
+        for name, value in zip(("winfo_screenwidth", "winfo_screenheight"), screen):
+            # Children ask Tk itself, so patch the class.
+            patcher = patch.object(tk.Misc, name, return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return root
+
+    def _inspect(self, root, show, seen: dict) -> None:
+        """Run modal *show* and note where its buttons end before closing it."""
+        import tkinter as tk
+
+        def buttons(widget):
+            for child in widget.winfo_children():
+                if child.winfo_class() == "TButton":
+                    yield child
+                yield from buttons(child)
+
+        def look() -> None:
+            dlg = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            dlg.update()
+            seen["height"] = dlg.winfo_height()
+            seen["bottoms"] = {
+                str(b.cget("text")): b.winfo_rooty() - dlg.winfo_rooty() + b.winfo_height()
+                for b in buttons(dlg)
+            }
+            dlg.destroy()
+
+        root.after(300, look)
+        show()
+
+    def _assert_reachable(self, seen: dict, *names: str) -> None:
+        self.assertLessEqual(seen["height"], 640)
+        for name in names:
+            self.assertLessEqual(seen["bottoms"][name], seen["height"], name)
+
+    def test_message_buttons_with_any_length_of_text(self) -> None:
+        from gui.dialogs import show_centered_message
+
+        root = self._root()
+        for text in ("word " * 100, "/a/long/path" * 40, self.LONG):
+            seen: dict = {}
+            self._inspect(root, lambda t=text: show_centered_message(root, "T", t), seen)
+            self._assert_reachable(seen, "OK")
+
+    def test_update_buttons_with_long_notes(self) -> None:
+        from gui.dialogs import show_update_available_dialog
+        from gui.layout import place_dialog_over_parent
+
+        root = self._root()
+        seen: dict = {}
+        self._inspect(
+            root,
+            lambda: show_update_available_dialog(
+                root, current_version="1", latest_version="2",
+                release_notes=self.LONG, html_url="", open_url=lambda _u: None,
+                place_over=lambda dlg: place_dialog_over_parent(dlg, root),
+            ),
+            seen,
+        )
+        self._assert_reachable(seen, "Later", "View release")
+
+    def test_done_buttons_with_many_playlists_named(self) -> None:
+        from convert.models import FinishResultGroup, FinishResultRow
+        from gui.dialogs import show_done_dialog
+        from gui.layout import place_dialog_over_parent
+
+        root = self._root()
+        names = ", ".join(f"Some playlist with a long name {i}" for i in range(59))
+        row = FinishResultRow(track="a", status="Converted", detail="")
+        seen: dict = {}
+
+        def place(dlg) -> None:
+            dlg.geometry("640x420")  # the smallest it can be made
+            place_dialog_over_parent(dlg, root)
+
+        self._inspect(
+            root,
+            lambda: show_done_dialog(
+                root, "", output_folder=Path("/"), reveal=lambda _p: None,
+                on_open_guide=lambda: None, place_over=place,
+                result_groups=[FinishResultGroup(header="G", rows=[row])],
+                guidance=f"Import into Rekordbox:\n3. Safe to import: {names}",
+                on_copy_import_path=lambda: None,
+            ),
+            seen,
+        )
+        self._assert_reachable(seen, "OK", "Reveal output folder")
+
+    def _placed_x(self, window_x: int) -> int:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        import tkinter as tk
+        from gui.layout import place_dialog_over_parent
+
+        root = self._root(screen=(1400, 900))
+        dlg = tk.Toplevel(root)
+        dlg.geometry("1280x500")
+        dlg.update()
+        parent = SimpleNamespace(
+            winfo_exists=lambda: True, update_idletasks=lambda: None,
+            winfo_rootx=lambda: window_x, winfo_rooty=lambda: 50,
+            winfo_width=lambda: 900, winfo_height=lambda: 650,
+            winfo_screenwidth=lambda: 1400, winfo_screenheight=lambda: 900,
+        )
+        with patch.object(dlg, "geometry") as geometry:
+            place_dialog_over_parent(dlg, parent)
+        return int(geometry.call_args.args[0].split("+", 1)[1].split("+")[0])
+
+    def test_window_a_little_off_the_left_edge_gets_its_dialog_on_screen(self) -> None:
+        self.assertEqual(self._placed_x(-20), 0)
+
+    def test_window_mostly_on_a_second_display_keeps_its_dialog_there(self) -> None:
+        self.assertEqual(self._placed_x(1300), 1300 + (900 - 1280) // 2)
+
+
 class GuideTextTests(unittest.TestCase):
     def test_guides_are_steps_with_titles(self) -> None:
         from usage_guide import USAGE_GUIDE, WELCOME_GUIDE, guide_as_text
@@ -211,17 +356,6 @@ class GuideTextTests(unittest.TestCase):
         usage = guide_as_text(USAGE_GUIDE)
         self.assertIn("• Don’t move the output folder", usage)
         self.assertNotIn("v2.", usage)  # no version to go stale
-
-    def test_menu_names_in_the_guide_exist(self) -> None:
-        from usage_guide import USAGE_GUIDE, guide_as_text
-
-        text = guide_as_text(USAGE_GUIDE)
-        for name in (
-            "File → Search for Rekordbox XML…",
-            "Help → Check for Updates…",
-            "Help → Share anonymous usage analytics",
-        ):
-            self.assertIn(name, text)
 
 
 @unittest.skipUnless(tk_available(), "_tkinter not available")
@@ -312,6 +446,16 @@ class ConvertReasonTests(_AppCase):
         # Typed, not loaded yet: Convert loads it.
         self.assertEqual(self._reason(app), ("normal", ""))
 
+    def test_an_xml_that_did_not_load_is_the_reason(self) -> None:
+        from gui import constants
+
+        app = self._app(None)
+        app.xml_var.set(str(self.dir / "gone.xml"))
+        app._load_playlists()
+        self.assertEqual(self._reason(app), ("disabled", constants.CONVERT_XML_FAILED))
+        app.xml_var.set(str(self.dir / "other.xml"))
+        self.assertEqual(self._reason(app), ("normal", ""))
+
     def test_reason_takes_the_place_of_the_idle_progress_bar(self) -> None:
         app = self._app()
         self.assertTrue(app.convert_reason_label.winfo_manager())
@@ -360,12 +504,80 @@ class ProgressTests(_AppCase):
         steps += [("convert", i, 2) for i in range(1, 3)]
         for action, current, total in steps:
             if action == "convert" and current == 1:
-                app._overall_progress.start_write()
+                app._overall_progress.start_write(2)
             app._set_progress(current, total, action=action, name="t.wav")
             targets.append(app._progress_target)
         self.assertEqual(targets, sorted(targets))
         self.assertEqual(targets[-1], 100.0)
         self.assertEqual(app.status_var.get(), "Converting 2 of 2 — t.wav")
+
+
+    def test_confirming_the_preview_starts_the_time_left(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from convert.progress import OverallProgress
+
+        app = self._app()
+        now = [0.0]
+        app._overall_progress = OverallProgress(1, clock=lambda: now[0])
+        kinds = [("reuse", "none")] * 70 + [("transcode", "audio")] * 10
+        items = [SimpleNamespace(action=a, write_kind=k) for a, k in kinds]
+        app._prepared_conversion = SimpleNamespace(
+            preview=SimpleNamespace(items=items), library_dir=self.dir
+        )
+        with patch("gui.runtime.preview_block_message", return_value=None), patch(
+            "gui.runtime.threading.Thread"
+        ):
+            app._confirm_prepared_conversion()
+        for done in range(1, 71):
+            app._set_progress(done, 80, action="skip", name="t.wav")
+        now[0] = 90.0
+        for done in range(71, 74):
+            app._set_progress(done, 80, action="convert", name="t.wav")
+        self.assertIn("about 4 min left", app.status_var.get())  # 7 files, 30 s each
+
+
+@unittest.skipUnless(tk_available(), "_tkinter not available")
+class PreviewResolveTests(unittest.TestCase):
+    def test_summary_follows_the_choice(self) -> None:
+        import tkinter as tk
+        from tkinter import ttk
+
+        from convert.models import ConversionPreviewItem
+        from gui.dialogs import show_conversion_preview_dialog
+
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            self.skipTest("display not available")
+        self.addCleanup(root.destroy)
+        item = ConversionPreviewItem(
+            relative_dest="x.wav",
+            action="external_modification_conflict",
+            bit_depth=16,
+            sample_rate=44100,
+        )
+        dlg = show_conversion_preview_dialog(
+            root, summary="before", items=[item], action_labels={},
+            bit_depth_labels={}, sample_rate_labels={}, info_message=None,
+            block_message=None, on_back=lambda: None, on_convert=lambda: None,
+            place_over=lambda _dlg: None, conflicts=[0],
+            on_resolve=lambda _picked, _choice: ([item], None, None),
+            summarize=lambda: "after",
+        )
+
+        def texts(widget: tk.Misc) -> dict[str, tk.Misc]:
+            found = {}
+            for child in widget.winfo_children():
+                if isinstance(child, (ttk.Label, ttk.Button)):
+                    found[str(child.cget("text"))] = child
+                found.update(texts(child))
+            return found
+
+        texts(dlg)["Keep my file"].invoke()
+        self.assertIn("after", texts(dlg))
+        self.assertNotIn("before", texts(dlg))
 
 
 @unittest.skipUnless(tk_available(), "_tkinter not available")
@@ -409,6 +621,71 @@ class XmlSearchTests(_AppCase):
         self.assertEqual(thread.call_count, 1)
         self.assertEqual(app.status_var.get(), constants.XML_SEARCHING)
 
+    def _search_while(self, app, hits, meanwhile) -> None:
+        """Search; *meanwhile* runs before the result comes in."""
+        from unittest.mock import patch
+
+        with patch("gui.runtime.threading.Thread"):
+            app._search_rekordbox_xml()
+        meanwhile()
+        app._apply_xml_search(hits)
+
+    def test_result_does_not_replace_an_xml_chosen_meanwhile(self) -> None:
+        app = self._app(None)
+        mine = write_xml(self.dir, TRACKLIST_XML)
+        self._search_while(
+            app, [self.dir / "found.xml"], lambda: app._adopt_source_xml(mine)
+        )
+        self.assertEqual(app.xml_var.get(), str(mine))
+        self.assertIsNotNone(app._source_root)
+        self.assertIn("Loaded", app.status_var.get())
+
+    def test_result_does_not_replace_a_conversion_report(self) -> None:
+        app = self._app()
+
+        def convert() -> None:
+            app._set_busy(True)
+            app._set_busy(False)
+            app.status_var.set("Done.")
+
+        for hits in ([], [self.dir / "found.xml"]):
+            self._search_while(app, hits, convert)
+            self.assertEqual(app.status_var.get(), "Done.")
+            self.assertEqual(app.xml_var.get(), str(self.source))
+
+    def test_searching_stays_on_show_while_selecting(self) -> None:
+        from gui import constants
+
+        app = self._app()
+        seen: list[str] = []
+        self._search_while(
+            app, [], lambda: (self._pick(app, DARK), seen.append(app.status_var.get()))
+        )
+        self.assertEqual(seen, [constants.XML_SEARCHING])
+        self.assertEqual(app.status_var.get(), constants.XML_SEARCH_NONE)
+
+    def test_finding_the_loaded_xml_keeps_the_selection(self) -> None:
+        app = self._app()
+        self._pick(app, DARK)
+        self._search(app, [Path(app.xml_var.get())])
+        self.assertEqual(app._selected_playlists(unique_names=False), [DARK])
+        self.assertIn(str(self.source), app.status_var.get())
+
+    def test_a_failing_search_can_be_repeated(self) -> None:
+        from unittest.mock import patch
+
+        from gui import constants
+        from gui_tk import run_inline_thread
+
+        app = self._app(None)
+        with patch(
+            "gui.runtime.find_rekordbox_xml_via_child", side_effect=ValueError
+        ), patch("gui.runtime.threading.Thread", side_effect=run_inline_thread):
+            app._search_rekordbox_xml()
+            app.root.update()
+        self.assertFalse(app._xml_search_running)
+        self.assertEqual(app.status_var.get(), constants.XML_SEARCH_NONE)
+
     def test_not_while_editing_or_busy(self) -> None:
         from types import SimpleNamespace
         from unittest.mock import patch
@@ -443,6 +720,47 @@ class MainWindowTouchesTests(_AppCase):
         app.library_dir_var.set(str(self.dir / "not-yet"))
         app._sync_import_reveal_button()
         self.assertEqual(str(app.import_reveal_btn.cget("state")), "disabled")
+
+    def test_reveal_works_after_the_first_conversion_makes_the_folder(self) -> None:
+        app = self._app()
+        library = self.dir / "new-library"
+        app.library_dir_var.set(str(library))
+        app._sync_import_reveal_button()
+        app._set_busy(True)
+        library.mkdir()
+        app._set_busy(False)
+        self.assertEqual(str(app.import_reveal_btn.cget("state")), "normal")
+
+    def test_copying_the_path_brings_the_last_status_back(self) -> None:
+        app = self._app()
+        app.status_var.set("Done. Point Rekordbox here")
+        app._copy_import_xml_path()
+        app._copy_import_xml_path()
+        self.assertTrue(app.status_var.get().startswith("Copied path:"))
+        app._clear_copy_status()
+        self.assertEqual(app.status_var.get(), "Done. Point Rekordbox here")
+
+    def test_menu_names_in_the_guide_are_in_the_menu(self) -> None:
+        import tkinter as tk
+
+        from usage_guide import USAGE_GUIDE, guide_as_text
+
+        app = self._app()
+        bar = app.root.nametowidget(app.root.cget("menu"))
+        names = set()
+        for i in range(bar.index("end") + 1):
+            menu = app.root.nametowidget(bar.entrycget(i, "menu"))
+            for j in range(menu.index("end") + 1):
+                if menu.type(j) != tk.SEPARATOR:
+                    names.add(f"{bar.entrycget(i, 'label')} → {menu.entrycget(j, 'label')}")
+        guide = guide_as_text(USAGE_GUIDE)
+        for name in (
+            "File → Search for Rekordbox XML…",
+            "Help → Check for Updates…",
+            "Help → Share anonymous usage analytics",
+        ):
+            self.assertIn(name, names)
+            self.assertIn(name, guide)
 
     def test_quality_helper_text_is_shown(self) -> None:
         from tkinter import ttk

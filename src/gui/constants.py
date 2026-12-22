@@ -21,6 +21,7 @@ TRACKLIST_NO_MATCH_HINT = "No tracks match “{query}”."
 TRACKLIST_NO_TRACKS_HINT = "The selected playlists have no tracks to convert."
 # Beside a disabled Convert button: why it cannot run yet.
 CONVERT_NEEDS_XML = "Choose a Rekordbox XML export first."
+CONVERT_XML_FAILED = "That XML did not load: choose another, or Refresh to retry."
 CONVERT_NEEDS_PLAYLIST = "Select a playlist to convert."
 CONVERT_UNKNOWN_ONLY = (
     "“Unknown” lists tracks that are in no playlist; select another playlist."
@@ -31,7 +32,7 @@ CONVERT_AMBIGUOUS = (
     "and export again."
 )
 CONVERT_DUPLICATE_NAMES = (
-    "Two selected playlists are named “{names}”: select only one of them."
+    "Selected playlists share a name: “{names}”. Select only one of each."
 )
 CONVERT_BAD_OUTPUT_FOLDER = "Choose a usable output folder."
 
@@ -45,8 +46,9 @@ APP_LOGO_NAME = "rpc-logo-white.png"
 XML_SEARCH_TIMEOUT_SECONDS = 30.0
 XML_SEARCHING = "Searching for Rekordbox XML…"
 XML_SEARCH_NONE = (
-    "No Rekordbox XML found in your home folder. Export one from Rekordbox "
-    "(File → Export Collection in xml format), then Browse… to it."
+    "No Rekordbox XML found in Documents or at the top of your home folder. "
+    "Browse… to it, or export one first (Rekordbox: File → Export Collection "
+    "in xml format)."
 )
 XML_SEARCH_FOUND = "Found and loaded {path}"
 

@@ -61,6 +61,8 @@ PREVIEW_SHARE = 4.0
 # Time left is a guess until a few files are done and some time has passed.
 TIME_LEFT_MIN_FILES = 3
 TIME_LEFT_MIN_SECONDS = 5.0
+# Outputs that finish at once because nothing is written for them.
+INSTANT_ACTIONS = frozenset({"skip", "conflict"})
 
 
 def format_time_left(seconds: float) -> str:
@@ -71,7 +73,7 @@ def format_time_left(seconds: float) -> str:
     if minutes < 60:
         return f"about {minutes} min left"
     hours, minutes = divmod(minutes, 60)
-    return f"about {hours} h {minutes} min left"
+    return f"about {hours} h {minutes} min left" if minutes else f"about {hours} h left"
 
 
 class ProgressReading:
@@ -99,15 +101,19 @@ class OverallProgress:
         self._playlist_name = ""
         self._clock = clock
         self._write_started: float | None = None
+        self._files_to_write = 0
+        self._files_written = 0
         self.percent = 0.0
 
     def start_playlist(self, index: int, name: str) -> None:
         self._playlist_index = max(0, min(index, self._playlists - 1))
         self._playlist_name = name
 
-    def start_write(self) -> None:
-        """Writing starts now; time left is measured from here."""
+    def start_write(self, files: int) -> None:
+        """Writing *files* files starts now; time left is measured from here."""
         self._write_started = self._clock()
+        self._files_to_write = files
+        self._files_written = 0
         self.percent = max(self.percent, PREPARE_SHARE + PREVIEW_SHARE)
 
     def update(
@@ -130,16 +136,19 @@ class OverallProgress:
                 status = "Updating import XML…"
             else:
                 status = f"Converting {current} of {total} — {name}"
-                left = self._time_left(current, total)
+                if action not in INSTANT_ACTIONS:
+                    self._files_written += 1
+                left = self._time_left()
                 if left is not None:
                     status += f" — {format_time_left(left)}"
         self.percent = max(self.percent, min(percent, 100.0))
         return ProgressReading(self.percent, status)
 
-    def _time_left(self, done: int, total: int) -> float | None:
+    def _time_left(self) -> float | None:
+        done = self._files_written
         if self._write_started is None or done < TIME_LEFT_MIN_FILES:
             return None
         elapsed = self._clock() - self._write_started
         if elapsed < TIME_LEFT_MIN_SECONDS:
             return None
-        return elapsed / done * max(total - done, 0)
+        return elapsed / done * max(self._files_to_write - done, 0)

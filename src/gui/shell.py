@@ -450,13 +450,17 @@ class ShellMixin:
         ):
             return
         self._xml_search_running = True
+        self._xml_search_from = (self.xml_var.get(), self._xml_load_gen)
         self.status_var.set(constants.XML_SEARCHING)
 
         def worker() -> None:
-            hits = runtime.find_rekordbox_xml_via_child(
-                Path.home(),
-                timeout_seconds=constants.XML_SEARCH_TIMEOUT_SECONDS,
-            )
+            try:
+                hits = runtime.find_rekordbox_xml_via_child(
+                    Path.home(),
+                    timeout_seconds=constants.XML_SEARCH_TIMEOUT_SECONDS,
+                )
+            except Exception:  # noqa: BLE001 — the menu item must work again
+                hits = []
             self._ui(lambda: self._apply_xml_search(hits))
 
         runtime.threading.Thread(target=worker, daemon=True).start()
@@ -465,14 +469,24 @@ class ShellMixin:
         self._xml_search_running = False
         if self._busy or self._import_edit_active():
             return  # the user moved on; the status line is theirs now
+        waiting = self.status_var.get() == constants.XML_SEARCHING
+        if self._xml_search_from != (self.xml_var.get(), self._xml_load_gen):
+            # Another XML was chosen, or a conversion ran: leave both alone.
+            if waiting:
+                self._set_idle_status()
+            return
         if not hits:
-            self.status_var.set(constants.XML_SEARCH_NONE)
+            if waiting:
+                self.status_var.set(constants.XML_SEARCH_NONE)
             return
         if len(hits) >= 2:
             self._set_idle_status()
             self._show_xml_choice_modal(hits)
             return
         found = hits[0]
+        if self._source_root is not None and found == self._loaded_xml_path:
+            self.status_var.set(constants.XML_SEARCH_FOUND.format(path=found))
+            return  # reloading would clear the selection
         self.xml_var.set(str(found))
         self._persist_output_preferences(include_source_xml=True)
 
@@ -573,6 +587,8 @@ class ShellMixin:
         except tk.TclError:
             return "break"
         if not self._busy:
+            if self._copy_status_clear_id is None:
+                self._status_before_copy = self.status_var.get()
             self._cancel_copy_status_clear()
             self.status_var.set(f"Copied path: {path}")
             self._copy_status_clear_id = self.root.after(
@@ -591,7 +607,10 @@ class ShellMixin:
             return
         if not self.status_var.get().startswith("Copied path:"):
             return
-        self._set_idle_status()
+        if self._xml_search_running or not self._status_before_copy:
+            self._set_idle_status()
+        else:
+            self.status_var.set(self._status_before_copy)
 
     def _persist_output_preferences(self, *, include_source_xml: bool = False) -> None:
         wav_dir, _output = self._resolved_output_paths()
@@ -746,6 +765,7 @@ class ShellMixin:
         self.tracklist_tree.state(tree_state)
         self._sync_selection_buttons()
         if busy:
+            self._xml_search_from = None  # a search still running is out of date
             self._cancel_cancelled_clear()
             self._cancel_progress_anim()
             self._progress_target = 0.0
@@ -764,6 +784,7 @@ class ShellMixin:
             self._update_convert_enabled()
             self._sync_scan_indicator()
             self._update_import_edit_button()
+            self._sync_import_reveal_button()
             self._resync_selection_after_lock()
 
     def _sync_selection_buttons(self) -> None:
@@ -887,6 +908,9 @@ class ShellMixin:
             return
         if self._import_edit_active():
             self.status_var.set("Editing Import XML — Save or Cancel when done.")
+            return
+        if self._xml_search_running:
+            self.status_var.set(constants.XML_SEARCHING)
             return
         playlist_count = sum(
             1

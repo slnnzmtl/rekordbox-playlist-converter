@@ -90,6 +90,7 @@ class ConverterApp(ImportEditMixin, ConvertFlowMixin, PlaylistsMixin, ShellMixin
         self._confirm_prepared: PreparedConversion | None = None
         self._overall_progress: OverallProgress | None = None
         self._xml_search_running = False
+        self._xml_search_from: tuple[str, int] | None = None
         self._preview_dialog: tk.Toplevel | None = None
         self._usage_window: tk.Toplevel | None = None
         self._update_modal_shown = False
@@ -98,10 +99,12 @@ class ConverterApp(ImportEditMixin, ConvertFlowMixin, PlaylistsMixin, ShellMixin
         self._progress_anim_id: str | None = None
         self._cancelled_clear_id: str | None = None
         self._copy_status_clear_id: str | None = None
+        self._status_before_copy = ""
         self._documents_accessible = False
         self._source_root = None
         self._loaded_xml_path: Path | None = None
         self._xml_load_error = ""
+        self._failed_xml_path: Path | None = None
         # (folder, shown name) -> real name, for same-named playlists in a folder
         self._ambiguous_playlists: dict[tuple[str, str], str] = {}
         self._view_root = None

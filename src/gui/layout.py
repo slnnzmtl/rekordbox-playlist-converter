@@ -200,6 +200,49 @@ def make_dialog(
     return dlg, frm
 
 
+def message_view(
+    parent: tk.Misc, text: str, *, wrap: int = 560, max_height: int | None = None
+) -> tk.Widget:
+    """A wrapped message; one taller than *max_height* (default: half the
+    screen) scrolls, so that the buttons below it stay in the window.
+
+    The wrap width is fixed: a dialog is measured before a label could follow
+    the window's width. The caller grids the returned widget.
+    """
+    wrap = max(200, min(wrap, parent.winfo_screenwidth() - 4 * SCREEN_MARGIN))
+    if max_height is None:
+        max_height = parent.winfo_screenheight() // 2
+    label = ttk.Label(parent, text=text, justify=tk.LEFT, wraplength=wrap)
+    if label.winfo_reqheight() <= max_height:
+        return label
+    label.destroy()
+    holder = ttk.Frame(parent, width=wrap, height=max_height)
+    holder.grid_propagate(False)
+    holder.columnconfigure(0, weight=1)
+    holder.rowconfigure(0, weight=1)
+    box = tk.Text(
+        holder,
+        wrap=tk.WORD,
+        font="TkDefaultFont",
+        width=1,
+        height=1,
+        relief=tk.FLAT,
+        borderwidth=0,
+        highlightthickness=0,
+        cursor="arrow",
+    )
+    background = ttk.Style(parent).lookup("TFrame", "background")
+    if background:
+        box.configure(background=background)
+    scroll = ttk.Scrollbar(holder, orient=tk.VERTICAL, command=box.yview)
+    box.configure(yscrollcommand=scroll.set)
+    box.insert("1.0", text)
+    box.configure(state=tk.DISABLED)
+    box.grid(row=0, column=0, sticky="nsew")
+    scroll.grid(row=0, column=1, sticky="ns")
+    return holder
+
+
 def _toplevel_intended_size(dlg: tk.Toplevel) -> tuple[int, int]:
     """Width/height to use when centering; prefer mapped size, else geometry."""
     dlg.update_idletasks()
@@ -233,8 +276,8 @@ def place_dialog_over_parent(dlg: tk.Toplevel, parent: tk.Misc) -> None:
         x, y = (int(part) for part in offset.lstrip("+").split("+"))
         screen = (0, 0, parent.winfo_screenwidth(), parent.winfo_screenheight())
         # Tk only knows the main screen's size: move the dialog onto it only
-        # when the window is there too, so one on a second display stays put.
-        on_main = px < screen[2] and py < screen[3] and px >= 0 and py >= 0
+        # when most of the window is there, so one on a second display stays put.
+        on_main = 0 <= px + pw // 2 < screen[2] and 0 <= py + ph // 2 < screen[3]
         x, y, child_w, child_h = clamp_dialog_rect(
             x, y, child_w, child_h, screen, keep_position=on_main
         )

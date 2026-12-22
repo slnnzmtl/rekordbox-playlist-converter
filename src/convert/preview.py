@@ -78,6 +78,16 @@ def _plural(count: int, one: str, many: str | None = None) -> str:
     return f"{count} {one if count == 1 else (many or one + 's')}"
 
 
+def files_to_write(items: Iterable[ConversionPreviewItem]) -> int:
+    """How many outputs the write pass spends time on; the rest finish at once."""
+    return sum(
+        1
+        for item in items
+        if item.action != "refresh_xml"
+        and (item.write_kind or ACTION_WRITE_KIND.get(item.action, "none")) != "none"
+    )
+
+
 def format_preview_plain_summary(
     preview: ConversionPreview,
     path: Path,
@@ -85,7 +95,7 @@ def format_preview_plain_summary(
     disk_usage: Callable[[str | Path], object] | None = None,
 ) -> str:
     """"2 files to convert, 1 missing; about 144 MB needed, 192 GB free"."""
-    writes = updates = done = changed = missing = unreadable = 0
+    writes = updates = done = kept = changed = missing = unreadable = 0
     for item in preview.items:
         if item.action == "missing_source":
             missing += 1
@@ -93,6 +103,10 @@ def format_preview_plain_summary(
             unreadable += 1
         elif item.action == "external_modification_conflict":
             changed += 1
+        elif item.action == "keep_modified":
+            kept += 1
+        elif item.action == "refresh_xml":
+            done += 1  # only its entry in the Import XML changes
         else:
             kind = item.write_kind or ACTION_WRITE_KIND.get(item.action, "none")
             if kind == "audio":
@@ -106,6 +120,8 @@ def format_preview_plain_summary(
         parts.append(_plural(updates, "tag update"))
     if done:
         parts.append(f"{done} already converted")
+    if kept:
+        parts.append(f"{kept} kept as you changed it")
     if changed:
         parts.append(f"{changed} changed outside this app")
     if missing:
