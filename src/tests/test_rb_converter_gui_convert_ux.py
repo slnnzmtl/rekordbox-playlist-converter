@@ -668,6 +668,7 @@ class XmlSearchTests(_AppCase):
         from gui import constants
 
         app = self._app()
+        app._copy_import_xml_path()  # a copy just before does not matter either
         self._search_while(app, [], app._copy_import_xml_path)
         self.assertEqual(app.status_var.get(), constants.XML_SEARCH_NONE)
         app._clear_copy_status()

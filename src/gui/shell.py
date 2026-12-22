@@ -451,6 +451,7 @@ class ShellMixin:
             return
         self._xml_search_running = True
         self._xml_search_from = (self.xml_var.get(), self._xml_load_gen)
+        self._cancel_copy_status_clear()
         self.status_var.set(constants.XML_SEARCHING)
 
         def worker() -> None:
