@@ -18,7 +18,12 @@ for _p in (_SRC, _TESTS):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from gui_prefs import default_config_path, load_ui_state, save_preferences
+from gui_prefs import (
+    default_config_path,
+    load_ui_state,
+    save_preferences,
+    save_ui_state,
+)
 from gui_tk import app_patches, startup_patches, tk_available
 from gui_xml_fixtures import TRACKLIST_XML
 
@@ -34,11 +39,16 @@ class FileMenuTests(unittest.TestCase):
         self.dir = Path(tmp.name).resolve()
         config = default_config_path()
         config.parent.mkdir(parents=True, exist_ok=True)
+        config.unlink(missing_ok=True)  # another test may have left one
         self.addCleanup(config.unlink, missing_ok=True)
         save_preferences(output_format="wav")
         self.first = self._xml("first")
         patches = app_patches(
-            **startup_patches(preferences={"source_xml": str(self.first)}),
+            **startup_patches(
+                preferences={"source_xml": str(self.first)},
+                load_ui_state={"new": load_ui_state},
+                save_ui_state={"new": save_ui_state},
+            ),
             save_preferences=None,
         )
         self.mocks = patches.__enter__()

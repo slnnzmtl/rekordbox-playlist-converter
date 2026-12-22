@@ -99,6 +99,7 @@ class WindowStateTests(unittest.TestCase):
         self.dir = Path(tmp.name)
         self.config = default_config_path()
         self.config.parent.mkdir(parents=True, exist_ok=True)
+        self.config.unlink(missing_ok=True)  # another test may have left one
         self.addCleanup(self.config.unlink, missing_ok=True)
         save_preferences(output_format="wav")
 
@@ -108,7 +109,11 @@ class WindowStateTests(unittest.TestCase):
 
         source = write_xml(self.dir, TRACKLIST_XML)
         patches = app_patches(
-            **startup_patches(preferences={"source_xml": str(source)}),
+            **startup_patches(
+                preferences={"source_xml": str(source)},
+                load_ui_state={"new": load_ui_state},
+                save_ui_state={"new": save_ui_state},
+            ),
             save_preferences=None,
         )
         patches.__enter__()

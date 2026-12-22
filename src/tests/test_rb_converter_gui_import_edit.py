@@ -731,15 +731,17 @@ class ManageLibraryModeTests(unittest.TestCase):
         self.root.geometry("560x600")
         self.root.update()
         self.app._enter_import_edit_mode()
-        wraps = []
-        until = time.monotonic() + 0.5
-        while time.monotonic() < until:
+        quiet = 0
+        until = time.monotonic() + 3
+        while quiet < 10 and time.monotonic() < until:
             # One event at a time: update() never returns if this loops.
-            if not self.root.tk.dooneevent(2):  # TCL_DONT_WAIT
+            # Don't wait (2), window (4) and idle (32) events; not the app's timer.
+            if self.root.tk.dooneevent(2 | 4 | 32):
+                quiet = 0
+            else:
+                quiet += 1
                 time.sleep(0.01)
-            wraps.append(str(self.app.edit_banner_label.cget("wraplength")))
-        self.assertEqual(len(set(wraps[-20:])), 1)
-        self.assertFalse(self.root.tk.dooneevent(2))
+        self.assertEqual(quiet, 10, "the layout never comes to rest")
 
     def test_the_long_button_leaves_room_for_the_quality_controls(self) -> None:
         app = self.app
