@@ -69,6 +69,7 @@ class BarTests(ConvertPageCase):
         )
         self.assertEqual(self.button("AIFF").get_attribute("aria-pressed"), "true")
         self.assertEqual(self.button("WAV").get_attribute("aria-pressed"), "false")
+        self.assertIn("Files above this limit are reduced.", self.app.text("#bottom"))
 
     def test_a_reason_comes_with_its_way_out(self) -> None:
         asked = []

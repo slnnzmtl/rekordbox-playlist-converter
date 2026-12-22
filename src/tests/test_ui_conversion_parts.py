@@ -19,6 +19,8 @@ from convert.models import (
     PlannedTrack,
     PreparedConversion,
 )
+from convert.preview import format_preview_plain_summary, format_size_short
+from convert.progress import format_time_left
 from ui.loop import Loop
 from ui.preview import Tracks, preview_props
 from ui.progress import Feed, Progress, TimeLeft
@@ -118,6 +120,13 @@ class TimeLeftTests(unittest.TestCase):
         changes = sum(1 for a, b in zip(shown, shown[1:]) if a != b)
         self.assertEqual(changes, len(distinct) - 1, "never goes back to an earlier time")
         self.assertLess(len(distinct), 14)
+
+    def test_the_words(self) -> None:
+        for seconds, words in (
+            (20, "less than a minute left"), (89, "about 1 min left"), (190, "about 3 min left"),
+            (3600, "about 1 h left"), (3900, "about 1 h 5 min left"),
+        ):
+            self.assertEqual(format_time_left(seconds), words)
 
     def test_one_slow_file_does_not_make_it_jump(self) -> None:
         self.finish(40, 3, 160)
@@ -246,6 +255,82 @@ class PreviewWordsTests(unittest.TestCase):
         self.assertEqual(
             preview_props(batch, NO_TRACKS)["rows"][0]["note"], "Reduced from 24-bit · 96 kHz"
         )
+
+
+class SummaryTests(unittest.TestCase):
+    MB = 1024 * 1024
+
+    def _item(self, action: str, kind: str = "none", size: int | None = None):
+        return ConversionPreviewItem(
+            relative_dest="x.wav",
+            action=action,
+            bit_depth=16,
+            sample_rate=44100,
+            size_bytes=size,
+            write_kind=kind,
+        )
+
+    def _summary(self, items, free: int = 192 * 1024 * MB) -> str:
+        preview = ConversionPreview(
+            selected=len(items), resolved=len(items), unique_outputs=len(items),
+            duplicates=0, missing=0, items=items,
+        )
+        return format_preview_plain_summary(
+            preview, Path("/"), disk_usage=lambda _p: SimpleNamespace(free=free)
+        )
+
+    def test_plain_summary(self) -> None:
+        items = [
+            self._item("transcode", "audio", 100 * self.MB),
+            self._item("transcode", "audio", 44 * self.MB),
+            self._item("reuse"),
+            self._item("missing_source"),
+        ]
+        text = self._summary(items)
+        self.assertTrue(
+            text.startswith("2 files to convert, 1 already converted, 1 missing; "),
+            text,
+        )
+        self.assertTrue(text.endswith("needed, 192 GB free"), text)
+
+    def test_nothing_to_write_has_no_space_part(self) -> None:
+        items = [self._item("reuse"), self._item("unreadable_source")]
+        self.assertEqual(
+            self._summary(items),
+            "Nothing to convert, 1 already converted, 1 can’t be read",
+        )
+
+    def test_one_file_and_conflicts(self) -> None:
+        items = [
+            self._item("transcode", "audio", self.MB),
+            self._item("external_modification_conflict"),
+            self._item("update_metadata", "metadata"),
+        ]
+        text = self._summary(items)
+        self.assertTrue(
+            text.startswith(
+                "1 file to convert, 1 tag update, 1 changed outside this app; "
+            ),
+            text,
+        )
+
+    def test_only_the_xml_entry_changes_counts_as_converted(self) -> None:
+        self.assertEqual(
+            self._summary([self._item("refresh_xml", "metadata")]),
+            "Nothing to convert, 1 already converted",
+        )
+
+    def test_a_kept_file_is_named_as_kept(self) -> None:
+        self.assertEqual(
+            self._summary([self._item("reuse"), self._item("keep_modified")]),
+            "Nothing to convert, 1 already converted, 1 kept as you changed it",
+        )
+
+    def test_short_sizes(self) -> None:
+        self.assertEqual(format_size_short(1000), "1 MB")
+        self.assertEqual(format_size_short(144 * self.MB), "144 MB")
+        self.assertEqual(format_size_short(1434 * self.MB), "1.4 GB")
+        self.assertEqual(format_size_short(192 * 1024 * self.MB), "192 GB")
 
 
 class ReportWordsTests(unittest.TestCase):
