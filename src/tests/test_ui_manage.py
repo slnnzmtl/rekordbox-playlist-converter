@@ -64,12 +64,14 @@ class OpeningTests(ManageCase):
     def test_everything_is_locked_until_it_is_open(self) -> None:
         managed = self.closed()
         app = managed.app
+        go = self.hold("load_import_edit_draft")
         app.app.send("openManage")
         app.app.send("openLibrary")
         app.app.send("startConvert")
         app.step()
         self.assertEqual(app.state["app"]["locked"], "loading")
         self.assertFalse(app.menu_item("File", "Open…").enabled)
+        go.set()
         app.settle()
         self.assertEqual(app.state["app"], {**app.state["app"], "locked": "", "screen": "manage"})
         self.assertEqual(app.host.asked, [])
@@ -77,9 +79,11 @@ class OpeningTests(ManageCase):
     def test_a_folder_that_changed_meanwhile_wins(self) -> None:
         managed = self.closed()
         app = managed.app
+        go = self.hold("load_import_edit_draft")
         app.app.send("openManage")
         app.step()
         app.app.settings.set_output_dir(self.folder / "other")
+        go.set()
         app.settle()
         self.assertFalse(app.app.manage.active)
         self.assertEqual(app.state["app"]["locked"], "")
@@ -483,9 +487,12 @@ class ClosingTests(ManageCase):
         managed = self.managed()
         app = managed.app
         app.do("removePlaylists", id=managed.playlist("Radio"))
+        go = self.hold("applied")
         app.app.send("saveManage")
         app.step()
         self.assertFalse(app.app.may_close())
+        app.step()
+        go.set()
         app.settle()
         self.assertEqual([d["kind"] for d in app.state["dialogs"]], ["close"])
         app.answer("no")

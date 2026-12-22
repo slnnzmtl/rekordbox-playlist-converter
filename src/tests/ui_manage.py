@@ -8,6 +8,7 @@ import functools
 import json
 import shutil
 import tempfile
+import threading
 import unittest
 import unittest.mock
 from collections.abc import Callable
@@ -148,6 +149,17 @@ class ManageCase(unittest.TestCase):
         )
         patch.start()
         self.addCleanup(patch.stop)
+
+    def hold(self, name: str) -> threading.Event:
+        """Let the function of this name in ui.manage wait for the event."""
+        go, function = threading.Event(), getattr(ui.manage, name)
+        patch = unittest.mock.patch.object(
+            ui.manage, name, lambda *args: go.wait(20) and function(*args)
+        )
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.addCleanup(go.set)
+        return go
 
     def closed(self, app: App | None = None, **library: Any) -> Managed:
         """The app beside a converted library, not managing it yet."""

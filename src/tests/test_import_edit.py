@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import isolated_home  # noqa: F401  (must come first)
 
+import contextlib
 import json
 import sys
 import tempfile
@@ -384,13 +385,11 @@ class RemoveTrackFromPlaylistTests(unittest.TestCase):
         first = node.find("TRACK")
         second = ET.SubElement(node, "TRACK", {"Key": "1"})
         for occurrence, left in ((2, [first, second]), (1, [first]), (0, [])):
-            remove = lambda: import_edit.remove_track_from_playlist(  # noqa: E731
-                draft, folder="", name="Alpha [WAV]", track_id="1", occurrence=occurrence
-            )
-            if occurrence == 2:
-                self.assertRaises(CliError, remove)
-            else:
-                remove()
+            missing = self.assertRaises(CliError) if occurrence == 2 else contextlib.nullcontext()
+            with missing:
+                import_edit.remove_track_from_playlist(
+                    draft, folder="", name="Alpha [WAV]", track_id="1", occurrence=occurrence
+                )
             self.assertEqual(node.findall("TRACK"), left)
 
 
