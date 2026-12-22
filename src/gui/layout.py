@@ -216,12 +216,14 @@ def make_dialog(
 
 
 def make_default_button(dlg: tk.Toplevel, button: ttk.Button) -> None:
-    """Focus *button*, mark it as the default, and let Return press it."""
+    """Focus *button* and mark it as the default: Return presses it, or the
+    button the user moved the focus to."""
     button.configure(default="active")
     button.focus_set()
 
     def press(_event: object) -> str:
-        button.invoke()
+        focused = dlg.focus_get()
+        (focused if isinstance(focused, ttk.Button) else button).invoke()
         return "break"
 
     dlg.bind("<Return>", press)

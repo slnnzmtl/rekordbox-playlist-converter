@@ -155,6 +155,18 @@ class WindowStateTests(unittest.TestCase):
         self.assertEqual(again._tracklist_sort_column, "track")
         self.assertTrue(again._tracklist_sort_reverse)
 
+    def test_a_divider_at_the_left_edge_is_kept(self) -> None:
+        save_ui_state(UiState(sash=0))
+        self.assertEqual(load_ui_state().sash, 0)
+
+    def test_a_divider_dragged_too_far_right_goes_where_a_restart_puts_it(self) -> None:
+        app = self._app(show=True)
+        app.root.geometry("900x600+0+0")
+        app.root.update()
+        width = app.browser_panes.winfo_width()
+        self._drag_sash(app, width - 60)
+        self.assertEqual(app.browser_panes.sashpos(0), width - 200)
+
     def test_a_dragged_divider_stays_when_the_window_is_resized(self) -> None:
         app = self._app(show=True)
         app.root.geometry("1000x600+0+0")

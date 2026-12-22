@@ -300,8 +300,11 @@ class ShellMixin:
             self.import_reveal_btn,
             "Show the Import XML (or its folder, before the first conversion)",
         )
+        # One row down: beside the other two it would squeeze the middle column.
+        manage = ttk.Frame(frm)
+        manage.grid(row=5, column=2, sticky="e", **pad)
         self.import_edit_btn = ttk.Button(
-            import_btns,
+            manage,
             text=constants.EDIT_BUTTON,
             command=self._enter_import_edit_mode,
         )
@@ -397,7 +400,7 @@ class ShellMixin:
             "f": lambda: self._find(),
         }
         run = {
-            key: lambda k=key, a=action: self._run_menu_action(k, a)
+            key: lambda k=key, a=action: self._run_menu_action(k, a, "menu")
             for key, action in actions.items()
         }
         self.recent_menu = build_menubar(
@@ -411,9 +414,12 @@ class ShellMixin:
             analytics_var=self.analytics_var,
             on_analytics_toggle=self._on_analytics_toggle,
         )
-        for key, action in run.items():
+        for key, action in actions.items():
             for shown in (key, key.upper()):  # upper case: Caps Lock is on
-                self.root.bind(f"<{ACCEL_MODIFIER}-{shown}>", lambda _e, a=action: a())
+                self.root.bind(
+                    f"<{ACCEL_MODIFIER}-{shown}>",
+                    lambda _e, k=key, a=action: self._run_menu_action(k, a, "key"),
+                )
         self._fill_recent_menu()
         try:
             self.root.bind_all("<Command-?>", lambda _e: self._show_usage_guide())
@@ -428,18 +434,21 @@ class ShellMixin:
             or self.root.grab_current() is not None
         )
 
-    def _run_menu_action(self, key: str, action: Callable[[], object]) -> str:
+    def _run_menu_action(self, key: str, action: Callable[[], object], via: str) -> str:
         """Run a File menu action once per key press: macOS can run the menu
         item and the key binding for the same one, even after a dialog closed."""
-        last = self._menu_action_done.get(key, float("-inf"))
-        repeated = runtime.time.monotonic() - last < constants.MENU_REPEAT_SECONDS
+        last_via, last = self._menu_action_done.get(key, (via, 0.0))
+        repeated = (
+            via != last_via
+            and runtime.time.monotonic() - last < constants.MENU_REPEAT_SECONDS
+        )
         if not (self._menu_action_running or repeated or self._menu_actions_blocked()):
             self._menu_action_running = True
             try:
                 action()
             finally:
                 self._menu_action_running = False
-                self._menu_action_done[key] = runtime.time.monotonic()
+                self._menu_action_done[key] = via, runtime.time.monotonic()
         return "break"
 
     def _find(self) -> None:
@@ -480,7 +489,7 @@ class ShellMixin:
             pass  # still right in this window
 
     def _remember_recent_xml(self, path: Path) -> None:
-        shown = str(path.absolute())
+        shown = str(path.resolve())  # as source_xml is stored
         others = [p for p in self._recent_xml if p != shown]
         self._set_recent_xml((shown, *others)[:RECENT_XML_MAX])
 
@@ -568,8 +577,7 @@ class ShellMixin:
         """File → Search for Rekordbox XML…: say it is searching and what it found."""
         if (
             self._xml_search_running
-            or self._selection_locked()
-            or self._import_edit_active()
+            or self._menu_actions_blocked()
         ):
             return
         self._xml_search_running = True
@@ -643,6 +651,9 @@ class ShellMixin:
         position = int(self.browser_panes.sashpos(0))
         if self._sash_pressed_at is not None and position != self._sash_pressed_at:
             self._user_sash = position
+            fits = self._browser_sash_target(int(self.browser_panes.winfo_width()))
+            if fits != position:
+                self.browser_panes.sashpos(0, fits)
         self._sash_pressed_at = None
 
     def _close_window(self) -> None:

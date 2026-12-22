@@ -108,6 +108,15 @@ class FileMenuTests(unittest.TestCase):
         self.app._adopt_source_xml(bad)
         self.assertEqual(self.app._recent_xml, (str(self.first),))
 
+    def test_a_file_reached_through_a_link_is_listed_once(self) -> None:
+        link = self.dir / "link"
+        try:
+            link.symlink_to(self.dir, target_is_directory=True)
+        except OSError:
+            self.skipTest("no symlinks here")
+        self.app._adopt_source_xml(link / "first.xml")
+        self.assertEqual(self.app._recent_xml, (str(self.first),))
+
     def test_choosing_a_recent_file_loads_it(self) -> None:
         self.app._adopt_source_xml(self._xml("second"))
         self._recent_menu().invoke(1)
@@ -153,6 +162,27 @@ class FileMenuTests(unittest.TestCase):
                 # macOS may run the menu item for the same key press as well.
                 self._file_menu().invoke({"o": "Open…", "r": "Refresh", "f": "Find"}[key])
                 action.assert_called_once()
+
+    def test_pressing_find_twice_quickly_reaches_the_track_search(self) -> None:
+        from gui.browser import ACCEL_MODIFIER
+
+        self.root.focus_force()
+        self.root.update()
+        with patch.object(self.app, "_find") as find:
+            for _ in range(2):
+                self.root.event_generate(f"<{ACCEL_MODIFIER}-f>")
+        self.assertEqual(find.call_count, 2)
+
+    def test_search_does_nothing_behind_a_dialog(self) -> None:
+        import tkinter as tk
+
+        dialog = tk.Toplevel(self.root)
+        self.root.update()
+        dialog.grab_set()
+        with patch("gui.runtime.find_rekordbox_xml_via_child") as search:
+            self._file_menu().invoke("Search for Rekordbox XML…")
+        search.assert_not_called()
+        self.assertFalse(self.app._xml_search_running)
 
     def test_nothing_happens_while_busy_loading_editing_or_in_a_dialog(self) -> None:
         import tkinter as tk

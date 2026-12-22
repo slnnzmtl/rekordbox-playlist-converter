@@ -203,7 +203,7 @@ USAGE_GUIDE = Guide(
                 GuideStep(
                     "Manage converted library",
                     "With an Import XML and its manifest in the output folder, "
-                    "this button appears beside Import XML. Remove playlists "
+                    "this button appears below Import XML. Remove playlists "
                     "or tracks, then Save or Cancel. Your own Rekordbox XML is "
                     "never changed.",
                 ),

@@ -131,8 +131,8 @@ class ConvertFlowMixin:
         if self._import_edit_active():
             runtime.show_centered_message(
                 self.root,
-                "Editing Import XML",
-                "Finish or cancel Import XML editing before converting.",
+                "Managing converted library",
+                "Click Save or Cancel before converting.",
             )
             return
         # The button is disabled with the reason beside it; this is the guard

@@ -741,6 +741,42 @@ class ManageLibraryModeTests(unittest.TestCase):
         self.assertEqual(len(set(wraps[-20:])), 1)
         self.assertFalse(self.root.tk.dooneevent(2))
 
+    def test_the_long_button_leaves_room_for_the_quality_controls(self) -> None:
+        app = self.app
+        app._update_import_edit_button()
+        self.root.update_idletasks()
+        self.assertTrue(app.import_edit_btn.winfo_manager())
+        frm = app.import_copy_btn.master.master
+        short = (app.import_copy_btn, app.import_reveal_btn, app.import_cancel_btn)
+        self.assertLessEqual(
+            max(
+                w.winfo_reqwidth()
+                for w in frm.grid_slaves(column=2)
+                if w.grid_info()["columnspan"] == 1
+            ),
+            sum(b.winfo_reqwidth() for b in short) + 40,
+        )
+
+    def test_return_presses_the_button_that_has_the_focus(self) -> None:
+        import tkinter as tk
+        from tkinter import ttk
+
+        from gui.layout import make_default_button
+
+        self.root.deiconify()
+        dlg = tk.Toplevel(self.root)
+        pressed: list[str] = []
+        save = ttk.Button(dlg, text="Save", command=lambda: pressed.append("save"))
+        back = ttk.Button(dlg, text="Back", command=lambda: pressed.append("back"))
+        save.pack()
+        back.pack()
+        make_default_button(dlg, save)
+        dlg.update()
+        back.focus_force()
+        dlg.update()
+        back.event_generate("<Return>")
+        self.assertEqual(pressed, ["back"])
+
     def test_buttons_follow_the_selection(self) -> None:
         self.app._enter_import_edit_mode()
         self.assertEqual(self._states(), ["disabled", "disabled", "disabled"])

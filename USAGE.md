@@ -135,7 +135,7 @@ Play one track. Confirm it is on a disk Rekordbox can read.
 
 ## 6. Manage the converted library (safe removal)
 
-When the output folder already contains `rekordbox-import.xml` and `.rekordbox-converter-manifest.json`, **Manage converted library…** appears beside the Import XML path. It browses that **generated** library; your Rekordbox source XML stays read-only. A banner across the top shows while you are in it.
+When the output folder already contains `rekordbox-import.xml` and `.rekordbox-converter-manifest.json`, **Manage converted library…** appears below the Import XML path. It browses that **generated** library; your Rekordbox source XML stays read-only. A banner across the top shows while you are in it.
 
 ![Import XML edit mode](docs/images/macos-app-v2/05-import-xml-edit.png)
 
