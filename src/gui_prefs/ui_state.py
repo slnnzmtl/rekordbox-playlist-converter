@@ -49,9 +49,8 @@ def load_ui_state(config_path: Path | None = None) -> UiState:
         and window[1] > 1
     ):
         window = None
-    sash = raw.get("sash")
-    if not (_pixels(sash) and sash > 0):
-        sash = None
+    stored = raw.get("sash")
+    sash = stored if type(stored) is int and 0 < stored <= _MAX_PIXELS else None
     column, reverse = None, False
     sort = raw.get("sort")
     if isinstance(sort, list) and len(sort) == 2:

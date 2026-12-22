@@ -14,7 +14,7 @@
   Windows and Linux), adds the folder to the selection.
 - Clicks and keys in the lists do nothing while a conversion runs or the XML
   loads, so the selection on screen always matches what is being converted;
-  **All**, **None** and **Edit** are greyed out or hidden meanwhile.
+  **All**, **None** and **Manage converted library…** are greyed out or hidden meanwhile.
 - The XML is read in the background with a "Loading XML…" state, so the
   window stays responsive with a large collection.
 - **Refresh** keeps both searches and the selection; playlists that are gone
@@ -45,6 +45,18 @@
   Max. quality is a maximum.
 - Dialogs fit on small screens; the conversion preview needs 760 px
   instead of 1100. Error text is a lighter red in dark mode.
+- The window's size and position, the divider and the track sort are kept
+  after a restart. A window that no longer fits the screen is moved or
+  shrunk, and a divider you dragged stays put when the window is resized.
+- File menu: Open… (Command-O), Open Recent, Refresh (Command-R) and Find
+  (Command-F: playlist search, again for track search). Control on Windows
+  and Linux.
+- **Edit** is now **Manage converted library…**, with a banner while it is
+  open, and buttons for Remove playlist, Remove from playlist and Move to
+  Trash beside the right-click menus.
+- Return no longer confirms moving files to Trash, discarding edits, or
+  cancelling a conversion by closing the window.
+- The Save dialog counts a file in several playlists once.
 
 ## 2.1.0
 

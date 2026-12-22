@@ -144,9 +144,20 @@ class ShellMixin:
 
         pad = {"padx": 10, "pady": 4}
         frm = ttk.Frame(self.root, padding=12)
-        frm.grid(row=0, column=0, sticky="nsew")
+        frm.grid(row=1, column=0, sticky="nsew")
         self.root.columnconfigure(0, weight=1)
-        self.root.rowconfigure(0, weight=1)
+        self.root.rowconfigure(1, weight=1)
+        self.edit_banner = tk.Frame(self.root, background=constants.EDIT_BANNER_BG)
+        self.edit_banner_label = tk.Label(
+            self.edit_banner,
+            text=constants.EDIT_BANNER,
+            background=constants.EDIT_BANNER_BG,
+            foreground=constants.EDIT_BANNER_FG,
+        )
+        self.edit_banner_label.pack(pady=8)
+        self.edit_banner.grid(row=0, column=0, sticky="ew")
+        self.edit_banner.grid_remove()
+        bind_wraplength(self.edit_banner_label, self.edit_banner, inset=32)
         frm.columnconfigure(1, weight=1)
         frm.rowconfigure(1, weight=1)
 
@@ -222,6 +233,19 @@ class ShellMixin:
         ttk.Label(list_frame, textvariable=self.selection_count_var).grid(
             row=1, column=0, sticky="w", pady=(4, 0)
         )
+        self.edit_actions = ttk.Frame(list_frame)
+        self.edit_remove_playlist_btn, self.edit_remove_track_btn, self.edit_trash_btn = (
+            ttk.Button(self.edit_actions, text=text, command=command)
+            for text, command in (
+                ("Remove playlist", self._edit_remove_selected_playlists),
+                ("Remove from playlist", self._edit_remove_selected_tracks_from_playlist),
+                ("Move to Trash", self._edit_remove_selected_tracks_from_collection),
+            )
+        )
+        for button in self.edit_actions.winfo_children():
+            button.pack(side=tk.LEFT, padx=(0, 4))
+        self.edit_actions.grid(row=2, column=0, sticky="w", pady=(4, 0))
+        self.edit_actions.grid_remove()
         self._tracklist_path_tooltip = RowHoverTooltip(
             self.tracklist_tree, self._tracklist_hover_path
         )
@@ -278,8 +302,7 @@ class ShellMixin:
         )
         self.import_edit_btn = ttk.Button(
             import_btns,
-            text="Edit",
-            width=ACTION_BUTTON_WIDTH,
+            text=constants.EDIT_BUTTON,
             command=self._enter_import_edit_mode,
         )
         self.import_save_btn = ttk.Button(
@@ -1051,7 +1074,7 @@ class ShellMixin:
             self.status_var.set(constants.LOADING_XML)
             return
         if self._import_edit_active():
-            self.status_var.set("Editing Import XML — Save or Cancel when done.")
+            self.status_var.set(constants.EDIT_STATUS)
             return
         if self._xml_search_running:
             self.status_var.set(constants.XML_SEARCHING)

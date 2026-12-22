@@ -20,6 +20,7 @@ from gui.layout import (
     bind_wraplength,
     error_foreground,
     listbox_with_yscroll,
+    make_default_button,
     make_dialog,
     message_view,
     place_dialog_over_parent,
@@ -397,9 +398,13 @@ def show_edit_confirm_dialog(
     summary: str,
     rows: list[Any],
     confirm_label: str,
+    destructive: bool,
     place_over: Callable[[tk.Toplevel], None],
 ) -> bool:
-    """Preview table of edit actions; Back cancels, confirm returns True."""
+    """Preview table of edit actions; Back cancels, confirm returns True.
+
+    With *destructive*, Back has the focus and Return goes back.
+    """
     result = False
     dlg = tk.Toplevel(parent)
     dlg.title(title)
@@ -463,12 +468,15 @@ def show_edit_confirm_dialog(
         result = True
         dlg.destroy()
 
-    ttk.Button(
+    back_btn = ttk.Button(
         btns, text="Back", command=on_back, width=ACTION_BUTTON_WIDTH
-    ).grid(row=0, column=0, sticky="w")
-    ttk.Button(
+    )
+    back_btn.grid(row=0, column=0, sticky="w")
+    confirm_btn = ttk.Button(
         btns, text=confirm_label, command=on_confirm, width=ACTION_BUTTON_WIDTH
-    ).grid(row=0, column=1, sticky="e")
+    )
+    confirm_btn.grid(row=0, column=1, sticky="e")
+    make_default_button(dlg, back_btn if destructive else confirm_btn)
     dlg.protocol("WM_DELETE_WINDOW", on_back)
     dlg.bind("<Escape>", lambda _e: on_back())
     place_over(dlg)
@@ -555,7 +563,8 @@ def show_centered_message(parent: tk.Tk, title: str, message: str) -> None:
 
 
 def ask_centered_yesno(parent: tk.Tk, title: str, message: str) -> bool:
-    """Centered Yes/No dialog (replaces macOS system askyesno)."""
+    """Centered Yes/No question before something is lost: No is the default,
+    so Return never confirms."""
     result = False
     dlg, btns = _centered_message_shell(parent, title, message)
 
@@ -570,8 +579,9 @@ def ask_centered_yesno(parent: tk.Tk, title: str, message: str) -> bool:
         dlg.destroy()
 
     ttk.Button(btns, text="Yes", command=on_yes).pack(side=tk.LEFT, padx=(0, 8))
-    ttk.Button(btns, text="No", command=on_no).pack(side=tk.LEFT)
-    dlg.bind("<Return>", lambda _e: on_yes())
+    no_btn = ttk.Button(btns, text="No", command=on_no)
+    no_btn.pack(side=tk.LEFT)
+    make_default_button(dlg, no_btn)
     dlg.bind("<Escape>", lambda _e: on_no())
     dlg.protocol("WM_DELETE_WINDOW", on_no)
     place_dialog_over_parent(dlg, parent)

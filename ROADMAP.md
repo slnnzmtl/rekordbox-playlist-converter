@@ -113,12 +113,12 @@ Bugs that silently produce wrong audio, a wrong selection, or a blocked first ru
 - [x] Done dialog as the import hand-off: numbered Rekordbox steps, "Copy
       Import XML path", failed and missing groups expanded.
 - [x] Replace the monospace Welcome/How-to text with a short stepped guide.
-- [ ] Edit mode: visible banner, rename to "Manage converted library…",
+- [x] Edit mode: visible banner, rename to "Manage converted library…",
       context-menu actions as buttons, safe default on destructive confirms.
 - [x] Import XML row: explicit Copy path and Reveal buttons.
-- [ ] Drag-and-drop XML, Open Recent, Cmd-O / Cmd-R / Cmd-F.
-- [ ] Persist window geometry, sash position, and sort column; stop
-      resetting a user-dragged sash (`src/gui/shell.py:418`).
+- [x] Open Recent, Cmd-O / Cmd-R / Cmd-F. (Drag-and-drop XML: dropped.)
+- [x] Persist window geometry, sash position, and sort column; stop
+      resetting a user-dragged sash.
 - [x] One monotonic progress bar with count, current file, and ETA; a
       "Loading XML…" state with parsing off the UI thread.
 - [x] Clamp dialogs to the screen and lower the 1100 px preview minimum

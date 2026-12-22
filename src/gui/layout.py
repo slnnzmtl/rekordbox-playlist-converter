@@ -215,6 +215,18 @@ def make_dialog(
     return dlg, frm
 
 
+def make_default_button(dlg: tk.Toplevel, button: ttk.Button) -> None:
+    """Focus *button*, mark it as the default, and let Return press it."""
+    button.configure(default="active")
+    button.focus_set()
+
+    def press(_event: object) -> str:
+        button.invoke()
+        return "break"
+
+    dlg.bind("<Return>", press)
+
+
 def message_view(
     parent: tk.Misc, text: str, *, wrap: int = 560, max_height: int | None = None
 ) -> tk.Widget:

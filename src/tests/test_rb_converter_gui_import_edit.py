@@ -23,6 +23,7 @@ from gui_tk import (
     mark_output_folder_valid,
     merge_patches,
     run_inline_thread,
+    select_playlists_now,
     startup_patches,
     tk_available,
 )
@@ -667,6 +668,177 @@ class GuiImportEditMenusTests(unittest.TestCase):
         finally:
             if tk_root is not None:
                 tk_root.destroy()
+
+
+@unittest.skipUnless(tk_available(), "_tkinter not available")
+class ManageLibraryModeTests(unittest.TestCase):
+    """Banner, action buttons and safe confirms."""
+
+    def setUp(self) -> None:
+        import tkinter as tk
+        from rb_converter_gui import ConverterApp
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.library = _seed_library(Path(tmp.name))
+        patches = app_patches(**_patches(wav_dir=self.library))
+        patches.__enter__()
+        self.addCleanup(patches.__exit__, None, None, None)
+        try:
+            self.root = tk.Tk()
+        except tk.TclError:
+            self.skipTest("display not available")
+        self.addCleanup(self.root.destroy)
+        self.root.withdraw()
+        self.app = ConverterApp(self.root, documents_accessible=False)
+        self.app.library_dir_var.set(str(self.library))
+        mark_output_folder_valid(self.app)
+
+    def _states(self) -> list[str]:
+        return [
+            str(b.cget("state"))
+            for b in (
+                self.app.edit_remove_playlist_btn,
+                self.app.edit_remove_track_btn,
+                self.app.edit_trash_btn,
+            )
+        ]
+
+    def _pick_playlist(self, name: str) -> None:
+        iid = next(i for i, m in self.app._playlist_iids.items() if m[2] == name)
+        self.app.playlist_tree.selection_set(iid)
+        select_playlists_now(self.app)
+
+    def test_banner_and_buttons_show_only_while_managing(self) -> None:
+        app = self.app
+        self.assertEqual(
+            str(app.import_edit_btn.cget("text")), "Manage converted library…"
+        )
+        self.assertFalse(app.edit_banner.winfo_manager())
+        self.assertFalse(app.edit_actions.winfo_manager())
+        app._enter_import_edit_mode()
+        self.assertTrue(app.edit_banner.winfo_manager())
+        self.assertTrue(app.edit_actions.winfo_manager())
+        self.assertIn("until you click Save", str(app.edit_banner_label.cget("text")))
+        app._cancel_import_edit()
+        self.assertFalse(app.edit_banner.winfo_manager())
+        self.assertFalse(app.edit_actions.winfo_manager())
+
+    def test_layout_settles_in_a_visible_window(self) -> None:
+        import time
+
+        self.root.deiconify()
+        self.root.geometry("560x600")
+        self.root.update()
+        self.app._enter_import_edit_mode()
+        wraps = []
+        until = time.monotonic() + 0.5
+        while time.monotonic() < until:
+            # One event at a time: update() never returns if this loops.
+            if not self.root.tk.dooneevent(2):  # TCL_DONT_WAIT
+                time.sleep(0.01)
+            wraps.append(str(self.app.edit_banner_label.cget("wraplength")))
+        self.assertEqual(len(set(wraps[-20:])), 1)
+        self.assertFalse(self.root.tk.dooneevent(2))
+
+    def test_buttons_follow_the_selection(self) -> None:
+        self.app._enter_import_edit_mode()
+        self.assertEqual(self._states(), ["disabled", "disabled", "disabled"])
+        self._pick_playlist("Night Set [WAV]")
+        self.assertEqual(self._states(), ["normal", "normal", "normal"])
+        self.app._select_no_tracks()
+        self.assertEqual(self._states(), ["normal", "disabled", "disabled"])
+
+    def test_buttons_do_what_the_menus_do(self) -> None:
+        self.app._enter_import_edit_mode()
+        self._pick_playlist("Night Set [WAV]")
+        self.app.edit_remove_track_btn.invoke()
+        self.assertTrue(self.app._import_edit_draft.dirty)
+        # The track is in no playlist now: "Unknown" can only go to Trash.
+        self._pick_playlist("Unknown")
+        self.assertEqual(self._states(), ["disabled", "disabled", "normal"])
+        self._pick_playlist("Night Set [WAV]")
+        self.app.edit_remove_playlist_btn.invoke()
+        names = [m[2] for m in self.app._playlist_iids.values()]
+        self.assertNotIn("Night Set [WAV]", names)
+
+    def test_trash_button_puts_the_track_in_the_save_preview(self) -> None:
+        from import_edit import ACTION_MOVE_TO_TRASH, preview_save
+
+        self.app._enter_import_edit_mode()
+        self._pick_playlist("Night Set [WAV]")
+        self.app.edit_trash_btn.invoke()
+        rows = preview_save(self.app._import_edit_draft)
+        self.assertIn(ACTION_MOVE_TO_TRASH, [r.action for r in rows])
+        self.assertTrue((self.library / "WAV" / "Artist - Track.wav").is_file())
+
+    def _answer_with_return(self, show):
+        """Open a modal, press Return in it, and give its focus and result."""
+        import tkinter as tk
+
+        seen: dict = {}
+
+        def press() -> None:
+            dlg = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            focused = dlg.focus_lastfor()
+            seen["focus"] = str(focused.cget("text")) if focused is not dlg else ""
+            focused.focus_force()
+            dlg.update()
+            focused.event_generate("<Return>")
+            dlg.after(200, lambda: dlg.winfo_exists() and dlg.destroy())
+
+        self.root.deiconify()
+        self.root.update()
+        self.root.after(300, press)
+        seen["result"] = show()
+        return seen
+
+    def test_return_does_not_confirm_a_yes_no_question(self) -> None:
+        from gui.dialogs import ask_centered_yesno
+
+        seen = self._answer_with_return(
+            lambda: ask_centered_yesno(self.root, "Discard changes?", "Discard?")
+        )
+        self.assertEqual(seen, {"focus": "No", "result": False})
+
+    def test_return_saves_only_when_nothing_goes_to_trash(self) -> None:
+        from gui.dialogs import show_edit_confirm_dialog
+
+        for destructive, focus in ((True, "Back"), (False, "Save")):
+            with self.subTest(destructive=destructive):
+                seen = self._answer_with_return(
+                    lambda d=destructive: show_edit_confirm_dialog(
+                        self.root, title="Save?", summary="", rows=[],
+                        confirm_label="Save", destructive=d,
+                        place_over=lambda _dlg: None,
+                    )
+                )
+                self.assertEqual(seen, {"focus": focus, "result": not destructive})
+
+    def test_saving_with_files_for_trash_is_destructive(self) -> None:
+        self.app._enter_import_edit_mode()
+        self._pick_playlist("Night Set [WAV]")
+        self.app.edit_trash_btn.invoke()
+        with patch(
+            "gui.import_edit.gui_dialogs.show_edit_confirm_dialog", return_value=False
+        ) as confirm:
+            self.app._save_import_edit()
+        self.assertIs(confirm.call_args.kwargs["destructive"], True)
+
+    def test_save_counts_a_file_in_two_playlists_once(self) -> None:
+        xml = self.library / "rekordbox-import.xml"
+        text = xml.read_text(encoding="utf-8").replace('Count="1"', 'Count="2"')
+        node = text[text.index('      <NODE Name="Night') : text.index("\n    </NODE>") + 1]
+        xml.write_text(text.replace(node, node + node.replace("Night", "Day")), "utf-8")
+        self.app._enter_import_edit_mode()
+        self._pick_playlist("Night Set [WAV]")
+        self.app.edit_trash_btn.invoke()
+        with patch(
+            "gui.import_edit.gui_dialogs.show_edit_confirm_dialog", return_value=False
+        ) as confirm:
+            self.app._save_import_edit()
+        self.assertEqual(len(confirm.call_args.kwargs["rows"]), 2)
+        self.assertIn("1 file scheduled", confirm.call_args.kwargs["summary"])
 
 
 if __name__ == "__main__":
