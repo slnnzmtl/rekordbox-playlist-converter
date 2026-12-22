@@ -169,6 +169,11 @@ class Controller(Part):
         self._notice_timer = self.loop.later(seconds, self._forget_notice)
         self.touch("notice")
 
+    def unsay(self, text: str) -> None:
+        """Take the message away, if it is still this one."""
+        if self._notice is not None and self._notice["text"] == text:
+            self._forget_notice()
+
     def _forget_notice(self) -> None:
         self._notice = None
         self.touch("notice")

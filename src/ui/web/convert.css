@@ -59,7 +59,7 @@
   .convert .target { gap: 4px; }
 }
 @media (max-height: 640px) {
-  .dialog { gap: 12px; padding: 20px 24px; }
+  .dialog { gap: 12px; --edge: 20px; padding: var(--edge) 24px; }
   .problems { min-height: 90px; }
   .order { display: none; }
 }

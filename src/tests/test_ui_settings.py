@@ -123,6 +123,17 @@ class OutputFolderTests(SettingsCase):
         self.assertEqual(load_preferences()["library_dir"], str(other))
         self.assertTrue(self.convert["enabled"])
 
+    def test_a_folder_that_cannot_be_stored_is_used_all_the_same(self) -> None:
+        self.start()
+        other = self.folder / "other"
+        other.mkdir()
+        self.host.answers = [other]
+        with patch("ui.prefs.save_preferences", side_effect=OSError("read-only")):
+            self.app.do("changeOutput")
+        self.assertEqual(self.app.state["notice"]["text"], "Couldn’t save preferences")
+        self.assertEqual(self.convert["output"], str(other))
+        self.assertTrue(self.convert["enabled"])
+
     def test_no_choice_changes_nothing(self) -> None:
         self.start()
         self.host.answers = [None]
@@ -212,6 +223,14 @@ class OutputFolderTests(SettingsCase):
         self.assertEqual(self.app.state["notice"]["text"], "Path copied")
         self.app.do("revealImport")
         self.assertEqual(self.host.revealed, [self.output / "rekordbox-import.xml"])
+
+    def test_the_copied_path_is_whole_where_the_window_shortens_it(self) -> None:
+        self.start()
+        self.app.app.settings.set_output_dir(Path.home() / "converted")
+        self.app.settle()
+        self.assertEqual(self.convert["importFile"], "~/converted/rekordbox-import.xml")
+        self.app.do("copyImportPath")
+        self.assertEqual(self.host.copied, [str(Path.home() / "converted" / "rekordbox-import.xml")])
 
     def test_nothing_to_show_before_the_folder_exists(self) -> None:
         self.start()

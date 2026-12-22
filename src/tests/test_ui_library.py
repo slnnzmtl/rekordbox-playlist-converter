@@ -160,6 +160,15 @@ class ReloadTests(TickingCase):
             self.assertEqual((lists.playlists(), lists.tracks()), shown)
         lists.app.settle()
 
+    def test_a_track_ticked_again_makes_the_playlist_whole_again(self) -> None:
+        lists = self.lists(library_xml(TRACKS, [("A", [1, 2])]))
+        lists.tick("A")
+        lists.tick_track("A", "Ember")
+        lists.tick_track("A", "Ember")
+        lists.write(library_xml(TRACKS, [("A", [1, 2, 3])]))
+        lists.app.do("reloadLibrary")
+        self.assertEqual(lists.ticked(), {"A": ("1", "2", "3")})
+
     def test_new_tracks_of_a_whole_playlist_are_ticked_too(self) -> None:
         mp3 = track(5, "Lossy", path=MUSIC / "lossy.mp3")  # never listed, so it does not count
         lists = self.lists(library_xml([*TRACKS, mp3], [("A", [1, 5]), ("B", [1, 2])]))
@@ -190,6 +199,11 @@ class ReloadTests(TickingCase):
         lists.app.settle()
         self.assertEqual(lists.state["playlists"]["query"], "peak")
         self.assertEqual(lists.state["tracks"]["query"], "")
+        lists.app.app.library.load(lists.path)
+        lists.app.app.library.search_tracks("ember")
+        lists.app.settle()
+        self.assertEqual(lists.state["playlists"]["query"], "")
+        self.assertEqual(lists.state["tracks"]["query"], "ember")
 
 
 class PlaylistListTests(TickingCase):
@@ -340,6 +354,12 @@ class TrackListTests(TickingCase):
         self.assertEqual([r["rating"] for r in rows], [5, 2, 0])
         self.assertEqual(rows[1]["path"], str(MUSIC / "b side.aiff"))
 
+    def test_a_rating_that_is_no_number_is_none(self) -> None:
+        for rating, stars in (("lots", 0), ("", 0), ("-51", 0), ("999", 5)):
+            lists = self.lists(library_xml([track(1, "Ember", Rating=rating)], [("Radio", [1])]))
+            lists.tick("Radio")
+            self.assertEqual([r["rating"] for r in lists.state["trackRows"].values()], [stars])
+
     def test_missing_files_are_marked_and_say_so(self) -> None:
         with tempfile.NamedTemporaryFile(suffix=".flac", delete=False) as here:
             self.addCleanup(os.unlink, here.name)
@@ -427,13 +447,16 @@ class SortTests(TickingCase):
 class FileTests(TickingCase):
     """What is read from the files, in the background."""
 
-    def two_files(self) -> Lists:
+    def two_files(self, deep: int = 96000, shallow: int = 44100) -> Lists:
         lists = self.lists()
         folder = lists.path.parent
         for name, bits in (("Deep", 24), ("Shallow", 16)):
             (folder / f"{name}.flac").write_bytes(_flac_with_bit_depth(bits))
         lists.load(library_xml(
-            [track(1, "Deep", path=folder / "Deep.flac", SampleRate=96000), track(2, "Shallow", path=folder / "Shallow.flac")],
+            [
+                track(1, "Deep", path=folder / "Deep.flac", SampleRate=deep),
+                track(2, "Shallow", path=folder / "Shallow.flac", SampleRate=shallow),
+            ],
             [("Crate", [1, 2]), ("Again", [1])],
         ))
         return lists
@@ -443,7 +466,7 @@ class FileTests(TickingCase):
         return [rows[id]["source"] for g in lists.state["tracks"]["order"] for id in lists.state["groups"][g]["rows"]]
 
     def test_bit_depths_come_later_and_sort_again(self) -> None:
-        lists = self.two_files()
+        lists = self.two_files(deep=44100, shallow=96000)
         lists.app.do("sortTracks", column="source")
         lists.app.app.send("tickPlaylist", {"id": lists.playlist("Crate")})
         with unittest.mock.patch.object(lists.app.app, "work") as work:
@@ -453,7 +476,7 @@ class FileTests(TickingCase):
         job, done = work.call_args.args
         lists.app.app.work(job, done)
         lists.app.settle()
-        self.assertEqual(self.sources(lists), ["FLAC · 16-bit · 44.1 kHz", "FLAC · 24-bit · 96 kHz"])
+        self.assertEqual(self.sources(lists), ["FLAC · 16-bit · 96 kHz", "FLAC · 24-bit · 44.1 kHz"])
         self.assertFalse(lists.state["tracks"]["scanning"])
 
     def test_a_file_is_read_once_for_all_playlists_until_a_reload(self) -> None:
