@@ -8,9 +8,14 @@ from __future__ import annotations
 
 import os
 import shutil
+import sys
 import tempfile
 from atexit import register
 from pathlib import Path
+
+# Playwright keeps its browsers in the real home folder.
+_caches = "Library/Caches" if sys.platform == "darwin" else ".cache"
+os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(Path.home() / _caches / "ms-playwright"))
 
 HOME = Path(tempfile.mkdtemp(prefix="rb-tests-home-")).resolve()
 (HOME / "Documents").mkdir()
