@@ -227,7 +227,8 @@ class Conversion(Part):
 
     def _mark(self, places: Sequence[Place], status: RowStatus) -> None:
         for pair, key in places:
-            self._statuses[self.app.library.row_id(pair, key)] = status
+            if row := self.app.library.row_id(pair, key):
+                self._statuses[row] = status
 
     def _item_started(self, run: _Run, tracks: Tracks, number: int) -> None:
         if run.progress.started(number):

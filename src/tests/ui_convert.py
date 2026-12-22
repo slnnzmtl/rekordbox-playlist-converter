@@ -44,7 +44,10 @@ def demo_selection(xml: Path) -> dict[Pair, tuple[str, ...]]:
 def open_library(app: App, xml: Path, ticked: Mapping[Pair, tuple[str, ...]] | str) -> None:
     """Show *xml* with these tracks ticked, or with this reason why none is."""
     library = app.app.library
-    library.path, library.root = xml, load_dj_playlists(xml)
+    library.load(xml)
+    app.settle()
+    if library.root is None:  # library.py cannot load yet
+        library.path, library.root = xml, load_dj_playlists(xml)
     tick(app, ticked)
 
 
