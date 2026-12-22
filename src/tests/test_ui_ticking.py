@@ -308,7 +308,7 @@ class Guards(TickingCase):
         with unittest.mock.patch.object(lists.app.host, "push", lambda p: (sent.append(p), push(p))):
             lists.tick_track("Big", "Song 7")
         self.assertEqual(len(sent), 1)
-        self.assertEqual(set(sent[0].get("set", {})), {"tracks"})
+        self.assertEqual(set(sent[0].get("set", {})), {"tracks", "convert"})
         self.assertEqual(set(sent[0]["merge"]), {"playlistTicks", "groupTicks", "trackTicks"})
         self.assertEqual(sent[0]["merge"]["trackTicks"], {lists.track("Big", "Song 7"): None})
 

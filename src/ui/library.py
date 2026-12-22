@@ -144,9 +144,6 @@ class Library(Part):
             {node.pair: tuple(t.key for t in tracks) for node, tracks in chosen},
         )
 
-    def limits_changed(self) -> None:
-        """The highest bit depth or sample rate in Settings is another one."""
-
     def row_id(self, pair: Pair, key: str) -> str:
         """The TrackRow id of a track in a playlist, for "statuses". Only good
         for the library that is loaded now; "" when it has no such track."""

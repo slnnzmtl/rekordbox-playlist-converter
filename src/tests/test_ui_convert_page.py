@@ -35,6 +35,17 @@ CUT = """(root) => {
   return bad;
 }"""
 
+# Points inside the dialog on top where something else is in front of it.
+ON_TOP = """() => {
+  const box = document.querySelector('#dialogs .dialog'), r = box.getBoundingClientRect(), bad = [];
+  for (let x = r.left + 15; x < r.right - 15; x += 20)
+    for (let y = r.top + 15; y < r.bottom - 15; y += 10) {
+      const el = document.elementFromPoint(x, y);
+      if (!box.contains(el) && !document.getElementById('notice').contains(el)) bad.push(el.textContent.slice(0, 40));
+    }
+  return bad;
+}"""
+
 
 class ConvertPageCase(DemoCase, PageTestCase):
     app: PageApp
@@ -254,6 +265,7 @@ class ReportTests(ConvertPageCase):
         self.app.settle()
         self.assertEqual(len(self.host.copied), 1)
         self.assertEqual(self.app.text("#notice"), "Path copied")
+        self.assertEqual(self.app.page.evaluate(ON_TOP), [], "nothing shines through")
         self.press_button("Done")
         self.assertIsNone(self.app.dialog)
 

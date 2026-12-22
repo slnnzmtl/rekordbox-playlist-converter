@@ -642,8 +642,10 @@ class StatisticsTests(DemoCase):
 
 
 class HelperTests(DemoCase):
-    def test_the_demo_selection_has_every_playlist(self) -> None:
-        self.assertEqual(len(demo_selection(self.xml)), 5)
+    def test_the_demo_selection_is_what_ticking_everything_gives(self) -> None:
+        chosen = self.app.app.library.selection()
+        assert not isinstance(chosen, str)
+        self.assertEqual(dict(chosen.keys), demo_selection(self.xml))
 
 
 if __name__ == "__main__":

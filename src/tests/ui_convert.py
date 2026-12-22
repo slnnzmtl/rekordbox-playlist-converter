@@ -43,15 +43,13 @@ def demo_selection(xml: Path) -> dict[Pair, tuple[str, ...]]:
 
 def open_library(app: App, xml: Path, ticked: Mapping[Pair, tuple[str, ...]] | str) -> None:
     """Show *xml* with these tracks ticked, or with this reason why none is."""
-    library = app.app.library
-    library.load(xml)
+    app.app.library.load(xml)
     app.settle()
-    if library.root is None:  # library.py cannot load yet
-        library.path, library.root = xml, load_dj_playlists(xml)
     tick(app, ticked)
 
 
 def tick(app: App, ticked: Mapping[Pair, tuple[str, ...]] | str) -> None:
+    """As if exactly these were ticked in the lists."""
     chosen = ticked if isinstance(ticked, str) else Selection(tuple(ticked), dict(ticked))
     app.app.library.selection = lambda: chosen  # type: ignore[method-assign]
     app.app.touch("app", "library", "convert")
@@ -159,7 +157,9 @@ class DemoCase(ConvertCase):
         self.app.start()
         self.app.app.settings.set_output_dir(self.output)
         self.everything = demo_selection(self.xml)
-        open_library(self.app, self.xml, self.everything)
+        self.app.app.library.load(self.xml)
+        self.app.settle()
+        self.app.do("tickAllPlaylists")
 
     def convert(self) -> None:
         """Click Convert, agree to the preview, wait for the report."""
