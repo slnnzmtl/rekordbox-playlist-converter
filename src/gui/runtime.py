@@ -27,9 +27,11 @@ from gui_prefs import (
     find_rekordbox_xml_via_child,
     import_xml_path,
     load_preferences,
+    load_ui_state,
     probe_path_via_child,
     resolve_startup_paths,
     save_preferences,
+    save_ui_state,
 )
 from analytics import (
     disable_analytics,
@@ -119,6 +121,8 @@ __all__ = [
     "default_config_path",
     "load_preferences",
     "save_preferences",
+    "load_ui_state",
+    "save_ui_state",
     "enable_analytics",
     "disable_analytics",
     "flush_pending",

@@ -46,6 +46,21 @@ def fit_window_geometry(
     return f"{w}x{h}+{x}+{y}"
 
 
+def restored_window_geometry(
+    window: tuple[int, int, int, int], bounds: tuple[int, int, int, int]
+) -> str:
+    """Saved width, height, x and y, made to fit the display (left, top, right,
+    bottom); a window whose middle lies outside that display is centred on it."""
+    width, height, x, y = window
+    left, top, right, bottom = bounds
+    if not (left <= x + width // 2 < right and top <= y + height // 2 < bottom):
+        return fit_window_geometry(width, height, *bounds)
+    width, height = min(width, right - left), min(height, bottom - top)
+    x = max(left, min(x, right - width))
+    y = max(top, min(y, bottom - height))
+    return f"{width}x{height}+{x}+{y}"
+
+
 def center_over_window_geometry(
     parent_x: int,
     parent_y: int,

@@ -398,7 +398,7 @@ class ImportEditMixin:
             return
         if not self._confirm_discard_if_editing():
             return
-        self.root.destroy()
+        self._close_window()
 
     def _on_import_edit_escape(self, _event: object = None) -> str | None:
         if not self._import_edit_active():
@@ -410,5 +410,5 @@ class ImportEditMixin:
         if not self._close_after_cancel or self._busy:
             return False
         self._close_after_cancel = False
-        self.root.destroy()
+        self._close_window()
         return True

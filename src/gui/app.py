@@ -17,9 +17,15 @@ from gui import constants
 from gui import runtime
 from gui.convert_flow import ConvertFlowMixin
 from gui.import_edit import ImportEditMixin
-from gui.layout import SearchPlaceholder, active_display_bounds, fit_window_geometry
+from gui.layout import (
+    SearchPlaceholder,
+    active_display_bounds,
+    fit_window_geometry,
+    restored_window_geometry,
+)
 from gui.playlists import PlaylistsMixin
 from gui.shell import ShellMixin
+from gui.tracklist import TRACKLIST_VALUE_COLUMNS
 from gui.types import PlaylistEntry, TrackLeafRef
 from version import __version__
 
@@ -38,7 +44,13 @@ class ConverterApp(ImportEditMixin, ConvertFlowMixin, PlaylistsMixin, ShellMixin
         root.title(f"Simple Rekordbox Converter {__version__}")
         root.minsize(560, 480)
         bounds = active_display_bounds()
-        if bounds is not None:
+        ui_state = runtime.load_ui_state()
+        self._window_before = ui_state.window
+        self._recent_xml = ui_state.recent_xml
+        if ui_state.window is not None:
+            screen = bounds or (0, 0, root.winfo_screenwidth(), root.winfo_screenheight())
+            root.geometry(restored_window_geometry(ui_state.window, screen))
+        elif bounds is not None:
             root.geometry(fit_window_geometry(1120, 720, *bounds))
         else:
             root.geometry("1120x720")
@@ -140,8 +152,12 @@ class ConverterApp(ImportEditMixin, ConvertFlowMixin, PlaylistsMixin, ShellMixin
         self._preview_probe_thread: runtime.threading.Thread | None = None
         self._preview_scan_active = False
         self._browser_panes_width: int | None = None
-        self._tracklist_sort_column: str | None = None
-        self._tracklist_sort_reverse = False
+        # Where the user dragged the divider to; None follows the width.
+        self._user_sash = ui_state.sash
+        self._sash_pressed_at: int | None = None
+        known = ui_state.sort_column in TRACKLIST_VALUE_COLUMNS
+        self._tracklist_sort_column = ui_state.sort_column if known else None
+        self._tracklist_sort_reverse = known and ui_state.sort_reverse
         self._playlist_search_after_id: str | None = None
         self._track_search_after_id: str | None = None
         self._wav_dir_validate_after_id: str | None = None

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import queue
+import re
 import sys
 import tkinter as tk
 from pathlib import Path
@@ -37,7 +38,7 @@ from gui.layout import (
 )
 from gui.startup_probe import StartupProbeResult, run_startup_probe
 from gui.types import PlaylistNodeKind
-from gui_prefs import default_output_paths
+from gui_prefs import UiState, default_output_paths
 from update_check import ReleaseInfo, UpdateCheckResult
 from usage_guide import USAGE_GUIDE, WELCOME_GUIDE
 from version import __version__
@@ -172,6 +173,8 @@ class ShellMixin:
         panes.grid(row=0, column=0, sticky="nsew")
         self.browser_panes = panes
         panes.bind("<Configure>", self._on_browser_panes_configure, add="+")
+        panes.bind("<ButtonPress-1>", self._on_browser_sash_press, add="+")
+        panes.bind("<ButtonRelease-1>", self._on_browser_sash_release, add="+")
 
         self.selection_buttons: list[ttk.Button] = []
         left, self.search_entry, self.playlist_tree = build_playlist_pane(
@@ -513,7 +516,42 @@ class ShellMixin:
             on_closed=on_closed,
         )
 
+    def _on_browser_sash_press(self, _event: object = None) -> None:
+        self._sash_pressed_at = int(self.browser_panes.sashpos(0))
+
+    def _on_browser_sash_release(self, _event: object = None) -> None:
+        position = int(self.browser_panes.sashpos(0))
+        if self._sash_pressed_at is not None and position != self._sash_pressed_at:
+            self._user_sash = position
+        self._sash_pressed_at = None
+
+    def _close_window(self) -> None:
+        """Every way of closing ends here: remember the layout, then go."""
+        try:
+            runtime.save_ui_state(self._current_ui_state())
+        except OSError:
+            pass  # the layout is not worth keeping the window open for
+        self.root.destroy()
+
+    def _current_ui_state(self) -> UiState:
+        window = self._window_before
+        found = re.fullmatch(r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)", self.root.geometry())
+        full_screen = sys.platform == "darwin" and bool(
+            self.root.attributes("-fullscreen")
+        )
+        if found and int(found[1]) > 1 and not full_screen:
+            window = (int(found[1]), int(found[2]), int(found[3]), int(found[4]))
+        return UiState(
+            window=window,
+            sash=self._user_sash,
+            sort_column=self._tracklist_sort_column,
+            sort_reverse=self._tracklist_sort_reverse,
+            recent_xml=self._recent_xml,
+        )
+
     def _browser_sash_target(self, width: int) -> int:
+        if self._user_sash is not None:
+            return min(self._user_sash, max(width - 200, 1))
         return min(
             round(width * constants.BROWSER_PLAYLIST_SASH_RATIO),
             constants.BROWSER_PLAYLIST_MAX_WIDTH,

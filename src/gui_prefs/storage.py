@@ -68,7 +68,7 @@ def parse_install_id(value: object) -> str | None:
         return None
 
 
-def _read_raw(path: Path) -> dict[str, Any]:
+def read_stored(path: Path) -> dict[str, Any]:
     if not path.is_file():
         return {}
     try:
@@ -82,7 +82,7 @@ def _read_raw(path: Path) -> dict[str, Any]:
     return raw
 
 
-def _read_for_update(path: Path) -> dict[str, Any] | None:
+def read_for_update(path: Path) -> dict[str, Any] | None:
     """Stored object to update, or None when a newer app version wrote it.
 
     An unparseable file is moved aside, not overwritten.
@@ -104,7 +104,7 @@ def _read_for_update(path: Path) -> dict[str, Any] | None:
 
 def load_preferences(config_path: Path | None = None) -> dict[str, str]:
     path = config_path or default_config_path()
-    raw = _read_raw(path)
+    raw = read_stored(path)
     if not raw:
         return {}
     result: dict[str, str] = {}
@@ -146,7 +146,7 @@ def save_preferences(
 ) -> None:
     """Update the stored settings; raise OSError when they cannot be saved."""
     path = config_path or default_config_path()
-    raw = _read_for_update(path)
+    raw = read_for_update(path)
     if raw is None:
         raise NewerPreferencesError
     existing = load_preferences(config_path=path)
@@ -201,6 +201,11 @@ def save_preferences(
     elif existing.get("install_id"):
         payload["install_id"] = existing["install_id"]
 
+    write_stored(path, payload)
+
+
+def write_stored(path: Path, payload: dict[str, Any]) -> None:
+    """Replace the file in one step; raise OSError when that fails."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(
         dir=path.parent, prefix=".preferences-", suffix=".tmp"
