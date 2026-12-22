@@ -378,6 +378,22 @@ class RemoveTrackFromPlaylistTests(unittest.TestCase):
         self.assertTrue((library / "WAV" / "Artist - Track.wav").is_file())
 
 
+    def test_the_right_one_of_two_equal_lines_goes(self) -> None:
+        draft = import_edit.load_import_edit_draft(self._library_with_shared_track())
+        node = next(n for _k, _f, name, n in iter_playlist_nodes(draft.root) if name == "Alpha [WAV]")
+        first = node.find("TRACK")
+        second = ET.SubElement(node, "TRACK", {"Key": "1"})
+        for occurrence, left in ((2, [first, second]), (1, [first]), (0, [])):
+            remove = lambda: import_edit.remove_track_from_playlist(  # noqa: E731
+                draft, folder="", name="Alpha [WAV]", track_id="1", occurrence=occurrence
+            )
+            if occurrence == 2:
+                self.assertRaises(CliError, remove)
+            else:
+                remove()
+            self.assertEqual(node.findall("TRACK"), left)
+
+
 class RemovePlaylistTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()

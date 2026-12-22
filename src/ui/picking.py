@@ -60,14 +60,21 @@ class Picking(Listing):
         gone = self._gone()
         return [t for t in tracks if t.id not in gone]
 
+    # The buttons say what is in view.
+
+    def search_playlists(self, query: str) -> None:
+        super().search_playlists(query)
+        self.app.touch("manage")
+
     def search_tracks(self, query: str) -> None:
         super().search_tracks(query)
-        self.app.touch("manage")  # it counts what is in view
+        self.app.touch("manage")
 
     # --- what a button acts on ----------------------------------------------------
 
     def open_playlists(self) -> list[Node]:
-        return self._chosen()
+        """Without those that a search hides."""
+        return [n for n in self._match() if n.kind == "playlist" and n in self.ticks]
 
     def picked(self) -> list[str]:
         """Ticked rows, without those that a search hides."""

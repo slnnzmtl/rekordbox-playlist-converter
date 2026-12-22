@@ -152,6 +152,19 @@ class SelectingTests(ManageCase):
         managed.app.do("searchTracks", query="amber")
         self.assertEqual(self.buttons(managed), [True, False, False])
 
+    def test_playlists_hidden_by_a_search_are_left_alone(self) -> None:
+        managed = self.managed()
+        managed.open("Radio", "Peak")
+        self.assertEqual(managed.bar["removePlaylist"], "Remove 2 playlists…")
+        managed.app.do("searchPlaylists", query="radio")
+        self.assertEqual(managed.bar["removePlaylist"], "Remove this playlist…")
+        managed.app.do("removePlaylists")
+        managed.app.do("searchPlaylists", query="zzz")
+        self.assertFalse(managed.bar["canRemovePlaylist"])
+        managed.app.do("searchPlaylists", query="")
+        self.assertIn("  x Peak", managed.playlists())
+        self.assertIn("x Radio [Removed on save, 1 file to the Trash]", managed.playlists())
+
     def test_a_playlist_that_is_closed_forgets_what_was_selected(self) -> None:
         managed = self.managed()
         managed.open("Radio")
