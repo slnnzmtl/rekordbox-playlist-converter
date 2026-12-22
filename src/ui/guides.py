@@ -5,8 +5,34 @@ They name the buttons and menu items of the window, so they change with it.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from update_check import GITHUB_OWNER, GITHUB_REPO
-from usage_guide import Guide, GuideSection, GuideStep
+
+
+@dataclass(frozen=True)
+class GuideStep:
+    """One step: a short bold title and its text. No title: a paragraph."""
+
+    title: str
+    body: str = ""
+
+
+@dataclass(frozen=True)
+class GuideSection:
+    heading: str
+    steps: tuple[GuideStep, ...]
+    numbered: bool = True
+
+
+@dataclass(frozen=True)
+class Guide:
+    title: str
+    intro: str
+    sections: tuple[GuideSection, ...]
+    footer: str = ""
+    links: tuple[tuple[str, str], ...] = ()  # text and address
+
 
 WELCOME = Guide(
     title="Welcome to Simple Rekordbox Converter",

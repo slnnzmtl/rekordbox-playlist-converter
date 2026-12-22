@@ -2,7 +2,7 @@
 """Build macOS-style rounded assets from assets/rpc-logo-white.png.
 
 Insets artwork to Apple's 824/1024 icon grid, applies an Apple-like squircle
-mask, writes the 256px Tk icon, and builds assets/app.icns (iconutil on macOS,
+mask, and builds assets/app.icns (iconutil on macOS,
 handmade PNG+ARGB ICNS elsewhere).
 """
 
@@ -18,8 +18,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "assets" / "rpc-logo-white.png"
 DEST = ROOT / "assets" / "app.icns"
-WINDOW_ICON = ROOT / "assets" / "rpc-logo-white-256.png"
-WINDOW_ICON_SIZE = 256
 
 # Superellipse exponent used by modern macOS / iOS app icons.
 _SQUIRCLE_N = 5.0
@@ -332,9 +330,6 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
-        _png_at_size(SRC, WINDOW_ICON, WINDOW_ICON_SIZE)
-        print(f"Wrote {WINDOW_ICON} ({WINDOW_ICON.stat().st_size} bytes)")
-
         if shutil.which("iconutil") is not None:
             iconset = tmp_path / "app.iconset"
             iconset.mkdir()

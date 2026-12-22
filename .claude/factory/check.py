@@ -23,7 +23,6 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,10 +36,9 @@ def _ffmpeg_major() -> int:
     return int(found.group(1)) if found else 0
 
 
-# setup.sh provides Tk, a display and ffmpeg, so a test that skips for lack of
-# one is a failure. The window tests turn every TclError into such a skip, also
-# one that the app itself caused.
-NEEDED = re.compile(r"tkinter|TclError|display|ffmpeg|window was not mapped|playwright")
+# setup.sh provides ffmpeg and a browser, so a test that skips for lack of one is
+# a failure.
+NEEDED = re.compile(r"ffmpeg|playwright|browser", re.I)
 
 # test id -> (when it is known to fail, why). Only for a red this machine
 # causes and CI does not have; anything else gets fixed, not listed.
@@ -64,18 +62,7 @@ def git(*args: str, cwd: Path = ROOT) -> str:
 
 def worker(names: list[str], out: Path) -> None:
     """Run test names in this process and write the result as JSON."""
-    import gc
     import unittest
-
-    class Result(unittest.TextTestResult):
-        def startTest(self, test):
-            gc.collect()
-            super().startTest(test)
-
-    # Python may collect garbage on any thread, and Tcl aborts the process when
-    # a leftover window is freed on another thread than its own. So collect only
-    # here, between tests, on the main thread.
-    gc.disable()
 
     sys.path[:0] = [str(TESTS.resolve()), str(SRC.resolve())]
     import isolated_home  # noqa: F401  a home folder of its own, before anything else
@@ -85,7 +72,7 @@ def worker(names: list[str], out: Path) -> None:
     import rb_playlist_to_wav  # noqa: F401
 
     suite = unittest.defaultTestLoader.loadTestsFromNames(names)
-    result = unittest.TextTestRunner(verbosity=1, resultclass=Result).run(suite)
+    result = unittest.TextTestRunner(verbosity=1).run(suite)
 
     def rows(pairs, kind):
         # A subtest reports under its parent test's id.
@@ -110,33 +97,9 @@ def worker(names: list[str], out: Path) -> None:
     out.write_text(json.dumps({"ran": result.testsRun, "passed": passed, "bad": bad, "skipped": skipped}))
 
 
-@contextmanager
-def display():
-    """Environment with a screen of its own on Linux; the real one elsewhere."""
-    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
-    if not sys.platform.startswith("linux"):
-        yield env
-        return
-    if not shutil.which("Xvfb"):
-        raise SystemExit("Xvfb is missing: run .claude/factory/setup.sh")
-    server = subprocess.Popen(
-        ["Xvfb", "-displayfd", "1", "-screen", "0", "1400x1000x24", "-nolisten", "tcp"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        text=True,
-    )
-    try:
-        number = server.stdout.readline().strip()
-        if not number:
-            raise SystemExit("Xvfb did not start")
-        yield {**env, "DISPLAY": f":{number}"}
-    finally:
-        server.terminate()
-        server.wait()
-
-
 def run_tests(names: list[str], cwd: Path = ROOT) -> dict:
-    with display() as env, tempfile.TemporaryDirectory() as tmp:
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "result.json"
         cmd = [sys.executable, str(Path(__file__).resolve()), "--worker", str(out), *names]
         try:
@@ -174,20 +137,6 @@ def shards(count: int) -> list[list[str]]:
     return [g for g in groups if g]
 
 
-def require_tk() -> None:
-    """Without a working Tk the window tests skip and the run still looks green."""
-    with display() as env:
-        done = subprocess.run(
-            [sys.executable, "-c", "import tkinter; tkinter.Tk().destroy()"],
-            env=env, capture_output=True, text=True,
-        )
-    if done.returncode:
-        last = (done.stderr.strip().splitlines() or ["no error text"])[-1]
-        raise SystemExit(
-            f"FAIL: no window can open ({last}). Run .claude/factory/setup.sh and use .venv/bin/python."
-        )
-
-
 def show(result: dict, limit: int = 12) -> None:
     for bad in result["bad"][:limit]:
         print(f"\n{bad['kind']}: {bad['id']}\n{bad['text'][-1500:]}")
@@ -206,14 +155,11 @@ def _reason(traceback: str) -> str:
 
 
 def full() -> int:
-    require_tk()
-
     def state() -> str:
         return git("rev-parse", "HEAD") + (" dirty" if git("status", "--porcelain") else "")
 
     before, started = state(), time.monotonic()
-    # On a Mac the windows share one screen and take focus from each other.
-    count = min(4, os.cpu_count() or 1) if sys.platform.startswith("linux") else 1
+    count = min(4, os.cpu_count() or 1)
 
     def lint(*cmd: str) -> tuple[int, str]:
         done = subprocess.run([sys.executable, "-m", *cmd], cwd=ROOT, capture_output=True, text=True)
@@ -260,7 +206,6 @@ def full() -> int:
 
 
 def only(names: list[str]) -> int:
-    require_tk()
     result = run_tests(names)
     show(result)
     skipped = "".join(f"\n  skipped {s['id']}: {s['why']}" for s in result["skipped"])
@@ -270,7 +215,6 @@ def only(names: list[str]) -> int:
 
 
 def red(names: list[str]) -> int:
-    require_tk()
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp) / "master"
         git("worktree", "add", "--quiet", "--detach", str(base), "origin/master")

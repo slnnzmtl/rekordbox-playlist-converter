@@ -15,7 +15,6 @@ from gui_prefs import load_preferences
 from ui.desktop import DesktopHost
 from ui.guides import USAGE
 from ui.menu import Item, Menu
-from usage_guide import guide_as_text
 
 STATISTICS = ("Help", "Send Anonymous Usage Statistics")
 FILE = ("Open…", "Reload", "Find", "Search for Rekordbox XML…")
@@ -111,7 +110,10 @@ class MenuTests(StartCase):
         self.assertFalse(self.config.exists())
 
     def test_menu_names_in_the_guide_are_in_the_menu(self) -> None:
-        guide = guide_as_text(USAGE)
+        guide = " ".join(
+            text for section in USAGE.sections for step in section.steps
+            for text in (step.title, step.body)
+        )
         for title in ("Open…", "Reload", "Search for Rekordbox XML…"):
             self.assertIn(f"File → {title}", guide)
         for title in ("Check for Updates…", "Send Anonymous Usage Statistics"):

@@ -5,10 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from ui.guides import STATISTICS_OFFER, STATISTICS_PRIVACY, USAGE, WELCOME
+from ui.guides import STATISTICS_OFFER, STATISTICS_PRIVACY, USAGE, WELCOME, Guide
 from ui.part import Part, action
 from update_check import ReleaseInfo, UpdateCheckResult
-from usage_guide import Guide
 from version import __version__
 
 

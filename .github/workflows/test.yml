@@ -49,10 +49,6 @@ jobs:
       - name: Install ffmpeg (macOS)
         if: runner.os == 'macOS'
         run: brew install ffmpeg
-      - name: Check that windows can open
-        # Without a display the window tests skip; on macOS they must run.
-        if: runner.os == 'macOS'
-        run: python -c "import tkinter; print('Tk', tkinter.Tk().tk.call('info', 'patchlevel'))"
       - name: Install the browser for the page tests
         # WebKit is the engine that macOS shows the window with.
         run: |

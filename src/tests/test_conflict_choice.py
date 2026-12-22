@@ -19,7 +19,6 @@ for _path in (_TESTS.parent, _TESTS):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from gui_tk import tk_available
 from test_batch_resilience import _HAS_FFMPEG, LibraryCase
 
 import convert.encode as convert_encode
@@ -29,9 +28,7 @@ import rb_playlist_to_wav as cli
 from convert.models import conversion_exit_code
 from convert.prepare import prepare_batch
 from convert.preview import (
-    conflict_indexes,
     preview_block_message,
-    preview_dialog_footer,
     resolve_conflicts,
 )
 from convert.rerun import recorded_snapshot_matches
@@ -209,90 +206,12 @@ class ConflictChoiceTests(LibraryCase):
             self.assertEqual(dest.read_bytes(), mine)
         self.assertEqual(self._actions(self._plan(["One"])), ["reuse"])
 
-    def test_preview_buttons_apply_to_the_selected_conflicts(self) -> None:
-        if not tk_available():
-            self.skipTest("_tkinter not available")
-        import tkinter as tk
-        from tkinter import ttk
-
-        from gui.dialogs import show_conversion_preview_dialog
-
-        for dest in self._convert(["One", "Two"]):
-            _tone(dest, freq=880)
-        _tone(self.root / "three.flac")
-        self.locations["Three"] = encode_location(self.root / "three.flac")
-        prepared = self._plan(["Three", "One", "Two"])
-        preview = prepared.preview
-        info, block = preview_dialog_footer(preview, self.library)
-        picked: list[tuple[list[int], str]] = []
-
-        def on_resolve(indexes, choice):
-            picked.append((indexes, choice))
-            resolve_conflicts(prepared, choice, indexes)
-            return preview.items, *preview_dialog_footer(preview, self.library)
-
-        try:
-            root = tk.Tk()
-        except tk.TclError:
-            self.skipTest("display not available")
-        self.addCleanup(root.destroy)
-
-        def pump() -> None:
-            root.after(60, root.quit)
-            root.mainloop()
-
-        dlg = show_conversion_preview_dialog(
-            root, summary="", items=preview.items, action_labels={},
-            bit_depth_labels={}, sample_rate_labels={}, info_message=info,
-            block_message=block, on_back=dlg_noop, on_convert=dlg_noop,
-            place_over=lambda _dlg: None,
-            conflicts=conflict_indexes(preview), on_resolve=on_resolve,
-        )
-        pump()
-        widgets = [dlg]
-        for widget in widgets:
-            widgets.extend(widget.winfo_children())
-        (table,) = [w for w in widgets if isinstance(w, ttk.Treeview)]
-        buttons = {
-            str(w.cget("text")): w for w in widgets if isinstance(w, ttk.Button)
-        }
-
-        def click(text: str) -> None:
-            button = buttons[text]
-            at = {"x": button.winfo_width() // 2, "y": button.winfo_height() // 2}
-            button.event_generate("<Enter>", **at)
-            button.event_generate("<ButtonPress-1>", **at)
-            button.event_generate("<ButtonRelease-1>", **at)
-            pump()
-
-        def shown() -> list[str]:
-            return [table.set(i, "action") for i in table.get_children()]
-
-        self.assertEqual(table.selection(), ("1", "2"))
-        self.assertEqual(str(buttons["Convert"].cget("state")), "disabled")
-        click("Keep my file")
-        self.assertEqual(shown(), ["Convert", "Keep my file", "Keep my file"])
-        self.assertEqual(str(buttons["Convert"].cget("state")), "normal")
-        table.selection_set("0", "2")
-        pump()
-        click("Overwrite")  # row 0 is not a conflict and must not be touched
-        self.assertEqual(picked[-1], ([2], "overwrite"))
-        self.assertEqual(shown(), ["Convert", "Keep my file", "Overwrite"])
-        table.selection_set("0")
-        pump()
-        self.assertEqual(str(buttons["Overwrite"].cget("state")), "disabled")
-
-
-def dlg_noop() -> None:
-    pass
-
 
 class AiffConflictTests(ConflictChoiceTests):
     """The same promises for AIFF, whose tags are written into the file."""
 
     fmt = "aiff"
     test_cli_names_the_option_and_applies_it = None
-    test_preview_buttons_apply_to_the_selected_conflicts = None
     test_overwrite_uses_the_source_not_the_edited_audio = None
 
     def test_new_rekordbox_tags_do_not_touch_a_kept_file(self) -> None:

@@ -407,7 +407,7 @@ def report_failure(*, surface: str, reason: str, config_path=None) -> None:
     except OSError:
         return
     if surface != "cli":
-        # The GUI reports from the Tk main thread: never wait on the network.
+        # The GUI reports from the thread that runs the window: never wait on the network.
         _start_flush(path)
         return
     # Sync flush: CLI can exit immediately after a failed job and would kill a

@@ -73,12 +73,6 @@ if not ffmpeg_license.is_file():
 datas.append((str(ffmpeg_license), "third_party/ffmpeg"))
 datas.append((str(root / "third_party" / "python" / "NOTICES.txt"), "third_party/python"))
 
-for logo_name in ("rpc-logo-white.png", "rpc-logo-white-256.png"):
-    logo_png = root / "assets" / logo_name
-    if not logo_png.is_file():
-        raise SystemExit(f"Missing {logo_png}")
-    datas.append((str(logo_png), "assets"))
-
 web = src / "ui" / "web"
 for part in sorted(web.iterdir()):
     datas.append((str(part), "ui/web"))

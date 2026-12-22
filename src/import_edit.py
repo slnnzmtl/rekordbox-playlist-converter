@@ -1,4 +1,4 @@
-"""Provisional Import XML + converter-manifest edit draft (domain, no Tk)."""
+"""Provisional Import XML + converter-manifest edit draft (no window code)."""
 
 from __future__ import annotations
 

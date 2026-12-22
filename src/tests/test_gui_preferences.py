@@ -14,7 +14,7 @@ _SRC = Path(__file__).resolve().parents[1]
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-from rb_converter_gui import DEFAULT_OUTPUT, DEFAULT_WAV_DIR
+from convert.plan import DEFAULT_OUTPUT, DEFAULT_WAV_DIR
 
 
 class LoadPreferencesTests(unittest.TestCase):
