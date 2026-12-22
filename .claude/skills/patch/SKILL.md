@@ -1,8 +1,7 @@
 ---
 name: patch
-description: Fix a known bug or make a small change, from fresh master to a reviewed pull request.
+description: 'Patch this app: fix a bug whose cause or place is known, or make a small change, ending in a reviewed pull request. Use when the user asks for such a fix or change ("fix the counter", "rename this button"), or says to go ahead with one you described. A symptom with an unknown cause is debug; new behaviour is feature.'
 argument-hint: "<what is wrong, or what to change>"
-disable-model-invocation: true
 ---
 
 A **patch** is one small change whose cause or place is already known. Read `.claude/factory/PIPELINE.md` and follow it, on a `fix/` branch, with this for Brief and Build.

@@ -39,7 +39,8 @@ Do not commit `dist/`, `build/`, `vendor/`, or `.venv/` (they are gitignored).
 
 Four commands in `.claude/skills/` take a task from the latest `master` to an
 open pull request with its test results, an independent review and the fixes.
-None of them merges.
+None of them merges. Type the command, or ask in your own words ("fix …",
+"build …") and Claude starts the one that fits.
 
 | Command | For |
 | --- | --- |

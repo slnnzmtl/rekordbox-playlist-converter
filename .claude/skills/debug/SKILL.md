@@ -1,8 +1,7 @@
 ---
 name: debug
-description: Find the cause of a symptom and prove it, then fix it in a reviewed pull request.
+description: 'Debug this app: find and prove the cause of a symptom, then fix it in a reviewed pull request. Use when the user reports something broken, wrong, slow or crashing without a known cause, and wants it solved. A question about how something works is not a report.'
 argument-hint: "<what you saw, and when>"
-disable-model-invocation: true
 ---
 
 **Debug** starts from a symptom. No source file changes until the cause is proven. Read `.claude/factory/PIPELINE.md` and follow it, on a `fix/` branch, with this between Start and Build.

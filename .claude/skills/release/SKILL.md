@@ -1,8 +1,7 @@
 ---
 name: release
-description: Ship a version. Run it once for the release pull request, and again after merging to publish.
+description: 'Release a version of this app: version bump and changelog pull request, macOS package, publishing. Use when the user asks to bump the version, build or package the app for release, or publish it.'
 argument-hint: "[version]"
-disable-model-invocation: true
 ---
 
 A **release** has three parts: *Prepare* ends at a pull request, *Package* builds the app from it on a Mac for the user to try, and *Publish* starts once it is merged.

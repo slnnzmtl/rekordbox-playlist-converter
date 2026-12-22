@@ -1,8 +1,7 @@
 ---
 name: feature
-description: Build a roadmap item or a new idea, from an agreed brief to one or more reviewed pull requests.
+description: 'Build a feature for this app: from a brief the user agrees to, to reviewed pull requests. Use when the user asks to build or continue a roadmap item, new behaviour, or a redesign. Discussing or planning ideas alone does not need it.'
 argument-hint: "<roadmap item or idea>"
-disable-model-invocation: true
 ---
 
 A **feature** changes what the app does, so the user agrees to the brief before you build. Read `.claude/factory/PIPELINE.md` and follow it, on a `feat/` branch, with this for Brief and Build.
