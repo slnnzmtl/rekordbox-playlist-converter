@@ -1,0 +1,35 @@
+---
+name: release
+description: Ship a version. Run it once for the release pull request, and again after merging to publish.
+argument-hint: "[version]"
+disable-model-invocation: true
+---
+
+A **release** is two runs: *Prepare* ends at a pull request, *Publish* starts once it is merged. Building the app needs a Mac.
+
+Find where you are: `git fetch origin master --tags`, then compare `src/version.py` on `origin/master` with the newest tag. Same version: *Prepare*. Newer than the tag: *Publish*. A release pull request still open: say what it waits for.
+
+## Prepare
+
+Read `.claude/factory/PIPELINE.md` and follow it, on `release/<version>`, with this for Brief and Build.
+
+**Brief.** List what changed since the last tag. Take the version from the user, or propose one: patch for fixes only, minor for new behaviour, major when an older version can't open the new libraries or a workflow breaks. Name open pull requests that will miss it, and ask whether to wait. Criteria: the version is the same everywhere, the changelog covers every change users notice, and an upgrade from the last release keeps working.
+
+**Build.**
+- Find the old version with `git grep -nF <old>` and update every place that means "this version": code, tests, guides and download links. Leave history alone (changelog entries, recorded test runs, "screenshots are from …").
+- Turn "Unreleased" in `CHANGELOG.md` into the version, with an opening paragraph on what it means for the user and whether existing libraries keep working. Compare it with the commits since the tag.
+- The reviewer reviews everything since the last tag, `git diff <tag>...<commit>`, not only this branch. Say so when you start it.
+
+**After the pull request**, on a Mac: `.claude/factory/package.sh <version>` in the release checkout. Give the user the app's path and the checks only a person can do: convert a few real tracks and listen, and import the result into Rekordbox. In a cloud session, tell them to run `/release` on the Mac for this.
+
+The download links point at the new version, so they are dead between merging and publishing. Tell the user to merge once they have tried the app, and then to run `/release` again.
+
+## Publish
+
+1. The packaged commit must be what is on master: `git diff --quiet <packaged commit> origin/master`. `package.sh` prints that commit and keeps it in `commit.txt` beside the zip. When they differ, or there is no zip, check out `origin/master` in a new worktree and package that.
+2. Write the notes in a temporary file, in the shape of the last release (`gh release view`): the summary, the download name, what to know before upgrading, the changes, links to the changelog and usage guide at the tag, and the zip's SHA-256.
+3. Show the user the notes, the commit, CI's state on it, and what nobody has tested. **Wait for "publish".** The app offers this version to everyone from then on.
+4. `gh release create v<version> <zip> --target <full sha of origin/master> --title v<version> --notes-file <file>`.
+5. Check it: the uploaded file's digest equals the local SHA-256, the tag is on that commit, the release is the latest, and every download link in `README.md` and `USAGE.md` answers.
+
+Report the link and what is still untested. Offer to remove the release worktree and branch.
