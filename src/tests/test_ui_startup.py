@@ -12,7 +12,6 @@ import subprocess
 import tempfile
 import threading
 import unittest
-import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
 
@@ -39,28 +38,6 @@ XML = '<DJ_PLAYLISTS Version="1.0.0"><COLLECTION Entries="0"/><PLAYLISTS><NODE T
 NEW = UpdateCheckResult.update_available(
     ReleaseInfo("99.0", "v99.0", "https://github.com/x/releases/tag/v99.0", "Faster lists")
 )
-
-
-def fake_loading(app: App) -> None:
-    """Stands in for Library.load; delete it once library.py has the real one."""
-    library, turn = app.app.library, [0]
-
-    def load(path, done=None):
-        turn[0] += 1
-        mine = turn[0]
-        library.path, library.root, library.loading = path, None, True
-        app.app.touch("app", "library")
-
-        def finished(root):
-            if mine == turn[0]:
-                library.root, library.loading = root, False
-                app.app.touch("app", "library")
-                if done is not None:
-                    done()
-
-        app.app.work(lambda: ET.parse(path).getroot(), finished, lambda _error: finished(None))
-
-    library.load = load
 
 
 class StartCase(unittest.TestCase):
@@ -91,7 +68,6 @@ class StartCase(unittest.TestCase):
             save_preferences(**{"output_format": "wav", **saved})
         app = App()
         app.app.prefs.first_launch = first
-        fake_loading(app)
         return app
 
     def gate(self, app: App) -> threading.Event:

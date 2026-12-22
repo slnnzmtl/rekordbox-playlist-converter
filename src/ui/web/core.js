@@ -12,7 +12,7 @@ const ui = (() => {
   const state = {
     app: null, library: null, playlists: null, tracks: null, convert: null, run: null,
     manage: null, dialogs: [], notice: null,
-    playlistTicks: {}, groups: {}, groupTicks: {}, trackTicks: {}, statuses: {}, marks: {},
+    playlistTicks: {}, groups: {}, groupTicks: {}, trackRows: {}, trackTicks: {}, statuses: {}, marks: {},
   };
   const views = [];
   const commands = {};
@@ -34,6 +34,7 @@ const ui = (() => {
     const el = SVG_TAGS.has(v.tag) ? document.createElementNS(SVG, v.tag) : document.createElement(v.tag);
     el.$props = {};
     update(el, v);
+    if (v.props.mount) v.props.mount(el);  // once, for something that fills it itself
     return el;
   }
 
@@ -43,7 +44,7 @@ const ui = (() => {
   }
 
   function setProp(el, name, value) {
-    if (name === "key") return;
+    if (name === "key" || name === "mount") return;
     if (name.startsWith("on")) {
       const type = name.slice(2).toLowerCase();
       el.$on = el.$on || {};
@@ -165,6 +166,7 @@ const ui = (() => {
    * spec: el (class "list"), height(item), render(item, isCursor) -> h() with a
    * key, onKey(event, item, index) -> true when it handled the key.
    * The cursor is the row the keyboard is on; it stays on its key.
+   * What el already holds stays above the rows, like a sticky row of heads.
    */
   class List {
     constructor(spec) {
@@ -181,14 +183,21 @@ const ui = (() => {
       new ResizeObserver(() => this.paint()).observe(spec.el);
     }
 
+    /** Show other items. What is in view stays where it is, unless at the top. */
     set(items) {
+      const { el } = this.spec;
       const was = this.items[this.cursor];
+      const above = el.scrollTop > 0 ? this.indexAt(el.scrollTop) : -1;
+      const top = this.items[above];
+      const cut = el.scrollTop - this.tops[Math.max(0, above)];
       this.items = items;
       this.tops = [0];
       for (const item of items) this.tops.push(this.tops[this.tops.length - 1] + this.spec.height(item));
       const at = was ? items.findIndex((i) => i.id === was.id) : -1;
       this.cursor = at >= 0 ? at : Math.max(0, Math.min(this.cursor, items.length - 1));
       this.rows.style.height = this.tops[items.length] + "px";
+      const stays = top ? items.findIndex((i) => i.id === top.id) : -1;
+      if (stays >= 0) el.scrollTop = this.tops[stays] + cut;
       this.paint();
     }
 
@@ -225,16 +234,21 @@ const ui = (() => {
     rowId(i) { return `${this.spec.el.id}-${i}`; }
 
     move(to) {
-      const { el } = this.spec;
       this.cursor = Math.max(0, Math.min(to, this.items.length - 1));
-      const top = this.tops[this.cursor];
-      const bottom = this.tops[this.cursor + 1] || 0;
-      if (top < el.scrollTop) el.scrollTop = top;
-      else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
+      this.reveal(this.cursor);
       this.paint();
     }
 
+    /** Scroll a row into view, no further than needed. */
+    reveal(i) {
+      const { el } = this.spec;
+      const room = el.clientHeight - this.rows.offsetTop;
+      if (this.tops[i] < el.scrollTop) el.scrollTop = this.tops[i];
+      else if (this.tops[i + 1] > el.scrollTop + room) el.scrollTop = this.tops[i + 1] - room;
+    }
+
     key(e) {
+      if (e.target !== this.spec.el) return;  // a button in the heads has its own keys
       if (e.metaKey || e.ctrlKey || e.altKey || !this.items.length) return;
       const page = Math.max(1, Math.floor(this.spec.el.clientHeight / 34) - 1);
       const steps = { ArrowUp: -1, ArrowDown: 1, PageUp: -page, PageDown: page };

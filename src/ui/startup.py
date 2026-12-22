@@ -16,7 +16,7 @@ from gui_prefs import default_output_paths, load_preferences, resolve_startup_pa
 from rekordbox_xml import path_is_under_documents
 from ui.geometry import Frame
 from ui.menu import Item, Menu
-from ui.part import Part, action
+from ui.part import Part
 from ui.text import tidy
 
 
@@ -162,9 +162,6 @@ class Startup(Part):
                 ),
             ),
         )
-
-    @action("reloadLibrary")
-    def reload_library(self) -> None: ...
 
 
 def _folder_before_probe(saved: dict[str, str]) -> Path:

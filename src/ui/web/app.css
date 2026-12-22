@@ -56,7 +56,7 @@ h1, h2, p { margin: 0; }
 
 /* --- text --- */
 .step { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.number { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; border-radius: 9px; background: var(--raised); color: var(--text); font-size: 11px; font-weight: 600; letter-spacing: 0; }
+.number { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; border-radius: 9px; background: var(--line); color: var(--text); font-size: 11px; font-weight: 600; letter-spacing: 0; }
 .big { font-size: 15px; font-weight: 600; }
 .strong { font-weight: 600; }
 .muted { color: var(--muted); font-size: 12px; }

@@ -55,26 +55,30 @@ class Playlists(TypedDict):
     query: str
     rows: list[PlaylistRow]  # in order, without those in closed folders
     hint: str  # instead of rows
+    summary: str  # "3 of 11"
+    width: int | None  # of the list in pixels; None is the default
 
 
 class TrackRow(TypedDict):
-    id: str  # unique in the whole list
+    """A line of a playlist. Its id is unique in the whole list."""
+
     n: int  # place in the playlist, from 1
     title: str
     source: str  # "FLAC · 24-bit · 48 kHz"
     note: str  # second line, "Will be reduced to 16-bit · 44.1 kHz"
     rating: int  # 0-5
     path: str  # tooltip
-    missing: bool
+    missing: bool  # the file is not there, the note says so
+    twin: str  # id of an earlier row with the same track; that one has the status
 
 
 class TrackGroup(TypedDict):
-    """One ticked playlist and its tracks."""
+    """One ticked playlist and which of its tracks to show."""
 
     name: str
     count: str  # "16 tracks"
     open: bool
-    rows: list[TrackRow]
+    rows: list[str]  # keys of "trackRows", in order
 
 
 class Tracks(TypedDict):
@@ -83,7 +87,7 @@ class Tracks(TypedDict):
     sort: str  # "" is playlist order, else "track", "source" or "rating"
     reverse: bool
     hint: str  # instead of groups
-    summary: str  # "159 tracks in 11 playlists selected"
+    summary: str  # "159 selected. Untick any track you want to leave out."
     scanning: bool
 
 
@@ -169,6 +173,9 @@ MAPS: dict[str, Any] = {
     "playlistTicks": Tick,  # by PlaylistRow id
     "groups": TrackGroup,  # by Tracks.order
     "groupTicks": Tick,  # by the same key
+    # By TrackRow id: every row shown since the library was loaded, so that
+    # search, sort and ticks only send ids.
+    "trackRows": TrackRow,
     "trackTicks": Tick,  # by TrackRow id
     "statuses": RowStatus,  # by TrackRow id, while and after converting
     "marks": Mark,  # by TrackRow id, only in manage

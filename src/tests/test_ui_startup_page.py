@@ -8,7 +8,7 @@ import isolated_home  # noqa: F401  (must come first)
 import unittest
 from pathlib import Path
 
-from test_ui_startup import StartCase, fake_loading
+from test_ui_startup import StartCase
 from ui_app import PageApp, PageTestCase
 
 from gui_prefs import load_preferences
@@ -135,7 +135,6 @@ class StartupPageTests(PageTestCase, StartCase):
 
     def test_chooser_by_keyboard_and_by_double_click(self) -> None:
         app = self.open()
-        fake_loading(app)
         app.start()
         paths = [self.xml(name) for name in "abc"]
         row = "label:has-text('{}.xml')".format
