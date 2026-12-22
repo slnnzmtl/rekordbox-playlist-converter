@@ -84,6 +84,21 @@ class PageTests(PageTestCase):
         self.assertEqual(answers, ["no"])
         self.assertEqual(app.page.evaluate("document.activeElement.id"), "long")
 
+    def test_tab_goes_through_the_window_and_around(self) -> None:
+        app = self.open().start()
+        app.page.evaluate(
+            """() => ui.draw(document.getElementById("middle"), [
+              h("button", {}, "one"), h("button", {disabled: true}, "off"),
+              h("input", {class: "field", "aria-label": "two"}), h("button", {tabindex: -1}, "skip"),
+              h("button", {}, "three")])"""
+        )
+        seen = []
+        name = "document.activeElement.ariaLabel || document.activeElement.textContent"
+        for key in ("Tab", "Tab", "Tab", "Tab", "Shift+Tab", "Shift+Tab"):
+            app.press(key)
+            seen.append(app.page.evaluate(name))
+        self.assertEqual(seen, ["one", "two", "three", "one", "three", "two"])
+
     def test_return_presses_the_default_button(self) -> None:
         app = self.open().start()
         app.app.dialogs.message("Done", "All fine.")

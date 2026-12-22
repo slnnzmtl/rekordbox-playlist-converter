@@ -319,14 +319,27 @@ const ui = (() => {
     else if (e.key === "Enter" && !e.target.closest("button, select")) {
       const button = box.querySelector("[data-default]:not(:disabled)");
       if (button) button.click();
-    } else if (e.key === "Tab") {
-      const all = [...box.querySelectorAll("button, input, select, [tabindex='0']")].filter((el) => !el.disabled && el.offsetParent);
-      const edge = e.shiftKey ? all[0] : all[all.length - 1];
-      if (all.length && document.activeElement !== edge && document.activeElement !== box) return;
-      if (all.length) (e.shiftKey ? all[all.length - 1] : all[0]).focus();
     } else return;
     e.preventDefault();
     e.stopPropagation();
+  }
+
+  /** Tab, done here because on a Mac it skips buttons by default. Stays inside
+   * the dialog on top. Things that a list handles have tabindex -1. */
+  function moveFocus(e) {
+    if (e.key !== "Tab" || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+    e.preventDefault();
+    const scope = document.getElementById("dialogs").lastElementChild || document.getElementById("window");
+    const all = [...scope.querySelectorAll("button, input, select, [tabindex]")]
+      .filter((el) => !el.disabled && el.tabIndex >= 0 && el.offsetParent);
+    if (!all.length) return;
+    // Where the focus is now need not be in the list, so compare places.
+    const here = document.activeElement;
+    const after = all.filter((el) => here.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const before = all.filter((el) => here.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING);
+    const next = e.shiftKey ? before[before.length - 1] || all[all.length - 1] : after[0] || all[0];
+    next.focus();
+    if (next.select) next.select();
   }
 
   dialog("message", {
@@ -349,6 +362,7 @@ const ui = (() => {
   function start() {
     views.push({ needs: ["dialogs"], run: drawDialogs });
     view("notice", ["notice"], (s) => s.notice && h("span", { class: "tone-" + s.notice.tone }, s.notice.text));
+    addEventListener("keydown", moveFocus);
     addEventListener("contextmenu", (e) => { if (!e.defaultPrevented) e.preventDefault(); });
     send("ready");
   }
