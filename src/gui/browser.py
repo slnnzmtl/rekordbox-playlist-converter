@@ -25,14 +25,31 @@ QUALITY_HELPER_TEXT = "A maximum: 16-bit stays 16-bit, 44.1 kHz stays 44.1 kHz."
 def build_menubar(
     root: tk.Tk,
     *,
+    on_open: Callable[[], None],
+    on_refresh: Callable[[], None],
+    on_find: Callable[[], None],
     on_search_xml: Callable[[], None],
     on_usage: Callable[[], None],
     on_updates: Callable[[], None],
     analytics_var: tk.BooleanVar,
     on_analytics_toggle: Callable[[], None],
 ) -> tk.Menu:
+    """Attach the menu bar; returns the empty Open Recent menu to fill."""
     menubar = tk.Menu(root)
     file_menu = tk.Menu(menubar, tearoff=0)
+    file_menu.add_command(
+        label="Open…", command=on_open, accelerator=f"{ACCEL_MODIFIER}-O"
+    )
+    recent_menu = tk.Menu(file_menu, tearoff=0)
+    file_menu.add_cascade(label="Open Recent", menu=recent_menu)
+    file_menu.add_command(
+        label="Refresh", command=on_refresh, accelerator=f"{ACCEL_MODIFIER}-R"
+    )
+    file_menu.add_separator()
+    file_menu.add_command(
+        label="Find", command=on_find, accelerator=f"{ACCEL_MODIFIER}-F"
+    )
+    file_menu.add_separator()
     file_menu.add_command(
         label="Search for Rekordbox XML…",
         command=on_search_xml,
@@ -56,7 +73,7 @@ def build_menubar(
     )
     menubar.add_cascade(label="Help", menu=help_menu)
     root.config(menu=menubar)
-    return menubar
+    return recent_menu
 
 
 # Command on macOS, Control elsewhere: the modifier for Select All.

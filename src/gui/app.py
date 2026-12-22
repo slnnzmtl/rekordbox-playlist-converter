@@ -102,6 +102,8 @@ class ConverterApp(ImportEditMixin, ConvertFlowMixin, PlaylistsMixin, ShellMixin
         self._confirm_prepared: PreparedConversion | None = None
         self._overall_progress: OverallProgress | None = None
         self._xml_search_running = False
+        self._menu_action_running = False
+        self._menu_action_done: dict[str, float] = {}
         self._xml_search_from: tuple[str, int] | None = None
         self._preview_dialog: tk.Toplevel | None = None
         self._usage_window: tk.Toplevel | None = None
