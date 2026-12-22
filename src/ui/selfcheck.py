@@ -78,11 +78,25 @@ class SelfCheck:
         self.problems.append(what)
         return False
 
+    def _started(self) -> bool:
+        """Close what a start can open: Welcome, a new version, several XMLs."""
+        app = self.app
+        if app.dialogs.any_open:
+            self._js(
+                "document.querySelector('.welcome') ? document.querySelector('[data-default]').click() : "
+                "ui.state.dialogs.forEach((d) => ui.send('dialogAnswer', {id: d.id, answer: 'cancel'}))"
+            )
+            return False
+        return app.startup.begun and not app.jobs
+
     def _run(self) -> None:
         from ui import mac
 
         if not self._wait("the page never said it is ready", lambda: self.app._page_ready):
             return
+        if not self._wait("the app never finished starting", self._started):
+            return
+        time.sleep(0.5)  # the menu bar is enabled again a moment later
         heading = "(document.querySelector('#top h2') || {}).textContent || ''"
         if not self._wait("the page drew nothing", lambda: self._js(heading)):
             return

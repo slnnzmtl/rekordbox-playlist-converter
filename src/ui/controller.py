@@ -8,12 +8,14 @@ from collections.abc import Callable
 from typing import Any, TypeVar
 
 from ui.dialogs import Dialogs
+from ui.help import Help
 from ui.host import Host
 from ui.library import Library
 from ui.conversion import Conversion
 from ui.loop import Loop, Timer
 from ui.manage import Manage
 from ui.messages import MAPS, SECTIONS, App, Notice, Patch, Tone, map_changes
+from ui.opening import Opening
 from ui.part import Part, action
 from ui.prefs import Prefs
 from ui.settings import Settings
@@ -47,10 +49,12 @@ class Controller(Part):
         self.library = Library(self)
         self.conversion = Conversion(self)
         self.manage = Manage(self)
+        self.opening = Opening(self)
+        self.help = Help(self)
         self.startup = Startup(self)
         self.parts: tuple[Part, ...] = (
             self, self.dialogs, self.prefs, self.settings, self.library,
-            self.conversion, self.manage, self.startup,
+            self.conversion, self.manage, self.opening, self.help, self.startup,
         )
         self._actions: dict[str, Callable[..., object]] = {}
         self._builders: dict[str, Callable[[], Any]] = {}
@@ -108,6 +112,7 @@ class Controller(Part):
     def flush(self) -> None:
         if not self._page_ready or not self._dirty:
             return
+        self.startup.changed()
         dirty, self._dirty = self._dirty, set()
         patch: Patch = {}
         for name in (n for n in self._builders if n in dirty):
