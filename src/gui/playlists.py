@@ -194,6 +194,7 @@ class PlaylistsMixin:
         path = Path(xml_s).expanduser() if xml_s else None
         if path is not None and not path.is_file():
             self._xml_load_error = f"XML not found: {path}"
+            self._failed_xml_path = path
         if path is None or self._xml_load_error:
             self._set_xml_loading(False)
             self._refresh_tracklist_preview()
@@ -230,6 +231,8 @@ class PlaylistsMixin:
             return
         if isinstance(outcome, BaseException):
             self._xml_load_error = str(outcome)
+            self._failed_xml_path = path
+            self._sync_convert_button()
             self._refresh_tracklist_preview()
         else:
             self._source_root = outcome
@@ -676,6 +679,7 @@ class PlaylistsMixin:
                 tracks, playlists, loaded=self._active_view_root() is not None
             )
         )
+        self._sync_convert_button()
 
     def _show_tracklist_hint(self, text: str) -> None:
         """Text over the empty tracklist; an empty string removes it."""

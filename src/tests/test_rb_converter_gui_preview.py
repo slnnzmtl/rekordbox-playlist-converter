@@ -580,7 +580,8 @@ class ConversionPreviewDialogTests(unittest.TestCase):
 
     def test_preview_shows_size_info_when_space_ok(self) -> None:
         """Given enough free space and audio to write: When preview opens:
-        Then a neutral size info line is shown and Convert stays enabled."""
+        Then the summary says what is needed and free, and Convert stays
+        enabled."""
         if not tk_available():
             self.skipTest("_tkinter not available")
 
@@ -678,8 +679,9 @@ class ConversionPreviewDialogTests(unittest.TestCase):
 
                 dlg = find_toplevel(root, "Conversion preview")
                 self.assertIsNotNone(dlg)
-                info = find_label_with_text(dlg, "needed after conversion")
-                self.assertIsNotNone(info)
+                summary = find_label_with_text(dlg, "needed, 10 MB free")
+                self.assertIsNotNone(summary)
+                self.assertIn("to convert", str(summary.cget("text")))
                 convert_btn = find_convert_btn(dlg)
                 self.assertIsNotNone(convert_btn)
                 self.assertEqual(str(convert_btn.cget("state")), "normal")
@@ -800,7 +802,7 @@ class ConversionPreviewDialogTests(unittest.TestCase):
                 table = find_treeview(dlg)
                 self.assertIsNotNone(table)
                 rows = [table.item(iid, "text") for iid in table.get_children("")]
-                self.assertIn("gone.flac", rows)
+                self.assertIn("⚠ gone.flac", rows)
                 convert_btn = find_convert_btn(dlg)
                 self.assertIsNotNone(convert_btn)
                 self.assertEqual(str(convert_btn.cget("state")), "disabled")

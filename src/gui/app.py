@@ -6,6 +6,7 @@ import queue
 import tkinter as tk
 from pathlib import Path
 
+from convert.progress import OverallProgress
 from convert.models import PreparedConversion
 from convert.quality import (
     coerce_bit_depth,
@@ -44,6 +45,7 @@ class ConverterApp(ImportEditMixin, ConvertFlowMixin, PlaylistsMixin, ShellMixin
         self.logo_image = self._apply_window_icon()
 
         self.xml_var = tk.StringVar()
+        self.convert_reason_var = tk.StringVar()
         self.library_dir_var = tk.StringVar()
         self.output_var = tk.StringVar()
         # Start with home fallback so the window can appear before Documents TCC.
@@ -86,6 +88,9 @@ class ConverterApp(ImportEditMixin, ConvertFlowMixin, PlaylistsMixin, ShellMixin
         self._cancel_event = runtime.threading.Event()
         self._prepared_conversion: PreparedConversion | None = None
         self._confirm_prepared: PreparedConversion | None = None
+        self._overall_progress: OverallProgress | None = None
+        self._xml_search_running = False
+        self._xml_search_from: tuple[str, int] | None = None
         self._preview_dialog: tk.Toplevel | None = None
         self._usage_window: tk.Toplevel | None = None
         self._update_modal_shown = False
@@ -94,10 +99,12 @@ class ConverterApp(ImportEditMixin, ConvertFlowMixin, PlaylistsMixin, ShellMixin
         self._progress_anim_id: str | None = None
         self._cancelled_clear_id: str | None = None
         self._copy_status_clear_id: str | None = None
+        self._status_before_copy = ""
         self._documents_accessible = False
         self._source_root = None
         self._loaded_xml_path: Path | None = None
         self._xml_load_error = ""
+        self._failed_xml_path: Path | None = None
         # (folder, shown name) -> real name, for same-named playlists in a folder
         self._ambiguous_playlists: dict[tuple[str, str], str] = {}
         self._view_root = None
@@ -164,6 +171,7 @@ class ConverterApp(ImportEditMixin, ConvertFlowMixin, PlaylistsMixin, ShellMixin
             "write",
             lambda *_: self._on_wav_dir_changed(),
         )
+        self.xml_var.trace_add("write", lambda *_: self._sync_convert_button())
         if not self.search_var.get():
             self._playlist_search.show()
         if not self.track_search_var.get():

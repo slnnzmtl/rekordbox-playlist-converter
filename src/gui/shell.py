@@ -31,6 +31,7 @@ from gui.layout import (
     HoverTooltip,
     RowHoverTooltip,
     bind_wraplength,
+    error_foreground,
     path_row,
     place_dialog_over_parent,
 )
@@ -234,7 +235,7 @@ class ShellMixin:
         self.wav_dir_error_label = ttk.Label(
             frm,
             textvariable=self.wav_dir_error_var,
-            foreground="#a40000",
+            foreground=error_foreground(frm),
         )
         bind_wraplength(self.wav_dir_error_label, frm, inset=24)
         # Row 3 is used only while validation has a message (grid_remove otherwise).
@@ -254,6 +255,22 @@ class ShellMixin:
             "<Button-1>", self._copy_import_xml_path, add="+"
         )
         HoverTooltip(self.import_xml_entry, "Click to copy the Import XML path")
+        self.import_copy_btn = ttk.Button(
+            import_btns,
+            text="Copy path",
+            command=self._copy_import_xml_path,
+        )
+        self.import_copy_btn.pack(side=tk.LEFT)
+        self.import_reveal_btn = ttk.Button(
+            import_btns,
+            text="Reveal",
+            command=self._reveal_import_xml,
+        )
+        self.import_reveal_btn.pack(side=tk.LEFT, padx=(4, 8))
+        HoverTooltip(
+            self.import_reveal_btn,
+            "Show the Import XML (or its folder, before the first conversion)",
+        )
         self.import_edit_btn = ttk.Button(
             import_btns,
             text="Edit",
@@ -278,6 +295,7 @@ class ShellMixin:
         self.import_save_btn.pack_forget()
         self.import_cancel_btn.pack_forget()
         self.import_edit_btn.pack_forget()
+        self._sync_import_reveal_button()
         self.playlist_tree.bind(
             "<Button-3>", self._on_playlist_context_menu, add="+"
         )
@@ -325,11 +343,17 @@ class ShellMixin:
             on_sample_rate=self._on_sample_rate_selected,
         )
 
-        self.progress, self.convert_btn, self.cancel_btn = build_progress_convert_row(
+        (
+            self.progress,
+            self.convert_btn,
+            self.cancel_btn,
+            self.convert_reason_label,
+        ) = build_progress_convert_row(
             frm,
             pad=pad,
             on_convert=self._start_convert,
             on_cancel=self._request_cancel,
+            reason_var=self.convert_reason_var,
         )
         build_status_row(
             frm,
@@ -418,25 +442,64 @@ class ShellMixin:
         self._start_update_check(manual=False)
 
     def _search_rekordbox_xml(self) -> None:
-        if self._busy:
+        """File → Search for Rekordbox XML…: say it is searching and what it found."""
+        if (
+            self._xml_search_running
+            or self._selection_locked()
+            or self._import_edit_active()
+        ):
             return
+        self._xml_search_running = True
+        self._xml_search_from = (self.xml_var.get(), self._xml_load_gen)
+        self._cancel_copy_status_clear()
+        self.status_var.set(constants.XML_SEARCHING)
 
         def worker() -> None:
-            hits = runtime.find_rekordbox_xml_via_child(
-                Path.home(),
-                timeout_seconds=constants.XML_SEARCH_TIMEOUT_SECONDS,
-            )
-
-            def apply() -> None:
-                if len(hits) == 1:
-                    self._adopt_source_xml(hits[0])
-                    self._persist_output_preferences(include_source_xml=True)
-                elif len(hits) >= 2:
-                    self._show_xml_choice_modal(hits)
-
-            self._ui(apply)
+            try:
+                hits = runtime.find_rekordbox_xml_via_child(
+                    Path.home(),
+                    timeout_seconds=constants.XML_SEARCH_TIMEOUT_SECONDS,
+                )
+            except Exception:  # noqa: BLE001 — the menu item must work again
+                hits = []
+            self._ui(lambda: self._apply_xml_search(hits))
 
         runtime.threading.Thread(target=worker, daemon=True).start()
+
+    def _apply_xml_search(self, hits: list[Path]) -> None:
+        self._xml_search_running = False
+        if self._busy or self._import_edit_active():
+            return  # the user moved on; the status line is theirs now
+        if self._copy_status_clear_id is not None:
+            # The result matters more than "Copied path"; show it now.
+            self._cancel_copy_status_clear()
+            self._clear_copy_status(searching=True)
+        waiting = self.status_var.get() == constants.XML_SEARCHING
+        if self._xml_search_from != (self.xml_var.get(), self._xml_load_gen):
+            # Another XML was chosen, or a conversion ran: leave both alone.
+            if waiting:
+                self._set_idle_status()
+            return
+        if not hits:
+            if waiting:
+                self.status_var.set(constants.XML_SEARCH_NONE)
+            return
+        if len(hits) >= 2:
+            self._set_idle_status()
+            self._show_xml_choice_modal(hits)
+            return
+        found = hits[0]
+        if self._source_root is not None and found == self._loaded_xml_path:
+            self.status_var.set(constants.XML_SEARCH_FOUND.format(path=found))
+            return  # reloading would clear the selection
+        self.xml_var.set(str(found))
+        self._persist_output_preferences(include_source_xml=True)
+
+        def done() -> None:
+            if self._source_root is not None:
+                self.status_var.set(constants.XML_SEARCH_FOUND.format(path=found))
+
+        self._load_playlists(on_done=done)
 
     def _show_usage_guide(self) -> None:
         def on_closed() -> None:
@@ -508,6 +571,18 @@ class ShellMixin:
         _wav_dir, output = self._resolved_output_paths()
         self.output_var.set(str(output))
 
+    def _reveal_import_xml(self) -> None:
+        runtime.open_in_finder(self._resolved_output_paths()[1])
+
+    def _sync_import_reveal_button(self) -> None:
+        """Reveal works once the output folder exists."""
+        wav_dir, _output = self._resolved_output_paths()
+        try:
+            usable = wav_dir.is_dir()
+        except OSError:
+            usable = False
+        self.import_reveal_btn.configure(state=tk.NORMAL if usable else tk.DISABLED)
+
     def _copy_import_xml_path(self, _event: object = None) -> str | None:
         path = str(self._resolved_output_paths()[1])
         try:
@@ -517,6 +592,8 @@ class ShellMixin:
         except tk.TclError:
             return "break"
         if not self._busy:
+            if self._copy_status_clear_id is None:
+                self._status_before_copy = self.status_var.get()
             self._cancel_copy_status_clear()
             self.status_var.set(f"Copied path: {path}")
             self._copy_status_clear_id = self.root.after(
@@ -529,13 +606,20 @@ class ShellMixin:
             self.root.after_cancel(self._copy_status_clear_id)
             self._copy_status_clear_id = None
 
-    def _clear_copy_status(self) -> None:
+    def _clear_copy_status(self, *, searching: bool = False) -> None:
         self._copy_status_clear_id = None
         if self._busy:
             return
         if not self.status_var.get().startswith("Copied path:"):
             return
-        self._set_idle_status()
+        before = self._status_before_copy
+        stale = before in ("", "Cancelled.") or (
+            before == constants.XML_SEARCHING and not searching
+        )
+        if stale:
+            self._set_idle_status()
+        else:
+            self.status_var.set(before)
 
     def _persist_output_preferences(self, *, include_source_xml: bool = False) -> None:
         wav_dir, _output = self._resolved_output_paths()
@@ -690,6 +774,7 @@ class ShellMixin:
         self.tracklist_tree.state(tree_state)
         self._sync_selection_buttons()
         if busy:
+            self._xml_search_from = None  # a search still running is out of date
             self._cancel_cancelled_clear()
             self._cancel_progress_anim()
             self._progress_target = 0.0
@@ -697,6 +782,7 @@ class ShellMixin:
             self.convert_btn.grid_remove()
             self.cancel_btn.configure(state=tk.NORMAL)
             self.cancel_btn.grid()
+            self._sync_convert_button()
             self._sync_scan_indicator()
             self._update_import_edit_button()
         else:
@@ -707,6 +793,7 @@ class ShellMixin:
             self._update_convert_enabled()
             self._sync_scan_indicator()
             self._update_import_edit_button()
+            self._sync_import_reveal_button()
             self._resync_selection_after_lock()
 
     def _sync_selection_buttons(self) -> None:
@@ -716,13 +803,27 @@ class ShellMixin:
             button.configure(state=state)
 
     def _update_convert_enabled(self) -> None:
+        self._sync_convert_button()
         if self._busy or self._import_edit_active():
             return
-        enabled = (
-            self._wav_dir_valid and not self._wav_dir_checking and not self._xml_loading
-        )
-        self.convert_btn.configure(state=tk.NORMAL if enabled else tk.DISABLED)
         self._update_import_edit_button()
+
+    def _sync_convert_button(self) -> None:
+        """Enable Convert, or disable it and say why in place of the idle bar."""
+        if not hasattr(self, "convert_reason_label"):
+            return  # still building the window
+        reason = ""
+        if not (self._busy or self._import_edit_active()):
+            why = self._convert_block_reason()
+            self.convert_btn.configure(state=tk.NORMAL if why is None else tk.DISABLED)
+            reason = why or ""
+        self.convert_reason_var.set(reason)
+        if reason:
+            self.progress.grid_remove()
+            self.convert_reason_label.grid()
+        else:
+            self.convert_reason_label.grid_remove()
+            self.progress.grid()
 
     def _set_wav_dir_error(self, message: str) -> None:
         self.wav_dir_error_var.set(message)
@@ -786,6 +887,7 @@ class ShellMixin:
                     self._cached_library_gen = gen
                     self._set_wav_dir_error("")
                 self._update_convert_enabled()
+                self._sync_import_reveal_button()
 
             self._ui(on_ui)
 
@@ -815,6 +917,9 @@ class ShellMixin:
             return
         if self._import_edit_active():
             self.status_var.set("Editing Import XML — Save or Cancel when done.")
+            return
+        if self._xml_search_running:
+            self.status_var.set(constants.XML_SEARCHING)
             return
         playlist_count = sum(
             1
@@ -875,6 +980,12 @@ class ShellMixin:
     def _set_progress(
         self, current: int, total: int, *, action: str = "", name: str = ""
     ) -> None:
+        overall = self._overall_progress
+        if overall is not None and action:
+            reading = overall.update(action, current, total, name)
+            self._animate_progress_to(reading.percent)
+            self.status_var.set(reading.status)
+            return
         if total <= 0:
             pct = 100.0 if current else 0.0
         else:

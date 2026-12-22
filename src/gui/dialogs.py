@@ -10,19 +10,33 @@ import tkinter as tk
 import tkinter.font as tkfont
 from collections.abc import Callable
 from pathlib import Path
-from tkinter import scrolledtext, ttk
+from tkinter import ttk
 from typing import Any
 
 from convert.models import FinishResultGroup
+from usage_guide import Guide
 from gui.layout import (
     ACTION_BUTTON_WIDTH,
     bind_wraplength,
+    error_foreground,
     listbox_with_yscroll,
     make_dialog,
+    message_view,
     place_dialog_over_parent,
     tree_with_yscroll,
 )
 
+# Narrow enough for a 1024 px wide screen; the stretchy columns give way.
+PREVIEW_MIN_WIDTH = 760
+# Preview rows whose source cannot be converted.
+PREVIEW_PROBLEM_TAG = "problem"
+PREVIEW_PROBLEM_ACTIONS = frozenset({"missing_source", "unreadable_source"})
+# Done table: rows that need a look, and the groups opened to show them.
+DONE_PROBLEM_TAG = "problem"
+DONE_PROBLEM_STATUSES = frozenset({"Failed", "Missing", "Conflict", "State changed"})
+DONE_COPY_PATH_LABEL = "Copy Import XML path"
+DONE_STEPS_WIDTH = 440
+DONE_STEPS_MAX_HEIGHT = 170
 _DONE_TRACK_COL_MIN = 520
 _DONE_STATUS_COL_W = 120
 _DONE_DETAIL_COL_W = 200
@@ -93,9 +107,83 @@ def show_xml_choice_dialog(
     dlg.wait_window()
 
 
+def render_guide(parent: tk.Misc, guide: Guide | str, *, height: int) -> tk.Text:
+    """A read-only, scrolling guide in the system font: a bold title and
+    headings, numbered bold step titles, wrapped and indented step text.
+
+    The caller grids the returned widget's master (a frame with a scrollbar).
+    """
+    holder = ttk.Frame(parent)
+    holder.columnconfigure(0, weight=1)
+    holder.rowconfigure(0, weight=1)
+    base = tkfont.nametofont("TkTextFont")
+    size = int(base.cget("size")) or 13
+    family = base.cget("family")
+    background = ttk.Style(parent).lookup("TFrame", "background") or None
+    text = tk.Text(
+        holder,
+        wrap=tk.WORD,
+        height=height,
+        width=60,
+        font=base,
+        relief=tk.FLAT,
+        borderwidth=0,
+        highlightthickness=0,
+        padx=4,
+        pady=4,
+        cursor="arrow",
+    )
+    if background:
+        text.configure(background=background)
+    scroll = ttk.Scrollbar(holder, orient=tk.VERTICAL, command=text.yview)
+    text.configure(yscrollcommand=scroll.set)
+    text.grid(row=0, column=0, sticky="nsew")
+    scroll.grid(row=0, column=1, sticky="ns")
+    # Step text lines up under the step title, past its "1. ".
+    indent = tkfont.Font(family=family, size=size, weight="bold").measure("0. ")
+    text.tag_configure(
+        "title", font=(family, size + 4, "bold"), spacing3=8
+    )
+    text.tag_configure("intro", spacing3=6)
+    text.tag_configure(
+        "heading", font=(family, size + 1, "bold"), spacing1=12, spacing3=4
+    )
+    text.tag_configure(
+        "step", font=(family, size, "bold"), spacing1=6, lmargin2=indent
+    )
+    text.tag_configure("body", lmargin1=indent, lmargin2=indent, spacing3=2)
+    text.tag_configure("paragraph", spacing1=6)
+    text.tag_configure("footer", spacing1=12)
+    if isinstance(guide, str):
+        text.insert(tk.END, guide.strip(), "paragraph")
+    else:
+        text.insert(tk.END, guide.title + "\n", "title")
+        text.insert(tk.END, guide.intro + "\n", "intro")
+        for section in guide.sections:
+            if section.heading:
+                text.insert(tk.END, section.heading + "\n", "heading")
+            number = 0
+            for step in section.steps:
+                if step.title:
+                    if section.numbered:
+                        number += 1
+                        mark = f"{number}. "
+                    else:
+                        mark = "• "
+                    text.insert(tk.END, mark + step.title + "\n", "step")
+                    if step.body:
+                        text.insert(tk.END, step.body + "\n", "body")
+                elif step.body:
+                    text.insert(tk.END, step.body + "\n", "paragraph")
+        if guide.footer:
+            text.insert(tk.END, guide.footer, "footer")
+    text.configure(state=tk.DISABLED)
+    return text
+
+
 def show_usage_guide_dialog(
     parent: tk.Tk,
-    guide_text: str,
+    guide_text: Guide | str,
     *,
     existing: tk.Toplevel | None,
     on_closed: Callable[[], None],
@@ -109,16 +197,12 @@ def show_usage_guide_dialog(
     dlg, frm = make_dialog(
         parent, "How to use", resizable=True, padding=12, grab=False
     )
-    dlg.geometry("640x520")
+    dlg.geometry("640x600")
     dlg.minsize(480, 360)
     frm.rowconfigure(0, weight=1)
 
-    text = scrolledtext.ScrolledText(
-        frm, wrap=tk.WORD, width=72, height=28, font=("Menlo", 11)
-    )
-    text.grid(row=0, column=0, sticky="nsew")
-    text.insert("1.0", guide_text.strip() + "\n")
-    text.configure(state=tk.DISABLED)
+    text = render_guide(frm, guide_text, height=28)
+    text.master.grid(row=0, column=0, sticky="nsew")
 
     def close() -> None:
         on_closed()
@@ -152,19 +236,22 @@ def show_conversion_preview_dialog(
         [list[int], str], tuple[list[Any], str | None, str | None]
     ]
     | None = None,
+    summarize: Callable[[], str] | None = None,
 ) -> tk.Toplevel:
     """Conversion preview table; caller owns Back/Convert semantics.
 
     *conflicts* are the rows whose file was changed outside this app.
     *on_resolve* applies "keep" or "overwrite" to rows and returns the updated
-    items, info message and block message.
+    items, info message and block message; *summarize* then rewords the
+    summary line. Missing and unreadable rows are marked with "⚠" and the
+    error colour.
     """
     from convert.preview import format_preview_row
 
     dlg = tk.Toplevel(parent)
     dlg.title("Conversion preview")
     dlg.geometry("1280x540")
-    dlg.minsize(1100, 540)
+    dlg.minsize(PREVIEW_MIN_WIDTH, 420)
     dlg.resizable(True, True)
     dlg.transient(parent)
 
@@ -198,18 +285,23 @@ def show_conversion_preview_dialog(
     table.heading("reason", text="Reason", anchor="w")
     table.heading("quality", text="Quality", anchor="w")
     table.heading("size", text="Size", anchor="e")
-    table.column("#0", width=380, stretch=True, minwidth=200)
+    table.column("#0", width=380, stretch=True, minwidth=160)
     table.column("format", width=60, stretch=False, anchor="w")
     table.column("action", width=140, stretch=False, anchor="w")
-    table.column("reason", width=380, stretch=True, minwidth=200, anchor="w")
+    table.column("reason", width=380, stretch=True, minwidth=120, anchor="w")
     table.column("quality", width=130, stretch=False, anchor="w")
     table.column("size", width=100, stretch=False, minwidth=80, anchor="e")
     table.grid(row=0, column=0, sticky="nsew")
     yscroll.grid(row=0, column=1, sticky="ns")
 
+    table.tag_configure(PREVIEW_PROBLEM_TAG, foreground=error_foreground(frm))
+
     def row_values(item: Any) -> tuple[str, tuple[str, ...]]:
         row = format_preview_row(item)
-        return row.source_display, (
+        text = row.source_display
+        if item.action in PREVIEW_PROBLEM_ACTIONS:
+            text = f"⚠ {text}"
+        return text, (
             row.output_format,
             row.action_label,
             row.reason,
@@ -219,11 +311,14 @@ def show_conversion_preview_dialog(
 
     for index, item in enumerate(items):
         text, values = row_values(item)
-        table.insert("", tk.END, iid=str(index), text=text, values=values)
+        tags = (PREVIEW_PROBLEM_TAG,) if item.action in PREVIEW_PROBLEM_ACTIONS else ()
+        table.insert(
+            "", tk.END, iid=str(index), text=text, values=values, tags=tags
+        )
 
     info_label = ttk.Label(frm)
     bind_wraplength(info_label, frm, inset=32)
-    issue_label = ttk.Label(frm, foreground="#a40000")
+    issue_label = ttk.Label(frm, foreground=error_foreground(frm))
     bind_wraplength(issue_label, frm, inset=32)
 
     btns = ttk.Frame(frm)
@@ -270,6 +365,8 @@ def show_conversion_preview_dialog(
                 text, values = row_values(updated[index])
                 table.item(str(index), text=text, values=values)
             show_messages(info, block)
+            if summarize is not None:
+                summary_label.configure(text=summarize())
 
         choice_btns = [
             ttk.Button(bar, text=text, command=lambda c=choice: choose(c))
@@ -436,9 +533,7 @@ def _centered_message_shell(
     parent: tk.Tk, title: str, message: str
 ) -> tuple[tk.Toplevel, ttk.Frame]:
     dlg, frm = make_dialog(parent, title, grab=True, resizable=False)
-    msg_label = ttk.Label(frm, text=message, justify=tk.LEFT)
-    msg_label.grid(row=0, column=0, sticky="w")
-    bind_wraplength(msg_label, frm, inset=32)
+    message_view(frm, message).grid(row=0, column=0, sticky="w")
     btns = ttk.Frame(frm)
     btns.grid(row=1, column=0, sticky="e", pady=(16, 0))
     return dlg, btns
@@ -496,16 +591,46 @@ def show_done_dialog(
     result_rows: list[Any] | None = None,
     result_groups: list[Any] | None = None,
     guidance: str | None = None,
+    on_copy_import_path: Callable[[], object] | None = None,
 ) -> None:
-    """Finish report with optional track-status table, or a scrollable line list."""
+    """Finish report with optional track-status table, or a scrollable line list.
+
+    With a table, the Rekordbox import steps (*guidance*) come first, beside a
+    "Copy Import XML path" button; playlist groups with a failed, missing or
+    conflicting track open, the others stay collapsed.
+    """
     dlg, frm = make_dialog(parent, title, grab=True, resizable=True)
-    dlg.minsize(900, 420)
+    dlg.minsize(640, 420)
     frm.columnconfigure(0, weight=1)
 
     row = 0
     groups = result_groups
     if groups is None and result_rows:
         groups = [FinishResultGroup(header="", rows=list(result_rows))]
+
+    if groups and guidance:
+        steps = ttk.Frame(frm)
+        steps.grid(row=row, column=0, sticky="ew", pady=(0, 12))
+        steps.columnconfigure(0, weight=1)
+        # Fits beside the button, above table and buttons, at the minimum size.
+        message_view(
+            steps, guidance, wrap=DONE_STEPS_WIDTH, max_height=DONE_STEPS_MAX_HEIGHT
+        ).grid(row=0, column=0, sticky="nw")
+        if on_copy_import_path is not None:
+            copy_btn = ttk.Button(steps, text=DONE_COPY_PATH_LABEL)
+
+            def copy_path() -> None:
+                on_copy_import_path()
+                copy_btn.configure(text="Copied ✓")
+                copy_btn.after(
+                    1500,
+                    lambda: copy_btn.winfo_exists()
+                    and copy_btn.configure(text=DONE_COPY_PATH_LABEL),
+                )
+
+            copy_btn.configure(command=copy_path)
+            copy_btn.grid(row=0, column=1, sticky="ne", padx=(12, 0))
+        row += 1
 
     if groups:
         header_texts = [group.header for group in groups if group.header]
@@ -533,7 +658,7 @@ def show_done_dialog(
                 max(font.measure(text) for text in header_texts) + 56,
             )
         dlg.geometry(f"{max(900, _DONE_DIALOG_CHROME_W + track_col_w)}x480")
-        table.column("#0", width=track_col_w, stretch=True, minwidth=360)
+        table.column("#0", width=track_col_w, stretch=True, minwidth=240)
         table.column(
             "status", width=_DONE_STATUS_COL_W, stretch=False, anchor="w", minwidth=100
         )
@@ -542,31 +667,29 @@ def show_done_dialog(
         )
         table.grid(row=0, column=0, sticky="nsew")
         yscroll.grid(row=0, column=1, sticky="ns")
+        table.tag_configure(DONE_PROBLEM_TAG, foreground=error_foreground(frm))
         for group in groups:
+            problem = any(item.status in DONE_PROBLEM_STATUSES for item in group.rows)
             if group.header:
                 parent = table.insert(
                     "",
                     tk.END,
                     text=group.header,
                     values=("", ""),
-                    open=False,
+                    open=problem,
                 )
             else:
                 parent = ""
             for item in group.rows:
+                bad = item.status in DONE_PROBLEM_STATUSES
                 table.insert(
                     parent,
                     tk.END,
-                    text=item.track,
+                    text=f"⚠ {item.track}" if bad else item.track,
                     values=(item.status, item.detail),
+                    tags=(DONE_PROBLEM_TAG,) if bad else (),
                 )
         row += 1
-
-        if guidance:
-            guide_label = ttk.Label(frm, text=guidance, justify=tk.LEFT)
-            guide_label.grid(row=row, column=0, sticky="w", pady=(8, 0))
-            bind_wraplength(guide_label, frm, inset=32)
-            row += 1
     else:
         lines = message.splitlines() or [""]
         frm.rowconfigure(row, weight=1)
@@ -615,7 +738,7 @@ def show_done_dialog(
 
 def show_welcome_dialog(
     parent: tk.Tk,
-    guide_text: str,
+    guide_text: Guide | str,
     *,
     on_result: Callable[[str, bool], None],
 ) -> None:
@@ -626,16 +749,12 @@ def show_welcome_dialog(
     (Escape or the close button) never opts in.
     """
     dlg, frm = make_dialog(parent, "Welcome", grab=True, resizable=True, padding=12)
-    dlg.geometry("560x480")
+    dlg.geometry("560x520")
     dlg.minsize(420, 360)
     frm.rowconfigure(0, weight=1)
 
-    text = scrolledtext.ScrolledText(
-        frm, wrap=tk.WORD, width=64, height=18, font=("Menlo", 11)
-    )
-    text.grid(row=0, column=0, sticky="nsew")
-    text.insert("1.0", guide_text.strip() + "\n")
-    text.configure(state=tk.DISABLED)
+    text = render_guide(frm, guide_text, height=16)
+    text.master.grid(row=0, column=0, sticky="nsew")
 
     opt_in = tk.BooleanVar(dlg, value=True)
     analytics = ttk.Frame(frm)
@@ -708,9 +827,7 @@ def show_update_available_dialog(
     )
     if release_notes:
         message += f"\n\n{release_notes}"
-    msg_label = ttk.Label(frm, text=message, justify=tk.LEFT)
-    msg_label.grid(row=0, column=0, columnspan=2, sticky="w")
-    bind_wraplength(msg_label, frm, inset=32)
+    message_view(frm, message).grid(row=0, column=0, columnspan=2, sticky="w")
 
     btns = ttk.Frame(frm)
     btns.grid(row=1, column=0, columnspan=2, sticky="e", pady=(16, 0))

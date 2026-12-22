@@ -9,6 +9,23 @@ import tkinter as tk
 from tkinter import ttk
 
 ACTION_BUTTON_WIDTH = 9
+# Error text on a light and on a dark window background.
+ERROR_FOREGROUND_LIGHT = "#a40000"
+ERROR_FOREGROUND_DARK = "#ff6b6b"
+
+
+def error_foreground(widget: tk.Misc) -> str:
+    """A red that reads well on the window background (light or dark mode)."""
+    try:
+        background = ttk.Style(widget).lookup("TFrame", "background") or str(
+            widget.winfo_toplevel().cget("background")
+        )
+        red, green, blue = widget.winfo_rgb(background)
+    except tk.TclError:
+        return ERROR_FOREGROUND_LIGHT
+    # Relative luminance on the 16-bit channels Tk returns.
+    luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 65535
+    return ERROR_FOREGROUND_DARK if luminance < 0.5 else ERROR_FOREGROUND_LIGHT
 
 
 def fit_window_geometry(
@@ -41,6 +58,31 @@ def center_over_window_geometry(
     x = parent_x + (parent_w - child_w) // 2
     y = parent_y + (parent_h - child_h) // 2
     return f"+{x}+{y}"
+
+
+# Space kept free around a dialog that would not fit on the screen (menu bar,
+# Dock, window title bar).
+SCREEN_MARGIN = 40
+
+
+def clamp_dialog_rect(
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    screen: tuple[int, int, int, int],
+    *,
+    keep_position: bool = True,
+) -> tuple[int, int, int, int]:
+    """Shrink a dialog to fit *screen* (left, top, right, bottom) less a margin
+    and, with *keep_position*, move it fully onto that screen."""
+    left, top, right, bottom = screen
+    width = max(1, min(width, right - left - 2 * SCREEN_MARGIN))
+    height = max(1, min(height, bottom - top - 2 * SCREEN_MARGIN))
+    if keep_position:
+        x = max(left, min(x, right - width))
+        y = max(top + SCREEN_MARGIN // 2, min(y, bottom - height - SCREEN_MARGIN))
+    return x, y, width, height
 
 
 def active_display_bounds() -> tuple[int, int, int, int] | None:
@@ -158,6 +200,49 @@ def make_dialog(
     return dlg, frm
 
 
+def message_view(
+    parent: tk.Misc, text: str, *, wrap: int = 560, max_height: int | None = None
+) -> tk.Widget:
+    """A wrapped message; one taller than *max_height* (default: half the
+    screen) scrolls, so that the buttons below it stay in the window.
+
+    The wrap width is fixed: a dialog is measured before a label could follow
+    the window's width. The caller grids the returned widget.
+    """
+    wrap = max(200, min(wrap, parent.winfo_screenwidth() - 4 * SCREEN_MARGIN))
+    if max_height is None:
+        max_height = parent.winfo_screenheight() // 2
+    label = ttk.Label(parent, text=text, justify=tk.LEFT, wraplength=wrap)
+    if label.winfo_reqheight() <= max_height:
+        return label
+    label.destroy()
+    holder = ttk.Frame(parent, width=wrap, height=max_height)
+    holder.grid_propagate(False)
+    holder.columnconfigure(0, weight=1)
+    holder.rowconfigure(0, weight=1)
+    box = tk.Text(
+        holder,
+        wrap=tk.WORD,
+        font="TkDefaultFont",
+        width=1,
+        height=1,
+        relief=tk.FLAT,
+        borderwidth=0,
+        highlightthickness=0,
+        cursor="arrow",
+    )
+    background = ttk.Style(parent).lookup("TFrame", "background")
+    if background:
+        box.configure(background=background)
+    scroll = ttk.Scrollbar(holder, orient=tk.VERTICAL, command=box.yview)
+    box.configure(yscrollcommand=scroll.set)
+    box.insert("1.0", text)
+    box.configure(state=tk.DISABLED)
+    box.grid(row=0, column=0, sticky="nsew")
+    scroll.grid(row=0, column=1, sticky="ns")
+    return holder
+
+
 def _toplevel_intended_size(dlg: tk.Toplevel) -> tuple[int, int]:
     """Width/height to use when centering; prefer mapped size, else geometry."""
     dlg.update_idletasks()
@@ -185,17 +270,24 @@ def place_dialog_over_parent(dlg: tk.Toplevel, parent: tk.Misc) -> None:
             return
         parent.update_idletasks()
         child_w, child_h = _toplevel_intended_size(dlg)
-        dlg.geometry(
-            f"{child_w}x{child_h}"
-            + center_over_window_geometry(
-                parent.winfo_rootx(),
-                parent.winfo_rooty(),
-                max(parent.winfo_width(), 1),
-                max(parent.winfo_height(), 1),
-                child_w,
-                child_h,
-            )
+        px, py = parent.winfo_rootx(), parent.winfo_rooty()
+        pw, ph = max(parent.winfo_width(), 1), max(parent.winfo_height(), 1)
+        offset = center_over_window_geometry(px, py, pw, ph, child_w, child_h)
+        x, y = (int(part) for part in offset.lstrip("+").split("+"))
+        screen = (0, 0, parent.winfo_screenwidth(), parent.winfo_screenheight())
+        # Tk only knows the main screen's size: move the dialog onto it only
+        # when most of the window is there, so one on a second display stays put.
+        on_main = 0 <= px + pw // 2 < screen[2] and 0 <= py + ph // 2 < screen[3]
+        x, y, child_w, child_h = clamp_dialog_rect(
+            x, y, child_w, child_h, screen, keep_position=on_main
         )
+        try:
+            min_w, min_h = (int(v) for v in dlg.minsize())
+            if min_w > child_w or min_h > child_h:
+                dlg.minsize(min(min_w, child_w), min(min_h, child_h))
+        except (tk.TclError, TypeError, ValueError):
+            pass
+        dlg.geometry(f"{child_w}x{child_h}+{x}+{y}")
 
     _apply()
     dlg.after_idle(_apply)

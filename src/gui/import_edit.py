@@ -65,6 +65,7 @@ class ImportEditMixin:
             self.bit_depth_combo.configure(state=combo_state)
             self.sample_rate_combo.configure(state=combo_state)
             self.convert_btn.grid_remove()
+            self._sync_convert_button()
             self.status_var.set("Editing Import XML — Save or Cancel when done.")
         else:
             self.import_save_btn.pack_forget()

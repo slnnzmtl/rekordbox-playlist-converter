@@ -21,9 +21,11 @@ from convert.models import (
 )
 from convert.preview import (
     conflict_indexes,
-    format_preview_summary,
+    files_to_write,
+    format_preview_plain_summary,
     resolve_conflicts,
 )
+from convert.progress import OverallProgress
 from convert.quality import (
     coerce_bit_depth,
     coerce_output_format,
@@ -50,7 +52,77 @@ class _PrepareHandoff:
     source_root: ET.Element | None
 
 
+@dataclass(frozen=True)
+class _ConvertSelection:
+    """The playlists and tracks Convert would use, in playlist order."""
+
+    selected: tuple[tuple[str, str], ...]
+    keys_by_playlist: Mapping[tuple[str, str], tuple[str, ...]]
+
+
 class ConvertFlowMixin:
+    def _convert_selection(self) -> _ConvertSelection | str:
+        """What Convert would convert now, or why there is nothing to."""
+        selected = [
+            pair
+            for pair in self._selected_playlists(unique_names=False)
+            if not self._playlist_is_virtual(*pair)
+        ]
+        if not selected:
+            if self._selected_playlists(unique_names=False):
+                return constants.CONVERT_UNKNOWN_ONLY
+            return constants.CONVERT_NEEDS_PLAYLIST
+        keys_by_playlist: dict[tuple[str, str], list[str]] = {}
+        for iid in self.tracklist_tree.selection():
+            meta = self._tracklist_iids.get(iid)
+            if meta is not None and meta.key:
+                pair = (meta.folder, meta.name)
+                keys_by_playlist.setdefault(pair, []).append(meta.key)
+        selected = [pair for pair in selected if keys_by_playlist.get(pair)]
+        if not selected:
+            return constants.CONVERT_NEEDS_TRACK
+        for pair in selected:
+            original = self._ambiguous_playlists.get(pair)
+            if original is not None:
+                return constants.CONVERT_AMBIGUOUS.format(name=original)
+        names = [name for _folder, name in selected]
+        dupes = sorted({name for name in names if names.count(name) > 1})
+        if dupes:
+            return constants.CONVERT_DUPLICATE_NAMES.format(
+                names="”, “".join(dupes)
+            )
+        return _ConvertSelection(
+            selected=tuple(selected),
+            keys_by_playlist=MappingProxyType(
+                {pair: tuple(keys_by_playlist[pair]) for pair in selected}
+            ),
+        )
+
+    def _convert_block_reason(self) -> str | None:
+        """Why Convert cannot run now; None when it can.
+
+        An empty string disables it without a word: the status line already
+        says what is going on (loading, or checking the output folder).
+        """
+        if self._xml_loading:
+            return ""
+        xml_s = self.xml_var.get().strip()
+        if not xml_s:
+            return constants.CONVERT_NEEDS_XML
+        path = Path(xml_s).expanduser()
+        if self._xml_load_error and path == self._failed_xml_path:
+            return constants.CONVERT_XML_FAILED
+        if self._source_root is not None and path == self._loaded_xml_path:
+            # Not loaded (or another path typed): Convert loads it first.
+            chosen = self._convert_selection()
+            if isinstance(chosen, str):
+                return chosen
+        if self._wav_dir_checking:
+            return ""
+        if not self._wav_dir_valid:
+            return constants.CONVERT_BAD_OUTPUT_FOLDER
+        return None
+
     def _start_convert(self) -> None:
         if self._selection_locked():
             return
@@ -63,83 +135,25 @@ class ConvertFlowMixin:
                 "Finish or cancel Import XML editing before converting.",
             )
             return
-        if not self._wav_dir_valid or self._wav_dir_checking:
+        # The button is disabled with the reason beside it; this is the guard
+        # for a click that raced a change.
+        if self._convert_block_reason() is not None:
+            self._update_convert_enabled()
             return
         xml_s = self.xml_var.get().strip()
-        if not xml_s:
-            runtime.show_centered_message(
-                self.root, "Missing XML", "Choose a Rekordbox XML export."
-            )
-            return
         if (
             self._source_root is not None
-            and self._loaded_xml_path is not None
             and Path(xml_s).expanduser() != self._loaded_xml_path
         ):
             # Path edited since loading: the lists on screen are another file's.
             self._load_typed_xml()
             return
-        try:
-            selected = self._selected_playlists(unique_names=False)
-        except runtime.CliError as exc:
-            runtime.show_centered_message(self.root, "Selection", str(exc))
+        chosen = self._convert_selection()
+        if isinstance(chosen, str):
+            if self._source_root is None:
+                self._load_typed_xml()  # typed or corrected, never loaded
             return
-        if not selected and self._source_root is None:
-            self._load_typed_xml()  # typed or corrected, never loaded
-            return
-        if not selected:
-            runtime.show_centered_message(
-                self.root, "Selection", "Select at least one playlist."
-            )
-            return
-        selected = [
-            pair
-            for pair in selected
-            if not self._playlist_is_virtual(pair[0], pair[1])
-        ]
-        if not selected:
-            runtime.show_centered_message(
-                self.root,
-                "Selection",
-                "Unknown lists collection tracks that are not in a playlist. "
-                "Select another playlist to convert.",
-            )
-            return
-
-        keys_by_playlist: dict[tuple[str, str], list[str]] = {}
-        for iid in self.tracklist_tree.selection():
-            meta = self._tracklist_iids.get(iid)
-            if meta is None:
-                continue
-            folder, name, key = meta.folder, meta.name, meta.key
-            if not key:
-                continue
-            keys_by_playlist.setdefault((folder, name), []).append(key)
-        selected = [
-            (folder, name)
-            for folder, name in selected
-            if keys_by_playlist.get((folder, name))
-        ]
-        if not selected:
-            runtime.show_centered_message(
-                self.root, "Selection", "Select at least one track."
-            )
-            return
-        for pair in selected:
-            original = self._ambiguous_playlists.get(pair)
-            if original is not None:
-                runtime.show_centered_message(
-                    self.root,
-                    "Selection",
-                    f"Two playlists in the same folder are named “{original}”. "
-                    "Rename one in Rekordbox, export the XML again, then convert.",
-                )
-                return
-        names = [name for _folder, name in selected]
-        dupe_error = runtime.duplicate_playlist_name_error(names)
-        if dupe_error is not None:
-            runtime.show_centered_message(self.root, "Selection", dupe_error)
-            return
+        selected = list(chosen.selected)
 
         wav_dir, output = self._resolved_output_paths()
         self._persist_output_preferences()
@@ -151,13 +165,12 @@ class ConvertFlowMixin:
         self._set_busy(True)
         self._close_after_cancel = False
         self._cancel_event.clear()
+        self._overall_progress = OverallProgress(len(selected))
         self.status_var.set("Preparing…")
 
         handoff = _PrepareHandoff(
             selected=tuple(selected),
-            keys_by_playlist=MappingProxyType(
-                {key: tuple(keys) for key, keys in keys_by_playlist.items()}
-            ),
+            keys_by_playlist=chosen.keys_by_playlist,
             wav_dir=wav_dir,
             output=output,
             output_format=output_format,
@@ -199,8 +212,15 @@ class ConvertFlowMixin:
                 )
 
             def on_playlist_preparing(name: str, index: int, total: int) -> None:
-                label = f"{name} ({index + 1}/{total})"
-                self._ui(lambda l=label: self.status_var.set(f"Preparing {l}…"))
+                label = name if total == 1 else f"{name} ({index + 1} of {total})"
+
+                def show(index: int = index, label: str = label) -> None:
+                    overall = self._overall_progress
+                    if overall is not None:
+                        overall.start_playlist(index, label)
+                    self.status_var.set(f"Preparing {label}…")
+
+                self._ui(show)
 
             cached_manifest = None
             cached_fingerprint = None
@@ -260,8 +280,13 @@ class ConvertFlowMixin:
         """Modal unique-output preview; Convert continues, Back/Escape discard."""
         self._close_preview_dialog()
         preview = prepared.preview
-        summary = format_preview_summary(preview)
-        info_message, block_message = runtime.preview_dialog_footer(
+
+        def summarize() -> str:
+            return format_preview_plain_summary(preview, prepared.library_dir)
+
+        # The summary line carries the space needed and free; the footer only
+        # says what stops Convert.
+        _info, block_message = runtime.preview_dialog_footer(
             preview,
             prepared.library_dir,
         )
@@ -270,26 +295,31 @@ class ConvertFlowMixin:
             indexes: list[int], choice: str
         ) -> tuple[list, str | None, str | None]:
             resolve_conflicts(prepared, choice, indexes)
-            info, block = runtime.preview_dialog_footer(preview, prepared.library_dir)
-            return preview.items, info, block
+            _info, block = runtime.preview_dialog_footer(
+                preview, prepared.library_dir
+            )
+            return preview.items, None, block
 
         self._preview_dialog = gui_dialogs.show_conversion_preview_dialog(
             self.root,
-            summary=summary,
+            summary=summarize(),
             items=preview.items,
             action_labels=ACTION_LABELS,
             bit_depth_labels=constants.BIT_DEPTH_LABELS,
             sample_rate_labels=constants.SAMPLE_RATE_LABELS,
-            info_message=info_message,
+            info_message=None,
             block_message=block_message,
             on_back=self._discard_prepared_conversion,
             on_convert=self._confirm_prepared_conversion,
             place_over=self._place_dialog_over_app,
             conflicts=conflict_indexes(preview),
             on_resolve=on_resolve,
+            summarize=summarize,
         )
         self.status_var.set("Review conversion…")
-        self._animate_progress_to(0, snap=True)
+        # Hold the bar where preparing ended; writing carries on from there.
+        overall = self._overall_progress
+        self._animate_progress_to(overall.percent if overall else 0, snap=True)
 
     def _close_preview_dialog(self) -> None:
         dlg = self._preview_dialog
@@ -328,6 +358,10 @@ class ConvertFlowMixin:
         self._close_preview_dialog()
         self._prepared_conversion = None
         self._confirm_prepared = prepared
+        if self._overall_progress is not None:
+            self._overall_progress.start_write(
+                files_to_write(prepared.preview.items)
+            )
         self.status_var.set("Converting…")
         runtime.threading.Thread(target=self._write_worker, daemon=True).start()
 
@@ -712,6 +746,7 @@ class ConvertFlowMixin:
             result_rows=result_rows,
             result_groups=result_groups,
             guidance=guidance,
+            on_copy_import_path=self._copy_import_xml_path if guidance else None,
         )
 
 

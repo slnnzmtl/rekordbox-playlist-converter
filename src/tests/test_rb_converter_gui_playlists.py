@@ -287,8 +287,11 @@ class GuiPlaylistExplorerTests(unittest.TestCase):
                     root.update()
 
                 prepare.assert_not_called()
-                showerror.assert_called()
-                self.assertIn("same name", str(showerror.call_args).lower())
+                showerror.assert_not_called()
+                self.assertEqual(str(app.convert_btn.cget("state")), "disabled")
+                self.assertIn(
+                    "share a name", app.convert_reason_var.get()
+                )
         except tk.TclError:
             self.skipTest("tk.TclError: display not available")
         finally:
@@ -444,8 +447,10 @@ class GuiPlaylistExplorerTests(unittest.TestCase):
                     mark_output_folder_valid(app)
                     app._start_convert()
                     prepare.assert_not_called()
-                    showerror.assert_called()
-                    self.assertIn("track", str(showerror.call_args).lower())
+                    showerror.assert_not_called()
+                    self.assertEqual(
+                        app.convert_reason_var.get(), "Select at least one track."
+                    )
         except tk.TclError:
             self.skipTest("tk.TclError: display not available")
         finally:

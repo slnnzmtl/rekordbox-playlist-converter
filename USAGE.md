@@ -42,12 +42,12 @@ This app does not open Rekordbox’s internal database. It only reads an XML exp
 
 ![Main window — XML, playlists, format, quality](docs/images/macos-app-v2/02-main-window.png)
 
-1. Choose the XML export (Browse… next to **Rekordbox XML**). The app remembers the last XML and output folder.
-2. Select playlists in the folder tree and tracks in the tracklist.
-3. Confirm the **output folder**. Import XML is always `<output folder>/rekordbox-import.xml`.
+1. Choose the XML export (Browse… next to **Rekordbox XML**, or **File → Search for Rekordbox XML…**). The app remembers the last XML and output folder.
+2. Select playlists in the folder tree and tracks in the tracklist. Clicking a folder’s name selects every playlist in it; **All** and **None** beside each search box select everything listed or nothing. The line under the lists counts what is selected.
+3. Confirm the **output folder**. Import XML is always `<output folder>/rekordbox-import.xml`; **Copy path** and **Reveal** sit beside it.
 4. Choose **Format**: WAV or AIFF.
 5. Choose **Maximum output quality** (16/24-bit and 44.1/48 kHz). These are ceilings, not targets. Defaults are 24-bit / 48 kHz. 16-bit tracks stay 16-bit; 44.1 kHz tracks stay 44.1 kHz.
-6. Click **Convert**. Review the preview (input, format, action, reason, quality, size), then confirm.
+6. Click **Convert**. If it is greyed out, the reason is shown beside it (no XML, no playlist or track selected, two selected playlists with one name, or an unusable output folder). Review the preview, then confirm. Its first line sums it up, for example “2 files to convert, 1 missing; about 144 MB needed, 192 GB free”, and missing sources are marked ⚠.
 
 ![Conversion preview — actions, reasons, missing rows](docs/images/macos-app-v2/03-convert-preview.png)
 
@@ -82,9 +82,9 @@ Originals stay where they are. Re-run with the same output folder to refresh or 
 
 ## 4. Progress, cancel, finish report, Reveal
 
-While converting, **Cancel** stops in-flight encodes. Files already written stay on disk; Import XML is still written for successes.
+While converting, one progress bar runs from preparing to the last file, and the status line reads like “Converting 12 of 80 — <file> — about 3 min left”. **Cancel** stops in-flight encodes. Files already written stay on disk; Import XML is still written for successes.
 
-When finished, the report title is **Done** / **Partial** / **Failed** / **Cancelled** / **No conversions**. Counts cover converted, copied, PCM-rebuilt, metadata-refreshed, reused, recreated, missing skipped, conflicts, state-changed, cancelled, and failed. **Reveal output folder** opens the chosen folder.
+When finished, the report title is **Done** / **Partial** / **Failed** / **Cancelled** / **No conversions**. The Rekordbox import steps come first, with a **Copy Import XML path** button; playlists with a failed or missing track are opened and those tracks marked ⚠. Counts cover converted, copied, PCM-rebuilt, metadata-refreshed, reused, recreated, missing skipped, conflicts, state-changed, cancelled, and failed. **Reveal output folder** opens the chosen folder.
 
 ![Finish report with Reveal output folder](docs/images/macos-app-v2/04-finish-report.png)
 
@@ -154,7 +154,8 @@ When the output folder already contains `rekordbox-import.xml` and `.rekordbox-c
 | --- | --- |
 | Gatekeeper blocks the app | Right-click → **Open** (ad-hoc signed build). |
 | Documents access denied | App still runs; default output is `~/rekordbox-converter`. Browse… can prompt again. |
-| Convert disabled / blocked in preview | Choose **Keep my file** or **Overwrite** for conflicts. Otherwise free disk space or fix **Missing** sources, then preview again. |
+| Convert disabled | The reason is shown beside the button. |
+| Blocked in preview | Choose **Keep my file** or **Overwrite** for conflicts. Otherwise free disk space or fix **Missing** sources, then preview again. |
 | Help → Check for Updates… | Contacts GitHub Releases; may say up to date vs the latest **published** tag. See [SECURITY.md](SECURITY.md). |
 | Folder refused / “unmanaged” | Do **not** delete only `.rekordbox-converter-manifest.json`. Back up or recreate the **whole** output library, or choose a new empty folder. |
 | Old development v1 library | Refused the same way — no migration to manifest v2. Copy audio you need, then recreate the folder. |

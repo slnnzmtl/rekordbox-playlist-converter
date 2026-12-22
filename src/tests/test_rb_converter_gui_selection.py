@@ -134,7 +134,7 @@ class GuiSelectionTests(unittest.TestCase):
         self.assertEqual(app._selected_playlists(), [MORNING])
 
     def test_duplicate_playlist_names_list_their_own_tracks(self) -> None:
-        """Each copy shows its own tracks, and Convert explains why it stops."""
+        """Each copy shows its own tracks, and Convert says why it is disabled."""
         app = self._app(TRACKLIST_XML.replace('Name="Morning"', 'Name="Dark forest"'))
         app._wav_dir_valid, app._wav_dir_checking = True, False
         copies = [DARK, ("", "Dark forest #2")]
@@ -143,7 +143,9 @@ class GuiSelectionTests(unittest.TestCase):
             self.assertEqual([r.key for r in app._tracklist_iids.values()], keys)
             with patch("gui.runtime.show_centered_message") as message:
                 app._start_convert()
-            self.assertIn("named “Dark forest”", message.call_args.args[2])
+            message.assert_not_called()
+            self.assertIn("named “Dark forest”", app.convert_reason_var.get())
+            self.assertEqual(str(app.convert_btn.cget("state")), "disabled")
             self.assertFalse(app._busy)
 
     def test_convert_after_editing_xml_path_loads_instead(self) -> None:

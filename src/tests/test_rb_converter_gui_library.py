@@ -44,6 +44,7 @@ class GuiLibraryValidationTests(unittest.TestCase):
                     root = tk.Tk()
                     root.withdraw()
                     app = ConverterApp(root, documents_accessible=False)
+                    app.xml_var.set(str(Path(tmp) / "rekordbox.xml"))
                     app.library_dir_var.set(str(legacy))
                     after_id = app._wav_dir_validate_after_id
                     if after_id is not None:
@@ -58,6 +59,10 @@ class GuiLibraryValidationTests(unittest.TestCase):
                     app._set_wav_dir_error(err)
                     app._update_convert_enabled()
                     self.assertEqual(str(app.convert_btn.cget("state")), "disabled")
+                    self.assertEqual(
+                        app.convert_reason_var.get(),
+                        "Choose a usable output folder.",
+                    )
                     self.assertIn(
                         "new empty output folder",
                         app.wav_dir_error_var.get().lower(),
@@ -305,7 +310,8 @@ class GuiLibraryValidationTests(unittest.TestCase):
                     "psy:ukraine [WAV]: 1 converted, 1 reused",
                 )
                 self.assertFalse(table.item(roots[0], "open"))
-                self.assertFalse(table.item(roots[1], "open"))
+                # The group with a missing track opens by itself.
+                self.assertTrue(table.item(roots[1], "open"))
                 self.assertGreaterEqual(int(table.column("#0", "width")), 360)
                 # Leaves exist under collapsed headers; expand to read them.
                 table.item(roots[0], open=True)
@@ -329,9 +335,29 @@ class GuiLibraryValidationTests(unittest.TestCase):
                         (table.item(iid, "text"), list(table.item(iid, "values")))
                         for iid in table.get_children(roots[1])
                     ],
-                    [("gone.flac", ["Missing", "/music/gone.flac"])],
+                    [("⚠ gone.flac", ["Missing", "/music/gone.flac"])],
                 )
-                self.assertIsNotNone(find_label(dlg, "Import into Rekordbox"))
+                steps = find_label(dlg, "Import into Rekordbox")
+                self.assertIsNotNone(steps)
+                # The steps come before the table.
+                self.assertLess(
+                    int(steps.master.grid_info()["row"]),
+                    int(table.master.grid_info()["row"]),
+                )
+                buttons = [
+                    w
+                    for w in steps.master.winfo_children()
+                    if isinstance(w, ttk.Button)
+                ]
+                self.assertEqual(
+                    [str(b.cget("text")) for b in buttons],
+                    ["Copy Import XML path"],
+                )
+                buttons[0].invoke()
+                self.assertEqual(
+                    root.clipboard_get(), str(app._resolved_output_paths()[1])
+                )
+                self.assertEqual(str(buttons[0].cget("text")), "Copied ✓")
         except tk.TclError:
             self.skipTest("tk.TclError: display not available")
         finally:
