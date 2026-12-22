@@ -28,6 +28,7 @@ class PlannedTrack:
     output_format: str = "wav"
     source_rate: int | None = None
     source_channels: int | None = None
+    source_bits: int | None = None
 
 
 @dataclass

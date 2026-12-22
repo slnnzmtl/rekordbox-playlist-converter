@@ -42,6 +42,9 @@ class Library(Part):
         """What is ticked, or the reason why that cannot be converted."""
         return "Choose a Rekordbox XML export first."
 
+    def limits_changed(self) -> None:
+        """The highest bit depth or sample rate in Settings is another one."""
+
     def row_id(self, pair: Pair, key: str) -> str:
         """The TrackRow id of a track in a playlist, for "statuses"."""
         return f"{pair[0]}\n{pair[1]}\n{key}"

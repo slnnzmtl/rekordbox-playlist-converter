@@ -114,6 +114,7 @@ class Run(TypedDict):
     title: str  # "Converting 12 of 159"
     detail: str  # file name
     left: str  # "about 6 min left"
+    hint: str  # what Cancel does
     cancelling: bool
 
 
