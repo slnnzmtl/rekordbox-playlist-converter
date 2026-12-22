@@ -123,6 +123,17 @@ class OutputFolderTests(SettingsCase):
         self.assertEqual(load_preferences()["library_dir"], str(other))
         self.assertTrue(self.convert["enabled"])
 
+    def test_a_folder_that_cannot_be_stored_is_used_all_the_same(self) -> None:
+        self.start()
+        other = self.folder / "other"
+        other.mkdir()
+        self.host.answers = [other]
+        with patch("ui.prefs.save_preferences", side_effect=OSError("read-only")):
+            self.app.do("changeOutput")
+        self.assertEqual(self.app.state["notice"]["text"], "Couldn’t save preferences")
+        self.assertEqual(self.convert["output"], str(other))
+        self.assertTrue(self.convert["enabled"])
+
     def test_no_choice_changes_nothing(self) -> None:
         self.start()
         self.host.answers = [None]

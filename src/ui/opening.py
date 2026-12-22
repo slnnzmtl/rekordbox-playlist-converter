@@ -11,6 +11,7 @@ from rekordbox_xml import path_is_under_documents
 from ui.part import Part, action
 from ui.text import tidy
 
+SEARCHING = "Searching for Rekordbox XML…"
 NONE_FOUND = (
     "No Rekordbox XML found in Documents or at the top of your home folder. "
     "Open it yourself, or export one first (in Rekordbox: File → Export "
@@ -185,7 +186,7 @@ class Opening(Part):
         self._asked = True
         self.app.library.message = ""
         if self.app.library.known:  # the window shows a library, no search
-            self.app.say("Searching for Rekordbox XML…")
+            self.app.say(SEARCHING, seconds=60)  # until it ends, which is sooner
         if not self.app.library.searching:
             self._search()
 
@@ -203,6 +204,7 @@ class Opening(Part):
         def found(paths: list[Path]) -> None:
             asked, self._asked = self._asked, False
             self._set_searching(False)
+            self.app.unsay(SEARCHING)
             if not same() or self.app.locked or self.app.manage.active:
                 return  # the user moved on
             if not paths:

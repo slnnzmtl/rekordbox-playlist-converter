@@ -340,6 +340,12 @@ class TrackListTests(TickingCase):
         self.assertEqual([r["rating"] for r in rows], [5, 2, 0])
         self.assertEqual(rows[1]["path"], str(MUSIC / "b side.aiff"))
 
+    def test_a_rating_that_is_no_number_is_none(self) -> None:
+        for rating, stars in (("lots", 0), ("", 0), ("-51", 0), ("999", 5)):
+            lists = self.lists(library_xml([track(1, "Ember", Rating=rating)], [("Radio", [1])]))
+            lists.tick("Radio")
+            self.assertEqual([r["rating"] for r in lists.state["trackRows"].values()], [stars])
+
     def test_missing_files_are_marked_and_say_so(self) -> None:
         with tempfile.NamedTemporaryFile(suffix=".flac", delete=False) as here:
             self.addCleanup(os.unlink, here.name)

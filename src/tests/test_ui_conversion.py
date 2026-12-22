@@ -95,6 +95,14 @@ class WholeRunTests(DemoCase):
         self.assertEqual(saved["output_format"], "aiff")
         self.assertIn("[AIFF]", self.app.dialog["props"]["importStep"])
 
+    def test_it_converts_when_the_preferences_cannot_be_saved(self) -> None:
+        tick(self.app, {RADIO: ("1",)})
+        with patch("ui.prefs.save_preferences", side_effect=OSError("read-only")):
+            self.app.do("startConvert")
+        self.assertEqual(self.app.state["notice"]["text"], "Couldn’t save preferences")
+        self.app.answer("convert")
+        self.assertEqual(len(self.results()), 1)
+
     def test_only_ticked_tracks_are_converted(self) -> None:
         tick(self.app, {RADIO: ("1",)})
         self.convert()
@@ -221,6 +229,7 @@ class ConflictTests(DemoCase):
         self.assertEqual([row["id"] for row in self.props["rows"]], [first, second, untouched])
         self.assertEqual(self.props["block"], "")
         self.assertIn("1 changed file will be replaced.", self.props["hint"])
+        self.assertIn("1 file to convert", self.props["summary"])
         self.app.answer("convert")
         self.assertEqual(self.changed[0].read_bytes(), self.mine[0])
         self.assertNotEqual(self.changed[1].read_bytes(), self.mine[1])

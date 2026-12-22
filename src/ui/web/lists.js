@@ -441,8 +441,10 @@ const lists = (() => {
   ui.watch(["playlists"], () => syncSearch("playlists"));
   ui.watch(["tracks"], () => syncSearch("tracks"));
 
-  ui.command("find", () => {
-    const box = document.getElementById("playlists-search");
+  ui.command("find", () => {  // once more goes on to the tracks
+    const playlists = document.getElementById("playlists-search");
+    const again = playlists && document.activeElement === playlists;
+    const box = (again && document.getElementById("tracks-search")) || playlists;
     if (box) { box.focus(); box.select(); }
   });
   ui.command("selectAll", () => {

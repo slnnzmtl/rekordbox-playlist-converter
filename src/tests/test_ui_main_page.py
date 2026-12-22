@@ -133,6 +133,36 @@ class ClickTests(PageCase):
         app.settle()
         self.assertEqual(len(lists.ticked()["Warm up"]), 3)
 
+    def test_control_click_on_a_mac_only_opens_the_menu(self) -> None:
+        with unittest.mock.patch("sys.platform", "darwin"):
+            lists, app = self.show()
+        self.click(app, PLAYLISTS, "Radio")
+        before = lists.ticked()
+        for where, name in ((PLAYLISTS, "Radio"), (TRACK_LIST, "Drift")):
+            # A Mac sends both: first the right-click, then a click with Control.
+            self.row(app, where, name).dispatch_event("contextmenu")
+            self.row(app, where, name).dispatch_event("click", {"ctrlKey": True})
+            app.settle()
+            self.assertEqual(lists.ticked(), before)
+            self.assertEqual(app.page.locator("[role=menu]").count(), 1)
+            app.press("Escape")
+
+    def test_folding_gives_the_list_the_keyboard(self) -> None:
+        _lists, app = self.show()
+        self.row(app, PLAYLISTS, "Tour").locator(".fold").click()
+        app.settle()
+        self.assertEqual(self.focus(app), "playlist-list")
+        app.press("ArrowRight")
+        app.press("ArrowDown")
+        self.assertEqual(self.cursor(app, PLAYLISTS), "Warm up")
+
+    def test_the_whole_path_shows_on_hover(self) -> None:
+        lists, app = self.show()
+        self.click(app, PLAYLISTS, "Radio")
+        row = next(r for r in lists.state["trackRows"].values() if r["title"].endswith("Drift"))
+        self.assertTrue(row["path"].startswith("/"), row)
+        self.assertIn(row["path"], self.row(app, TRACK_LIST, "Drift").get_attribute("title"))
+
     def test_menu_of_the_tracks_ticks_all_or_none(self) -> None:
         lists, app = self.show()
         self.click(app, PLAYLISTS, "Radio")
@@ -220,6 +250,33 @@ class KeyTests(PageCase):
         app.settle()
         app.page.keyboard.type("x")
         self.assertEqual(app.page.input_value("#playlists-search"), "x", "the text was selected")
+
+    def test_find_again_goes_on_to_the_tracks(self) -> None:
+        _lists, app = self.show()
+        seen = []
+        for _ in range(3):
+            app.host.command("find")
+            app.settle()
+            seen.append(self.focus(app))
+        self.assertEqual(seen, ["playlists-search", "tracks-search", "playlists-search"])
+
+    def test_while_converting_keys_only_look_around(self) -> None:
+        lists, app = self.show()
+        self.click(app, PLAYLISTS, "Warm up")
+        self.start_converting(lists)
+        before = lists.ticked()
+        app.page.locator(PLAYLISTS).focus()
+        for key in ("End", "Space", "Shift+Space"):
+            app.press(key)
+        self.assertEqual(self.cursor(app, PLAYLISTS), "Radio")
+        app.press("Tab")
+        self.assertNotEqual(self.focus(app), "playlist-list")
+        app.page.locator(TRACK_LIST).focus()
+        for key in ("ArrowDown", "Space"):
+            app.press(key)
+        app.host.command("selectAll")
+        app.settle()
+        self.assertEqual(lists.ticked(), before)
 
     def test_menu_key_opens_the_menu_of_the_cursor(self) -> None:
         lists, app = self.show()

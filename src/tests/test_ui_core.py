@@ -15,6 +15,8 @@ from ui.desktop import Bridge, combined
 from ui.geometry import centered, restored
 from ui.loop import Loop
 from ui.messages import MAPS, SECTIONS, apply_patch, map_changes
+from ui.text import TITLE
+from version import __version__
 
 
 class LoopTests(unittest.TestCase):
@@ -110,6 +112,10 @@ class GeometryTests(unittest.TestCase):
     def test_window_of_a_missing_screen_is_centred_on_the_first(self) -> None:
         self.assertEqual(restored((900, 700, 1600, 100), [self.MAIN]), centered(900, 700, self.MAIN))
 
+    def test_a_window_partly_outside_is_moved_in(self) -> None:
+        self.assertEqual(restored((900, 700, -200, 400), [self.MAIN]), (900, 700, 0, 175))
+        self.assertEqual(restored((900, 700, 900, 25), [self.MAIN]), (900, 700, 540, 25))
+
     def test_window_never_exceeds_the_screen(self) -> None:
         w, h, x, y = restored((3000, 3000, 0, 0), [(0, 25, 1440, 3000)])
         self.assertEqual((w, h, x, y), (1440, 2975, 0, 25))
@@ -127,6 +133,9 @@ class ControllerTests(unittest.TestCase):
         app.app.touch(*first["set"])
         app.loop.run_pending()
         self.assertEqual(app.host.patches, [], "nothing had changed")
+
+    def test_the_title_of_the_window_has_the_version(self) -> None:
+        self.assertEqual(TITLE, f"Simple Rekordbox Converter {__version__}")
 
     def test_notice_goes_away_by_itself(self) -> None:
         app = App().start()

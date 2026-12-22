@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-TITLE = "Simple Rekordbox Converter"  # of the window
+from version import __version__
+
+TITLE = f"Simple Rekordbox Converter {__version__}"  # of the window
 
 
 def tidy(path: Path | str) -> str:

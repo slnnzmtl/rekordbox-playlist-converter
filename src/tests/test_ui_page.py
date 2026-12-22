@@ -106,6 +106,34 @@ class PageTests(PageTestCase):
         app.press("Enter")
         self.assertIsNone(app.dialog)
 
+    def test_return_on_a_question_is_no_unless_yes_has_the_focus(self) -> None:
+        app = self.open().start()
+        answers: list[str] = []
+        for keys in (["Enter"], ["Tab", "Enter"]):
+            app.app.dialogs.question(
+                "Remove?", "It goes.", yes="Remove", no="Keep",
+                on_yes=lambda: answers.append("yes"), on_no=lambda: answers.append("no"),
+            )
+            app.settle()
+            for key in keys:
+                app.press(key)
+        self.assertEqual(answers, ["no", "yes"])
+
+    def test_a_very_long_message_leaves_title_and_button_in_view(self) -> None:
+        app = self.open(size=(720, 560)).start()
+        app.app.dialogs.message("Failed", "/" + "a" * 900 + "\n" + "A line of it.\n" * 80)
+        app.settle()
+        self.assertGreaterEqual(app.page.locator(".dialog h1").bounding_box()["y"], 0)
+        button = app.page.get_by_role("button", name="OK").bounding_box()
+        self.assertLess(button["y"] + button["height"], 560)
+        self.assertLessEqual(*app.page.evaluate(
+            "() => { const d = document.querySelector('.dialog'); return [d.scrollWidth, d.clientWidth]; }"
+        ))
+        app.press("ArrowDown")
+        self.assertGreater(app.page.evaluate("document.querySelector('.dialog').scrollTop"), 0)
+        app.press("Enter")
+        self.assertIsNone(app.dialog)
+
     def test_long_list_has_only_the_rows_in_view(self) -> None:
         app = self.open().start()
         app.page.evaluate(LONG_LIST)

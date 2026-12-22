@@ -276,6 +276,23 @@ class SearchTests(OpeningCase):
         self.assertEqual(app.app.library.path, b)
         self.assertFalse(app.app.library.searching)
 
+    def test_a_long_search_says_so_until_it_ends(self) -> None:
+        app = self.opened("a")
+        for moved_on in (False, True):
+            go = self.slow_search(app)
+            app.now += 30
+            app.step()
+            app.step()
+            self.assertIn("Searching", app.state["notice"]["text"])
+            if moved_on:
+                app.app.library.load(self.dir / "a.xml")
+            go.set()
+            app.settle()
+            if moved_on:
+                self.assertIsNone(app.state["notice"], "it has ended, without a result")
+            else:
+                self.assertIn("Found and loaded", app.state["notice"]["text"])
+
     def test_a_late_result_does_not_replace_a_reloaded_xml(self) -> None:
         app = self.opened("a")
         go = self.slow_search(app)

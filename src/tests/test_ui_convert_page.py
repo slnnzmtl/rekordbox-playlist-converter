@@ -7,6 +7,7 @@ import isolated_home  # noqa: F401  (must come first)
 
 import unittest
 from typing import Any
+from unittest.mock import patch
 
 from ui_convert import DemoCase, Gate, make_tone, tick, until
 from ui_app import PageApp, PageTestCase
@@ -268,6 +269,17 @@ class ReportTests(ConvertPageCase):
         self.assertEqual(self.app.page.evaluate(ON_TOP), [], "nothing shines through")
         self.press_button("Done")
         self.assertIsNone(self.app.dialog)
+
+    def test_many_playlists_in_the_last_step_leave_title_and_buttons_in_view(self) -> None:
+        self.app.page.set_viewport_size({"width": 720, "height": 560})
+        names = ", ".join(f"“A playlist with a longer name {n} [WAV]”" for n in range(60))
+        with patch("ui.report._import_step", return_value=f"Drag only {names} into Playlists."):
+            self.convert()
+        title = self.app.page.locator(".dialog h1").bounding_box()
+        done = self.button("Done").bounding_box()
+        self.assertGreaterEqual(title["y"], 0)
+        self.assertLess(done["y"] + done["height"], 560)
+        self.assert_fits("#dialogs")
 
     def test_a_run_that_could_not_start(self) -> None:
         self.xml.unlink()
