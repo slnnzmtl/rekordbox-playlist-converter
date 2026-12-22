@@ -140,7 +140,6 @@ class Conversion(Part):
     def _changed(self) -> None:
         """A run started or ended: it locks or frees the whole window."""
         self.app.touch("app", "convert", "run", "statuses")
-        self.app.startup.sync_menu()
 
     def _told(self, run: _Run) -> None:
         if run is self._run:

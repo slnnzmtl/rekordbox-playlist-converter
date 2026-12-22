@@ -14,7 +14,7 @@ from convert.quality import (
     coerce_sample_rate,
 )
 from converter_manifest import OpenLibraryResult
-from gui_prefs import default_output_paths, import_xml_path, resolve_startup_paths
+from gui_prefs import default_output_paths, import_xml_path
 from ui.library import Selection
 from ui.loop import Timer
 from ui.messages import Convert, Reason
@@ -69,23 +69,14 @@ class Settings(Part):
         self.output_format: str = coerce_output_format(saved.get("output_format"))
         self.max_bit_depth: int = coerce_bit_depth(saved.get("bit_depth"))
         self.max_sample_rate: int = coerce_sample_rate(saved.get("sample_rate"))
-        # Until startup.py knows whether Documents may be used, stay out of it.
-        folder, import_file = default_output_paths(documents_accessible=False)
-        self.output_dir: Path = resolve_startup_paths(
-            saved,
-            default_wav_dir=folder,
-            default_import_xml=import_file,
-            documents_accessible=False,
-        )[0]
+        # A stand-in until startup.py sets the real one.
+        self.output_dir: Path = default_output_paths(documents_accessible=False)[0]
         self._check_number = 0  # only the newest check counts
         self._slow: Timer | None = None  # until the check is worth a word
         self._say_checking = False
         self._folder_exists = False
         self._can_manage = False
         self._choosing = False  # the folder dialog is open
-
-    def start(self) -> None:
-        self.recheck()
 
     def sections(self) -> dict[str, Callable[[], Any]]:
         return {"convert": self._section}

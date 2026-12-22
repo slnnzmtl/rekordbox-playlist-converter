@@ -275,10 +275,23 @@ class ProgressTests(DemoCase):
         self.assertLessEqual(len(told), 6)
 
     def test_everything_is_locked_and_the_menu_is_told(self) -> None:
-        told = []
-        self.app.app.startup.sync_menu = lambda: told.append(self.app.app.locked)  # type: ignore[method-assign]
-        self.convert()
-        self.assertEqual(told, ["converting", ""])
+        def can_open() -> bool:
+            return self.app.menu_item("File", "Open…").enabled
+
+        self.assertTrue(can_open())
+        with Gate() as gate:
+            self.app.do("startConvert")
+            self.app.app.send(
+                "dialogAnswer", {"id": self.app.dialog["id"], "answer": "convert", "data": {}}
+            )
+            until(self.app, lambda: "converting" in self.app.state["statuses"].values())
+            self.assertEqual(self.app.state["app"]["locked"], "converting")
+            self.assertFalse(can_open())
+            gate.open()
+            self.app.settle()
+        self.app.answer("done")
+        self.assertEqual(self.app.state["app"]["locked"], "")
+        self.assertTrue(can_open())
 
 
 class CancelTests(DemoCase):
