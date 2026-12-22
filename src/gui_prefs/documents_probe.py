@@ -48,8 +48,8 @@ def documents_folder_probe(path: Path | None = None) -> Callable[[], bool]:
 def _app_probe_command(flag: str, path: Path) -> list[str]:
     if getattr(sys, "frozen", False):
         return [sys.executable, flag, str(path)]
-    gui = Path(__file__).resolve().parent.parent / "rb_converter_gui.py"
-    return [sys.executable, str(gui), flag, str(path)]
+    app = Path(__file__).resolve().parent.parent / "rb_converter_app.py"
+    return [sys.executable, str(app), flag, str(path)]
 
 
 def documents_probe_command(path: Path) -> list[str]:
@@ -82,7 +82,7 @@ def probe_path_via_child(
 ) -> bool:
     """List *path* in a same-app child so a TCC hang cannot freeze this process.
 
-    Uses this app (or this Python + GUI script), not /bin/test — system test
+    Uses this app (or this Python + its script), not /bin/test — system test
     ignores Files and Folders and would treat Documents as allowed after dismiss.
 
     Default timeout is None: wait until the user answers the system prompt.

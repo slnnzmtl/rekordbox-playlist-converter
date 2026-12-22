@@ -11,6 +11,7 @@ from typing import Protocol
 
 from ui.menu import Menu
 from ui.messages import Patch
+from update_check import UpdateCheckResult
 
 
 class Host(Protocol):
@@ -38,6 +39,16 @@ class Host(Protocol):
     def set_title(self, title: str) -> None: ...
 
     def set_menu(self, menus: tuple[Menu, ...]) -> None: ...
+
+    # These three wait for an answer, so call them in Controller.work().
+
+    def probe_documents(self, folder: Path) -> bool:
+        """May the app read Documents? The first time, macOS asks the user."""
+
+    def find_xml(self, home: Path) -> list[Path]:
+        """Rekordbox exports in the home folder and in its Documents."""
+
+    def check_for_update(self) -> UpdateCheckResult: ...
 
     def close(self) -> None:
         """Close the window for good, without asking again."""
