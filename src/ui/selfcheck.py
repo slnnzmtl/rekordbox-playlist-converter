@@ -82,8 +82,8 @@ class SelfCheck:
         """Close what a start can open: Welcome, a new version, several XMLs."""
         app = self.app
         if app.dialogs.any_open:
+            # "cancel" also leaves the statistics off.
             self._js(
-                "document.querySelector('.welcome') ? document.querySelector('[data-default]').click() : "
                 "ui.state.dialogs.forEach((d) => ui.send('dialogAnswer', {id: d.id, answer: 'cancel'}))"
             )
             return False

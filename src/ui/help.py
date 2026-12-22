@@ -23,8 +23,9 @@ class Help(Part):
 
     def welcome(self, then: Callable[[], object]) -> None:
         """Shown once. However it is closed, the choice is stored and *then* runs,
-        after the full guide when that was wanted."""
-        wanted = False
+        after the full guide when that was wanted. Closing it without a button
+        never turns the statistics on."""
+        wanted = True
 
         def answered(answer: str, data: dict[str, Any]) -> None:
             nonlocal wanted
@@ -32,7 +33,7 @@ class Help(Part):
                 wanted = data.get("on") is True
                 self.app.dialogs.update(dialog, {"statistics": wanted})
                 return
-            self._store_statistics(wanted)
+            self._store_statistics(wanted and answer != "cancel")
             if answer == "guide":
                 self._show_guide(then)
             else:

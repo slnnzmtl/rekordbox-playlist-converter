@@ -370,21 +370,28 @@ class WelcomeTests(StartCase):
         self.assertLess(self.asked.index("probe_documents"), self.asked.index("find_xml"))
         self.assertEqual(app.dialog["kind"], "chooser")
 
-    def test_statistics_stay_off_unless_the_box_is_ticked(self) -> None:
+    def test_statistics_stay_off_without_the_tick(self) -> None:
         for answer in ("start", "cancel", "guide"):
             with self.subTest(answer=answer):
                 app = self.first()
+                app.answer("statistics", on=False)
                 self.assertFalse(app.dialog["props"]["statistics"])
                 app.answer(answer)
                 self.assertEqual(load_preferences(), {"analytics": "off"})
                 self.config.unlink()
         self.posted.assert_not_called()
 
-    def test_a_ticked_box_turns_them_on_however_it_is_closed(self) -> None:
-        for answer in ("start", "cancel", "guide"):
+    def test_closing_without_a_button_never_turns_them_on(self) -> None:
+        app = self.first()
+        self.assertTrue(app.dialog["props"]["statistics"])
+        app.answer("cancel")
+        self.assertEqual(load_preferences(), {"analytics": "off"})
+        self.posted.assert_not_called()
+
+    def test_the_tick_turns_them_on_with_either_button(self) -> None:
+        for answer in ("start", "guide"):
             with self.subTest(answer=answer):
                 app = self.first()
-                app.answer("statistics", on=True)
                 self.assertTrue(app.dialog["props"]["statistics"])
                 self.assertFalse(self.config.exists(), "stored before it was closed")
                 app.answer(answer)
@@ -392,12 +399,12 @@ class WelcomeTests(StartCase):
                 self.assertTrue(app.menu_item("Help", "Send Anonymous Usage Statistics").checked)
                 self.config.unlink()
 
-    def test_unticking_the_box_again_counts(self) -> None:
+    def test_ticking_the_box_again_counts(self) -> None:
         app = self.first()
-        app.answer("statistics", on=True)
         app.answer("statistics", on=False)
+        app.answer("statistics", on=True)
         app.answer("start")
-        self.assertEqual(load_preferences(), {"analytics": "off"})
+        self.assertEqual(load_preferences()["analytics"], "on")
 
     def test_the_start_goes_on_after_the_full_guide(self) -> None:
         app = self.first()
@@ -410,7 +417,6 @@ class WelcomeTests(StartCase):
 
     def test_a_choice_that_cannot_be_stored_is_said_and_the_app_starts(self) -> None:
         app = self.first()
-        app.answer("statistics", on=True)
         with patch("ui.prefs.enable_analytics", side_effect=OSError("disk full")):
             app.answer("start")
         self.assertEqual(app.dialog["title"], "Couldn’t save preferences")

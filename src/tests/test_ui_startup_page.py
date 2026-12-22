@@ -46,7 +46,7 @@ class StartupPageTests(PageTestCase, StartCase):
         self.assertEqual(app.page.evaluate(FOCUSED), "Get started")
         app.press("Enter")
         self.assertIsNone(app.dialog)
-        self.assertEqual(load_preferences()["analytics"], "off")
+        self.assertEqual(load_preferences()["analytics"], "on")
 
     def test_the_box_is_ticked_by_mouse_text_and_keyboard(self) -> None:
         app = self.welcome()
@@ -59,9 +59,9 @@ class StartupPageTests(PageTestCase, StartCase):
         box.focus()
         app.press("Space")
         seen.append(box.get_attribute("aria-checked"))
-        self.assertEqual(seen, ["false", "true", "false", "true"])
-        app.press("Escape")
-        self.assertEqual(load_preferences()["analytics"], "on")
+        self.assertEqual(seen, ["true", "false", "true", "false"])
+        app.click("text=Get started")
+        self.assertEqual(load_preferences()["analytics"], "off")
 
     def test_dialogs_fit_the_smallest_window(self) -> None:
         app = self.welcome(size=SMALL)
