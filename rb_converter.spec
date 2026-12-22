@@ -138,6 +138,7 @@ app = BUNDLE(
     bundle_identifier="io.github.slnnzmtl.rekordboxWavConverter",
     info_plist={
         "NSHighResolutionCapable": True,
+        "LSMinimumSystemVersion": "12.0",  # the page uses what Safari 15 has
         "CFBundleDisplayName": "Simple Rekordbox Converter",
         "CFBundleShortVersionString": app_version,
         "CFBundleVersion": app_version,
