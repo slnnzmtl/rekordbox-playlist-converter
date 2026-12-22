@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-Frame = tuple[int, int, int, int]  # width, height, x, y; as stored by 2.2
+Frame = tuple[int, int, int, int]  # width, height, x, y; as stored since Tk
 Bounds = tuple[int, int, int, int]  # left, top, right, bottom
 
 DEFAULT_SIZE = (1120, 760)

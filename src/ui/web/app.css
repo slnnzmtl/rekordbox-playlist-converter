@@ -1,6 +1,7 @@
 /* Every colour is a variable, so light and dark differ only here.
-   Text on its background has at least 4.5:1 (test_ui_page_style.py).
-   Oldest engine: Safari 15.0 (macOS 12). No nesting, :has(), <dialog>. */
+   Text on its background has at least 4.5:1 (test_ui_page.py).
+   Oldest engine: Safari 15.0 (macOS 12). No nesting, :has(), <dialog>. It has no
+   :focus-visible either: write that in a rule of its own and add it to older.css. */
 :root {
   --ground: #f4f4f6; --panel: #ffffff; --well: #ffffff; --raised: #ececf0; --hover: #e9e9ee;
   --line: #d3d3da; --line-soft: #e6e6eb; --edge: #b4b4be;
@@ -63,7 +64,7 @@ h1, h2, p { margin: 0; }
 .soft { color: var(--soft); }
 .tone-warn { color: var(--warn); }
 .tone-error { color: var(--error); }
-.path { overflow-wrap: anywhere; }
+.path { word-break: break-word; }
 .clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .figures { font-variant-numeric: tabular-nums; }
 
@@ -91,7 +92,7 @@ h1, h2, p { margin: 0; }
 .meter > div { height: 100%; border-radius: 4px; background: var(--primary); transition: width .25s linear; }
 .meter.unknown > div { width: 30%; animation: wander 1.2s ease-in-out infinite alternate; }
 @keyframes wander { from { margin-left: 0; } to { margin-left: 70%; } }
-@media (prefers-reduced-motion: reduce) { .meter > div { transition: none; animation: none; } }
+@media (prefers-reduced-motion: reduce) { .meter > div, .meter.unknown > div { transition: none; animation: none; } }
 
 /* --- lists: only the visible rows exist, placed by core.js --- */
 .list { position: relative; flex: 1 1 0; min-height: 0; overflow-y: auto; }
@@ -103,25 +104,26 @@ h1, h2, p { margin: 0; }
 
 /* --- small tables in dialogs --- */
 .table { width: 100%; border-collapse: separate; border-spacing: 0; }
-.table th, .table td { padding: 7px 10px; border-bottom: 1px solid var(--line-soft); text-align: left; font-weight: 400; vertical-align: middle; overflow-wrap: anywhere; }
+.table th, .table td { padding: 7px 10px; border-bottom: 1px solid var(--line-soft); text-align: left; font-weight: 400; vertical-align: middle; word-break: break-word; }
 .table th { position: sticky; top: 0; background: var(--well); border-bottom-color: var(--line); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .table tr:last-child td { border-bottom: 0; }
 
 /* --- dialogs --- */
 .veil { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--shade); }
-.dialog { display: flex; flex-direction: column; gap: 18px; max-width: 100%; max-height: 100%; --edge: 28px; padding: var(--edge); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: var(--lift); overflow: auto; }
-.dialog h1 { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
+.dialog { display: flex; flex-direction: column; gap: 18px; max-width: 100%; max-height: 100%; --pad: 28px; padding: var(--pad); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: var(--lift); overflow: auto; }
+.dialog h1 { font-size: 20px; font-weight: 700; word-break: break-word; }
 .dialog .buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px; }
 /* A long text scrolls behind them. */
-.dialog > .buttons { position: sticky; bottom: calc(-1 * var(--edge)); margin: -10px 0 calc(-1 * var(--edge)); padding: 10px 0 var(--edge); background: var(--panel); }
+.dialog > .buttons { position: sticky; bottom: calc(-1 * var(--pad)); margin: -10px 0 calc(-1 * var(--pad)); padding: 10px 0 var(--pad); background: var(--panel); }
 .card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 9px; background: var(--well); }
 .scroll { overflow: auto; min-height: 0; }
 
 /* --- the short message --- */
 #notice:empty { display: none; }
-#notice { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: 80%; padding: 9px 16px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); box-shadow: var(--lift); overflow-wrap: anywhere; }
+#notice { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: 80%; padding: 9px 16px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); box-shadow: var(--lift); word-break: break-word; }
 
 /* --- right-click menu --- */
 .menu { position: fixed; min-width: 180px; padding: 5px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: var(--lift); }
 .menu button { display: block; width: 100%; padding: 6px 12px; border: 0; border-radius: 5px; background: none; text-align: left; }
-.menu button:not(:disabled):hover, .menu button:focus-visible { background: var(--primary); color: var(--on-primary); outline: none; }
+.menu button:not(:disabled):hover { background: var(--primary); color: var(--on-primary); }
+.menu button:focus-visible { background: var(--primary); color: var(--on-primary); outline: none; }

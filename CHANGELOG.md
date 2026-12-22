@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-The app has a new window, in light and dark. Output libraries, preferences and
-recent files from 2.x keep working, and the command line is unchanged. The app
-now needs macOS 12 or later.
+The app has a new window, in light and dark. Output libraries and preferences
+from 2.x keep working, and the command line is unchanged. The app now needs
+macOS 12 or later.
 
 **New window**
 
@@ -22,8 +22,8 @@ now needs macOS 12 or later.
 - File menu with Open…, Open Recent and Reload.
 - The window's size and position, the divider and the sorting are kept after a
   restart.
-- The XML is chosen in the file dialog or found for you; its path can no
-  longer be typed.
+- The XML and the output folder are chosen in the file dialog; their paths can
+  no longer be typed.
 
 **Converting**
 
@@ -49,8 +49,8 @@ now needs macOS 12 or later.
   tracks.
 - **Reload** keeps searches and ticks; tracks added to a fully ticked playlist
   are ticked too.
-- Closing the window during a conversion, or with unsaved changes, always asks
-  first, and Return never confirms it.
+- Return no longer confirms closing the window during a conversion or with
+  unsaved changes.
 - On the first start, macOS asks about Documents before the app looks for your
   XML, so the search no longer misses it.
 

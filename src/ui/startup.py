@@ -19,6 +19,9 @@ from ui.menu import Item, Menu
 from ui.part import Part
 from ui.text import tidy
 
+# The answer is nearly always there before anyone could read that we wait.
+SAY_WAITING_AFTER_S = 1.0
+
 
 class Startup(Part):
     documents_accessible = False  # known only after the probe
@@ -28,6 +31,8 @@ class Startup(Part):
         self.begun = False  # Welcome is answered, or was not needed
         self.folder_known = False  # until then a stand-in may be shown
         self._first_folder = Path()
+        self._stands_in = False  # _first_folder is not what the user has saved
+        self.slow = False  # macOS has not answered at once
         self._waiting: list[Callable[[], object]] = []
         self._menus: tuple[Menu, ...] = ()
 
@@ -47,7 +52,7 @@ class Startup(Part):
     def start(self) -> None:
         prefs = self.app.prefs
         self.sync_menu()
-        self._first_folder = _folder_before_probe(prefs.saved)
+        self._first_folder, self._stands_in = _folder_before_probe(prefs.saved)
         self.app.settings.set_output_dir(self._first_folder)
         self.app.opening.restore(prefs.saved.get("source_xml", ""))
         if prefs.statistics:
@@ -61,11 +66,23 @@ class Startup(Part):
         self.begun = True
         self.app.opening.look()
         self.app.help.check_at_start()
+        self.app.loop.later(SAY_WAITING_AFTER_S, self._still_waiting)
         self.app.work(
             self._probe,
             lambda found: self._probed(*found),
             lambda _error: self._probed(False, self._first_folder),
         )
+
+    @property
+    def waits_for_folder(self) -> bool:
+        """The output folder shown is not the user's: that one is in Documents,
+        and macOS has not said yet whether the app may look there."""
+        shown = self.app.settings.output_dir
+        return self._stands_in and not self.folder_known and shown == self._first_folder
+
+    def _still_waiting(self) -> None:
+        self.slow = True
+        self.app.touch("convert")
 
     def _probe(self) -> tuple[bool, Path]:
         """On a worker, as it lasts until the user has answered macOS."""
@@ -87,6 +104,7 @@ class Startup(Part):
         in_use = self.app.conversion.busy or self.app.manage.active
         if folder != settings.output_dir and not (chosen_meanwhile or in_use):
             settings.set_output_dir(folder)
+        self.app.touch("convert")
         self.app.opening.documents_known()
 
     def folder_for_dialog(self, preferred: Path | None) -> str:
@@ -164,9 +182,10 @@ class Startup(Part):
         )
 
 
-def _folder_before_probe(saved: dict[str, str]) -> Path:
-    """The saved output folder, not looked at yet; one in Documents has to wait."""
+def _folder_before_probe(saved: dict[str, str]) -> tuple[Path, bool]:
+    """The saved output folder, not looked at yet. One in Documents has to wait:
+    then it is another folder, and True."""
     folder = Path(saved.get("library_dir", "")).expanduser()
     if folder == Path() or path_is_under_documents(folder):
-        return default_output_paths(documents_accessible=False)[0]
-    return folder
+        return default_output_paths(documents_accessible=False)[0], True
+    return folder, False

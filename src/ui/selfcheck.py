@@ -42,7 +42,19 @@ class SelfCheck:
         self.report.write_text(
             json.dumps({"problems": self.problems, "facts": self.facts}, indent=1)
         )
-        app.loop.post(app.close)
+        self._leave()
+
+    def _leave(self) -> None:
+        """Through the page, as a user does; the process must end after that."""
+        self._pretend_busy(True)
+        self.app.may_close()  # opens the question
+        asked = "document.querySelectorAll('[role=dialog]').length === 1"
+        self._wait("closing did not ask", lambda: self._js(asked), 10)
+        self._pretend_busy(False)
+        self._js(
+            "[...document.querySelectorAll('[role=dialog] button')]"
+            ".find((b) => b.textContent === 'Cancel and close').click()"
+        )
 
     def _pretend_busy(self, busy: bool) -> None:
         kind: Any = type(self.app.conversion)

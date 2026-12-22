@@ -55,12 +55,12 @@ Shortcuts: Command-O opens a file, Command-R reloads, Command-F goes to the play
 
 The first line sums it up, for example “157 files to convert, 1 missing. About 7.9 GB needed, 192 GB free.” What needs attention is listed first, and the buttons above the list show only one kind of row.
 
-**Files changed outside this app** block Convert until you choose **Keep my file** or **Overwrite** for each, or for all. A kept file is never written to, and the app asks again if its source or your settings change. Overwrite replaces it with a new conversion. Convert is also refused when disk space is insufficient or nothing can be converted.
+**Files changed outside this app** block Convert until you choose **Keep my file** or **Overwrite** for each, or for all. In the list, Left and Right switch between the two. A kept file is never written to, and the app asks again if its source or your settings change. Overwrite replaces it with a new conversion. Convert is also refused when disk space is insufficient or nothing can be converted.
 
 | Action | Reason |
 | --- | --- |
 | Convert | Not converted yet; or the converted file is gone |
-| Convert again | The source file changed; converted with another quality; the last conversion did not finish; or a new version of the app writes files differently |
+| Convert again | The source file changed; converted with another quality; the last conversion did not finish; a file is there, but not known to be complete; or a new version of the app writes files differently |
 | Update tags | Details changed in Rekordbox (AIFF) |
 | Skip | Already converted. Its details in the import file are still updated |
 | Missing | Source file not found |
@@ -93,6 +93,7 @@ At the end the app says how many tracks were converted, lists each track with a 
 | --- | --- |
 | 157 tracks converted | Everything worked |
 | 155 of 157 tracks converted | Some are missing, failed, or changed meanwhile. The rest is ready to import |
+| Nothing was converted | The report says why, for example a missing drive |
 | Everything was converted already | Nothing had to be written |
 | No tracks were converted | All of them failed or are missing |
 | Cancelled | You cancelled and some track also had a problem. Without problems, a short note says how many were converted |

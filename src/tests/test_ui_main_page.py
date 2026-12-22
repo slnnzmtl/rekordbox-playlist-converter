@@ -316,6 +316,15 @@ class SearchTests(PageCase):
         self.assertEqual(len(self.shown(app, PLAYLISTS)), 6)
         self.assertEqual(self.focus(app), "playlists-search")
 
+    def test_ticks_that_the_search_hides_are_told_in_a_small_window_too(self) -> None:
+        lists, app = self.show(many(4000, 4), size=(720, 560))
+        app.do("tickAllPlaylists")
+        app.type("[placeholder='Search tracks']", "Song number 7 ")
+        self.pause(app)
+        summary = app.page.locator(".tracks-title .about span").first
+        self.assertIn("hidden by the search", summary.inner_text())
+        self.assertLessEqual(*summary.evaluate("(el) => [el.scrollWidth, el.clientWidth]"))
+
     def test_nothing_found_says_so(self) -> None:
         _lists, app = self.show()
         self.click(app, PLAYLISTS, "Radio")

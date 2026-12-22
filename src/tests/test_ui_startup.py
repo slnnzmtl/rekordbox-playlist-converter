@@ -29,6 +29,7 @@ from gui_prefs import (
 )
 from ui.controller import Controller
 from ui.guides import USAGE
+from ui.library import Selection
 from ui.loop import Loop
 from update_check import ReleaseInfo, UpdateCheckResult
 
@@ -167,6 +168,36 @@ class DocumentsTests(StartCase):
         answered.set()
         app.settle()
         self.assertEqual(app.app.settings.output_dir, FALLBACK)
+
+    def test_a_stand_in_folder_is_no_target_and_is_never_stored(self) -> None:
+        library = DOCUMENTS / "My library"
+        library.mkdir()
+        app = self.app(library_dir=library)
+        answered = self.gate(app)
+        app.app.send("ready")
+        app.step()
+        chosen = Selection((("", "P"),), {("", "P"): ("1",)})
+        with patch.object(type(app.app.library), "known", True), \
+                patch.object(type(app.app.library), "loading", False), \
+                patch.object(type(app.app.library), "selection", lambda _self: chosen):
+            self.run_until(app, lambda: not app.app.settings.checking)
+            app.now += 5  # long enough to say why
+            app.step()
+            app.app.touch("convert")
+            app.step()
+            self.assertFalse(app.state["convert"]["enabled"])
+            self.assertFalse(app.state["convert"]["canManage"])
+            self.assertIn("Documents", app.state["convert"]["reason"]["text"])
+            app.app.send("startConvert")
+            app.step()
+            self.assertFalse(app.app.conversion.busy)
+            answered.set()
+            app.settle()
+            app.app.touch("convert")
+            app.settle()
+            self.assertTrue(app.state["convert"]["enabled"])
+        self.assertEqual(app.app.settings.output_dir, library)
+        self.assertEqual(load_preferences()["library_dir"], str(library))
 
     def test_the_folder_never_changes_under_a_running_conversion(self) -> None:
         app = self.app()

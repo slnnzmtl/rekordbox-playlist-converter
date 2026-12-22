@@ -48,6 +48,14 @@ class StartupPageTests(PageTestCase, StartCase):
         self.assertIsNone(app.dialog)
         self.assertEqual(load_preferences()["analytics"], "on")
 
+    def test_the_guide_gives_the_focus_back_to_welcome(self) -> None:
+        app = self.welcome()
+        app.page.get_by_role("button", name="Open full guide…").focus()
+        app.do("openGuide")  # from the Help menu, over Welcome
+        self.assertEqual(app.dialog["kind"], "guide")
+        app.press("Escape")
+        self.assertEqual(app.page.evaluate(FOCUSED), "Open full guide…")
+
     def test_the_box_is_ticked_by_mouse_text_and_keyboard(self) -> None:
         app = self.welcome()
         box = app.page.get_by_role("checkbox")

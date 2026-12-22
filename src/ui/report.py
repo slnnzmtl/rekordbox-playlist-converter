@@ -32,6 +32,10 @@ from ui.preview import Tracks, missing_paths
 from ui.text import count, tidy
 
 AGAIN = "When you convert again, only the tracks that are not done yet are processed."
+LOST_TRACK = (
+    "A playlist has a line “(missing track)”: its track is not in the XML file. "
+    "Untick that line, or export the collection from Rekordbox again."
+)
 
 
 class Problem(TypedDict):
@@ -228,6 +232,9 @@ def finish_report(
 def broken_report(errors: list[str], *, written: int) -> tuple[str, dict[str, Any]]:
     """Title and props for a run that broke off after *written* files."""
     home = str(Path.home()) + "/"
+    errors = list(dict.fromkeys(
+        LOST_TRACK if error.startswith("missing collection track") else error for error in errors
+    ))
     errors = [error[:1].upper() + error[1:].replace(home, "~/") for error in errors]
     if written:
         title = "The conversion stopped"

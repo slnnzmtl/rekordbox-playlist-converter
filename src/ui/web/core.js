@@ -305,12 +305,15 @@ const ui = (() => {
    * fills itself, like a List. Mark one button "data-default": it has the focus
    * and Return presses it. */
   const dialog = (kind, spec) => { kinds[kind] = spec; };
-  const focusBefore = [];
+  const focusBefore = [];  // for each open dialog, what had the focus before it
+  let rescue = () => {};
+
+  /** *fn* gives the focus a place when what had it is gone. */
+  const onLostFocus = (fn) => { rescue = fn; };
 
   function drawDialogs() {
     const slot = document.getElementById("dialogs");
-    const before = slot.childElementCount;
-    if (state.dialogs.length > before) focusBefore.push(document.activeElement);
+    while (focusBefore.length < state.dialogs.length) focusBefore.push(document.activeElement);
     const answerTo = (d) => (name, data) => send("dialogAnswer", { id: d.id, answer: name, data: data || {} });
     draw(slot, state.dialogs.map((d) => {
       const spec = kinds[d.kind];
@@ -327,13 +330,13 @@ const ui = (() => {
     });
     document.getElementById("window").setAttribute("aria-hidden", state.dialogs.length ? "true" : "false");
     const top = slot.lastElementChild;
+    const back = focusBefore[state.dialogs.length];
+    focusBefore.length = state.dialogs.length;
+    if (top && top.contains(document.activeElement)) return;
+    if (back && back.isConnected && (!top || top.contains(back))) back.focus();
     if (top && !top.contains(document.activeElement)) {
       (top.querySelector("[data-default]:not(:disabled)") || top.firstElementChild).focus();
-    } else if (!top && focusBefore.length) {
-      const back = focusBefore[0];
-      focusBefore.length = 0;
-      if (back && back.isConnected) back.focus();
-    }
+    } else if (back && document.activeElement === document.body) rescue();
   }
 
   function dialogKey(e, answer) {
@@ -372,6 +375,16 @@ const ui = (() => {
     if (button && button.tabIndex >= 0) button.focus();
   }
 
+  /** A held key ticks and presses once: what it opened is not answered by it. */
+  function ignoreHeldKey(e) {
+    if (!e.repeat || (e.key !== "Enter" && e.key !== " ") || e.target.localName === "input") return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  /** The browser would show a file that is dropped on the window, in place of the page. */
+  const refuseFiles = (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) e.preventDefault(); };
+
   dialog("message", {
     render: (d, answer) => [
       h("div", { class: "soft path selectable", style: { "white-space": "pre-wrap" } }, d.props.text),
@@ -392,7 +405,10 @@ const ui = (() => {
   function start() {
     views.push({ needs: ["dialogs"], run: drawDialogs });
     view("notice", ["notice"], (s) => s.notice && h("span", { class: "tone-" + s.notice.tone }, s.notice.text));
+    addEventListener("keydown", ignoreHeldKey, true);
     addEventListener("keydown", moveFocus);
+    addEventListener("dragover", refuseFiles);
+    addEventListener("drop", refuseFiles);
     addEventListener("click", focusClicked, true);
     addEventListener("contextmenu", (e) => { if (!e.defaultPrevented) e.preventDefault(); });
     send("ready");
@@ -401,6 +417,6 @@ const ui = (() => {
   addEventListener("load", () => (window.pywebview && window.pywebview.api && window.pywebview.api.send
     ? start() : addEventListener("pywebviewready", start, { once: true })));
 
-  return { state, h, draw, view, watch, send, receive, command, runCommand, dialog, openMenu, parts, List };
+  return { state, h, draw, view, watch, send, receive, command, runCommand, dialog, onLostFocus, openMenu, parts, List };
 })();
 const { h } = ui;

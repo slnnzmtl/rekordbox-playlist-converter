@@ -14,7 +14,7 @@
   }
 
   const start = (c) => button(c.button, () => ui.send("startConvert"),
-    { class: "primary large", disabled: !c.enabled, "aria-describedby": c.reason.text ? "why" : undefined });
+    { id: "start", class: "primary large", disabled: !c.enabled, "aria-describedby": c.reason.text ? "why" : undefined });
 
   function choices(c, locked) {
     const limit = "Files above this limit are reduced. Files below it stay as they are.";

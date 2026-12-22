@@ -66,7 +66,7 @@ class LoadingTests(TickingCase):
             self.assertEqual(lists.state["app"]["locked"], "loading")
             self.assertTrue(lists.state["library"]["loading"])
             self.assertEqual(lists.playlists(), [])
-            self.assertEqual(lists.state["tracks"]["hint"], "Loading the library…")
+            self.assertEqual(lists.state["tracks"]["hint"], "Loading XML…")
             self.assertIsInstance(lists.app.app.library.selection(), str)
             self.assertEqual(done, [])
         lists.app.settle()

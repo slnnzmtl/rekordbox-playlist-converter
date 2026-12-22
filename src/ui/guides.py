@@ -128,7 +128,7 @@ USAGE = Guide(
                 ),
                 GuideStep(
                     "Convert, review, confirm",
-                    "If Convert is greyed out, the reason is shown beside it. The preview "
+                    "If Convert is greyed out, the reason is shown under it. The preview "
                     "lists what happens to each file, and the space needed and free on "
                     "the disk. Cancel keeps the files that are already written.",
                 ),

@@ -192,6 +192,15 @@ class PreviewTests(ConvertPageCase):
         self.assertIsNone(self.app.dialog)
         self.assertFalse(self.output.exists())
 
+    def test_going_back_leaves_the_keyboard_on_convert(self) -> None:
+        for way in ("Escape", "Back"):
+            self.button(self.app.state["convert"]["button"]).focus()
+            self.app.press("Enter")
+            self.assertEqual(self.app.dialog["kind"], "preview")
+            self.app.press("Escape") if way == "Escape" else self.press_button("Back")
+            self.assertIsNone(self.app.dialog)
+            self.assertEqual(self.focused(), self.app.state["convert"]["button"], way)
+
     def test_choosing_with_the_keyboard(self) -> None:
         tick(self.app, {RADIO: ("1", "5")})
         self.convert()

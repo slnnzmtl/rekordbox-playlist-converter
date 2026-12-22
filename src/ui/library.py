@@ -15,9 +15,9 @@ from ui.listing import Listing
 from ui.part import Part, action
 from ui.text import tidy
 
-LOADING = "Loading the library…"
+LOADING = "Loading XML…"
 NEEDS_XML = "Choose a Rekordbox XML export first."
-XML_FAILED = "That XML did not load: open another, or reload to retry."
+XML_FAILED = "That XML did not load: choose another, or reload to retry."
 NEEDS_PLAYLIST = "Tick a playlist to convert."
 UNKNOWN_ONLY = "“Unknown” lists tracks that are in no playlist; tick another playlist."
 NEEDS_TRACK = "Tick at least one track."
@@ -26,7 +26,7 @@ AMBIGUOUS = (
 )
 DUPLICATE_NAMES = "Ticked playlists share a name: “{names}”. Tick only one of each."
 
-# Columns that version 2.2 could sort by, and what they are now.
+# Columns that the Tk window could sort by, and what they are now.
 _OLD_SORTS = {"format": "source", "bit_depth": "source", "sample_rate": "source"}
 
 

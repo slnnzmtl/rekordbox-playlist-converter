@@ -108,8 +108,8 @@ class Conversion(Part):
     def start_convert(self) -> None:
         app = self.app
         chosen = app.settings.chosen()
-        # The button is off with the reason beside it; this is for a late click.
-        if app.locked or app.manage.active or not isinstance(chosen, Selection):
+        # The button is off with the reason under it; this is for a late click.
+        if app.locked or app.manage.active or app.dialogs.any_open or not isinstance(chosen, Selection):
             return
         library, settings = app.library, app.settings
         if library.path is None or library.root is None:
@@ -118,10 +118,6 @@ class Conversion(Part):
             library.path, library.root, chosen, settings.output_dir, settings.import_file,
             settings.output_format, settings.max_bit_depth, settings.max_sample_rate,
             settings.opened,
-        )
-        app.prefs.save(
-            library_dir=order.folder, output_format=order.output_format,
-            bit_depth=order.bit_depth, sample_rate=order.sample_rate,
         )
         run = _Run(
             order,
@@ -133,9 +129,16 @@ class Conversion(Part):
         self._changed()
         app.work(
             lambda: _prepare(run.order, run.progress, run.feed, run.stop),
-            lambda made: self._prepared(run, *made),
+            lambda made: self._guarded(run, lambda: self._prepared(run, *made)),
             lambda exc: self._broke(run, exc),
         )
+
+    def _guarded(self, run: _Run, step: Callable[[], object]) -> None:
+        """A fault in what follows a job must not leave the window locked."""
+        try:
+            step()
+        except Exception as exc:  # noqa: BLE001
+            self._broke(run, exc)
 
     def _changed(self) -> None:
         """A run started or ended: it locks or frees the whole window."""
@@ -183,6 +186,13 @@ class Conversion(Part):
                 self.app.dialogs.update(run.dialog, {"block": block})
                 return
             self.app.dialogs.close(run.dialog)
+            # Only now is the folder the user's choice; it may stand in for the
+            # saved one, which is on a drive that is not connected.
+            order = run.order
+            self.app.prefs.save(
+                library_dir=order.folder, output_format=order.output_format,
+                bit_depth=order.bit_depth, sample_rate=order.sample_rate,
+            )
             self._write(run, run.prepared, run.tracks)
         else:
             self._end()
@@ -221,7 +231,7 @@ class Conversion(Part):
             lambda: execute_prepared(
                 prepared, on_progress=on_progress, cancel_event=run.stop, on_item=on_item
             ),
-            lambda stats: self._written(run, prepared, tracks, stats),
+            lambda stats: self._guarded(run, lambda: self._written(run, prepared, tracks, stats)),
             lambda exc: self._broke(run, exc),
         )
 
@@ -261,6 +271,7 @@ class Conversion(Part):
         run, self._run = self._run, None
         if run is None:
             return
+        self.app.dialogs.close_kind("close")  # it asked about this run
         if not keep_marks:
             self._statuses = {}
         if run.stage == "writing":

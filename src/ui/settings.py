@@ -29,6 +29,7 @@ BAD_FOLDER = "Choose a usable output folder."
 UNREADABLE = "Converter manifest is invalid: "  # as open_library() says it
 LIST_UNREADABLE = "This app’s list of the files in this folder can’t be read. Choose another folder."
 CHECKING = "Checking the output folder…"
+WAITING = "Waiting until macOS lets the app use your Documents folder…"
 # A check is nearly always over before anyone could read that it runs.
 SAY_CHECKING_AFTER_S = 0.7
 
@@ -214,13 +215,16 @@ class Settings(Part):
             return _reason(BAD_FOLDER, "error", "changeOutput")
         if self.checking:
             return _reason(CHECKING if self._say_checking else "")
+        if self.app.startup.waits_for_folder:
+            return _reason(WAITING if self.app.startup.slow else "")
         return selection
 
     def _section(self) -> Convert:
         chosen = self.chosen()
         ready = isinstance(chosen, Selection)
         # While the folder is looked at, the button keeps its words.
-        selection = chosen if ready else self.checking and self.app.library.selection()
+        looking = self.checking or self.app.startup.waits_for_folder
+        selection = chosen if ready else looking and self.app.library.selection()
         button = "Convert"
         if isinstance(selection, Selection) and not self.error:
             tracks = {key for keys in selection.keys.values() for key in keys}
@@ -233,7 +237,8 @@ class Settings(Part):
             "outputError": self.error,
             "importFile": tidy(self.import_file),
             "canReveal": self._folder_exists,
-            "canManage": self._can_manage and not self.checking and not self._fixed,
+            "canManage": self._can_manage
+            and not (self.checking or self._fixed or self.app.startup.waits_for_folder),
             "button": button,
             "enabled": ready and not self._fixed,
             "reason": _reason(READY) if isinstance(chosen, Selection) else chosen,

@@ -101,12 +101,17 @@ screens.empty = (() => {
  * that goes away. Give it back when the button returns, else to the playlists. */
 (() => {
   let last = null;
-  addEventListener("focusin", (e) => { last = e.target; });
-  ui.watch(["app", "library", "playlists"], (s) => {
-    if (document.activeElement !== document.body || s.dialogs.length || s.app.locked) return;
+  addEventListener("focusin", (e) => { if (!e.target.closest("#dialogs, #menu, #bottom .bar.running")) last = e.target; });
+  function rescue() {
     if (!last) return;  // nothing had it yet
-    const list = document.getElementById("playlist-list");
-    if (last.isConnected && !last.disabled) last.focus();
+    // Drawn anew, it is another element with the same id.
+    const again = last.isConnected ? last : last.id && document.getElementById(last.id);
+    const list = document.getElementById("playlist-list") || document.querySelector("#middle button:not(:disabled)");
+    if (again && !again.disabled) again.focus();
     else if (list) list.focus();
+  }
+  ui.onLostFocus(rescue);
+  ui.watch(["app", "library", "playlists"], (s) => {
+    if (document.activeElement === document.body && !s.dialogs.length && !s.app.locked) rescue();
   });
 })();

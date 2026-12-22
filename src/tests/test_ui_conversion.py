@@ -99,8 +99,8 @@ class WholeRunTests(DemoCase):
         tick(self.app, {RADIO: ("1",)})
         with patch("ui.prefs.save_preferences", side_effect=OSError("read-only")):
             self.app.do("startConvert")
+            self.app.answer("convert")
         self.assertEqual(self.app.state["notice"]["text"], "Couldn’t save preferences")
-        self.app.answer("convert")
         self.assertEqual(len(self.results()), 1)
 
     def test_what_the_preview_showed_is_what_gets_written(self) -> None:
@@ -191,6 +191,21 @@ class PreviewTests(DemoCase):
             self.assertIsNone(self.app.state["run"])
             self.assertTrue(self.app.state["convert"]["enabled"])
         self.assertFalse(self.output.exists())
+
+    def test_back_does_not_store_the_output_folder(self) -> None:
+        # It may be there only because the saved one is on a drive that is not connected.
+        self.app.app.prefs.save(library_dir=Path("/Volumes/USB/library"))
+        self.app.do("startConvert")
+        self.app.answer("back")
+        self.assertEqual(load_preferences()["library_dir"], "/Volumes/USB/library")
+        self.convert()
+        self.assertEqual(load_preferences()["library_dir"], str(self.output))
+
+    def test_convert_waits_behind_a_dialog(self) -> None:
+        self.app.app.dialogs.message("A choice", "that would change the library")
+        self.app.settle()
+        self.app.do("startConvert")
+        self.assertFalse(self.app.app.conversion.busy)
 
     def test_a_full_disk_stops_convert(self) -> None:
         self.app.do("startConvert")
@@ -472,6 +487,20 @@ class CancelTests(DemoCase):
         self.assertFalse(self.host.closed)
         self.assertEqual(self.app.dialog["kind"], "done")
 
+    def test_the_question_goes_away_with_the_run_it_is_about(self) -> None:
+        with Gate(after=1) as gate:
+            self.app.app.send("startConvert")
+            until(self.app, lambda: self.app.dialog is not None)
+            self.app.app.send("dialogAnswer", {"id": self.app.dialog["id"], "answer": "convert"})
+            until(self.app, lambda: bool(self.app.state["run"]) and "Converting" in self.app.state["run"]["title"])
+            self.assertFalse(self.app.app.may_close())
+            self.app.step()
+            self.assertEqual(self.app.dialog["kind"], "close")
+            gate.open()
+            self.app.settle()
+        self.assertEqual([d["kind"] for d in self.app.state["dialogs"]], ["done"])
+        self.assertFalse(self.host.closed)
+
     def test_cancel_without_a_run_goes_on_at_once(self) -> None:
         done = []
         self.app.app.conversion.cancel(then=lambda: done.append(True))
@@ -599,6 +628,30 @@ class FailureTests(DemoCase):
         self.assertEqual(self.app.dialog["props"]["lines"], ["Odd"])
         self.app.answer("done")
         self.assertTrue(self.app.state["convert"]["enabled"])
+
+
+    def test_a_fault_in_the_report_does_not_lock_the_window(self) -> None:
+        with patch.object(ui.conversion, "finish_report", side_effect=KeyError("boom")), \
+                self.assertLogs("rb.ui", "ERROR"):
+            self.convert()
+        self.assertFalse(self.app.app.conversion.busy)
+        self.assertEqual(self.app.dialog["kind"], "done")
+        self.assertIn("boom", str(self.app.dialog["props"]["lines"]))
+
+    def test_a_track_that_the_collection_lacks_says_what_to_do(self) -> None:
+        text = self.xml.read_text(encoding="utf-8")
+        self.xml.write_text(text.replace('<TRACK Key="6"/>', '<TRACK Key="99"/>'), encoding="utf-8")
+        self.app.app.library.load(self.xml)
+        self.app.settle()
+        tick(self.app, {RADIO: ("1", "5", "99")})
+        self.app.do("startConvert")
+        told = str(self.app.dialog["props"]["lines"])
+        self.assertIn("(missing track)", told)
+        self.assertIn("Untick", told)
+        self.app.answer("done")
+        tick(self.app, {RADIO: ("1", "5")})
+        self.app.do("startConvert")
+        self.assertEqual(self.app.dialog["kind"], "preview")
 
 
 class ReportAnswerTests(DemoCase):

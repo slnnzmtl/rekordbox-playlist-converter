@@ -114,6 +114,8 @@ class Manage(Part):
         # The link is not there then; this is for a late click.
         if self.app.opening.blocked or settings.checking or settings.error:
             return
+        if self.app.startup.waits_for_folder:
+            return
         folder = settings.output_dir
         self._lock("loading")
         self._slow = self.app.loop.later(

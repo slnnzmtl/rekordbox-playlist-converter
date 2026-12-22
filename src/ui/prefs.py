@@ -1,4 +1,4 @@
-"""What the app remembers between launches. The same file as version 2.2."""
+"""What the app remembers between launches. The file is the one of the Tk versions."""
 
 from __future__ import annotations
 

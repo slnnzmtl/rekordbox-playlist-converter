@@ -69,6 +69,10 @@ class Dialogs(Part):
         self._open = [e for e in self._open if e.dialog["id"] != dialog_id]
         self.app.touch("dialogs")
 
+    def close_kind(self, kind: str) -> None:
+        for entry in [e for e in self._open if e.dialog["kind"] == kind]:
+            self.close(entry.dialog["id"])
+
     @action("dialogAnswer")
     def answer(self, id: int, answer: str, data: dict[str, Any] | None = None) -> None:
         for entry in self._open:

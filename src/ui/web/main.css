@@ -6,6 +6,7 @@
 .pane .titles { flex: none; flex-wrap: nowrap; }
 .pane .titles .step { flex: none; }
 .pane .titles .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 900px) { .pane .about .clip { white-space: normal; } }  /* it may warn about hidden ticks */
 .pane .about { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 10px; }
 .pane .tracks-title .field { flex: 0 1000 280px; width: auto; min-width: 150px; }
 .pane .links { display: flex; gap: 16px; padding-left: 8px; }

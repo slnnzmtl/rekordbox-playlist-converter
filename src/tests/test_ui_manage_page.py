@@ -242,6 +242,16 @@ class EscapeTests(ManagePageCase):
         self.assertIsNone(app.dialog)
         self.assertTrue(app.app.manage.dirty)
 
+    def test_leaving_gives_the_keyboard_to_the_lists(self) -> None:
+        managed, app = self.show()
+        self.click(app, PLAYLISTS, "Radio")
+        app.click("text=Remove this playlist…")
+        app.press("Escape")
+        app.page.get_by_role("button", name="Discard changes").click()
+        app.settle()
+        self.assertFalse(app.app.manage.active)
+        self.assertEqual(self.focus(app), "Open XML…")  # no library is open here
+
 
 class ConfirmTests(ManagePageCase):
     def confirming(self, **options: Any) -> tuple[Managed, PageApp]:

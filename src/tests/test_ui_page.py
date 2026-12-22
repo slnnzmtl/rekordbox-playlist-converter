@@ -7,6 +7,7 @@ import isolated_home  # noqa: F401  (must come first)
 
 import re
 import unittest
+from unittest.mock import patch
 
 from ui_app import PageTestCase
 
@@ -133,6 +134,79 @@ class PageTests(PageTestCase):
         self.assertGreater(app.page.evaluate("document.querySelector('.dialog').scrollTop"), 0)
         app.press("Enter")
         self.assertIsNone(app.dialog)
+
+    def test_buttons_look_the_same_in_a_dialog(self) -> None:
+        app = self.open().start()
+        look = "(el) => { const s = getComputedStyle(el); return [s.borderTopWidth, s.borderTopStyle, s.borderTopColor]; }"
+        app.page.evaluate("ui.draw(document.getElementById('middle'), ui.parts.button('Outside'))")
+        outside = app.page.locator("#middle .button").evaluate(look)
+        app.app.dialogs.question("Remove?", "It goes.", yes="Remove", no="Keep", on_yes=lambda: None)
+        app.settle()
+        self.assertEqual(outside[:2], ["1px", "solid"])
+        self.assertEqual(app.page.get_by_role("button", name="Keep").evaluate(look), outside)
+
+    def test_a_held_key_presses_a_button_once(self) -> None:
+        app = self.open().start()
+        app.page.evaluate(
+            """() => { window.clicks = 0;
+              ui.draw(document.getElementById("middle"), [ui.parts.button("Go", () => { window.clicks++; }),
+                h("input", {class: "field", "aria-label": "words"})]); }"""
+        )
+        app.page.locator("#middle .button").focus()
+        for _ in range(3):  # held down: the keyboard repeats it
+            app.page.keyboard.down("Enter")
+        app.page.keyboard.up("Enter")
+        self.assertEqual(app.page.evaluate("clicks"), 1)
+        app.app.dialogs.message("Done", "All fine.")
+        app.settle()
+        app.page.keyboard.down("Enter")
+        app.app.dialogs.message("Next", "Nobody has read this.")
+        app.settle()
+        app.page.keyboard.down("Enter")
+        app.settle()
+        self.assertEqual(app.dialog["title"], "Next")
+        app.page.keyboard.up("Enter")
+        app.press("Enter")
+        app.page.get_by_label("words").focus()
+        for _ in range(3):
+            app.page.keyboard.down("Space")
+        app.page.keyboard.up("Space")
+        self.assertEqual(app.page.get_by_label("words").input_value(), "   ")
+
+    def test_a_file_dropped_on_the_window_does_not_replace_it(self) -> None:
+        app = self.open().start()
+        refused = app.page.evaluate(
+            """() => ["dragover", "drop"].map((type) => {
+              const data = new DataTransfer();
+              data.items.add(new File(["x"], "library.xml"));
+              const e = new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer: data});
+              document.getElementById("middle").dispatchEvent(e);
+              return e.defaultPrevented;
+            })"""
+        )
+        self.assertEqual(refused, [True, True])
+
+    def test_engines_without_focus_visible_show_the_focus_too(self) -> None:
+        # macOS 12.0 to 12.2. There, a rule with an unknown selector counts for nothing.
+        old = build_page().replace(":focus-visible)", ":nope)").replace(":focus-visible", ":nope")
+        with patch("ui_app.build_page", lambda: old):
+            app = self.open().start()
+        app.page.evaluate(LONG_LIST)
+        app.page.locator("#long").focus()
+        cursor = app.page.locator("#long .cursor").evaluate("(el) => getComputedStyle(el).boxShadow")
+        self.assertIn("inset", cursor)
+        app.app.dialogs.message("Done", "All fine.")
+        app.settle()
+        ring = app.page.get_by_role("button", name="OK").evaluate("(el) => getComputedStyle(el).outlineStyle")
+        self.assertEqual(ring, "solid")
+
+    def test_styles_only_use_what_the_oldest_engine_has(self) -> None:
+        for path in sorted(web_folder().glob("*.css")):  # both came with Safari 15.4
+            text = path.read_text("utf-8")
+            self.assertNotIn("overflow-wrap: anywhere", text, path.name)
+            if path.name != "older.css":
+                for selector in re.findall(r"[^{}]*:focus-visible[^{}]*(?=\{)", text):
+                    self.assertNotIn(":hover", selector, "that part would be lost too")
 
     def test_long_list_has_only_the_rows_in_view(self) -> None:
         app = self.open().start()
