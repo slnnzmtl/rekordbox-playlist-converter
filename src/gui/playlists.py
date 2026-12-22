@@ -237,6 +237,7 @@ class PlaylistsMixin:
         else:
             self._source_root = outcome
             self._loaded_xml_path = path
+            self._remember_recent_xml(path)
             keep = keep or BrowserViewState()
             for search, wanted, before in (
                 (self._playlist_search, keep.playlist_query, typed[0]),
@@ -680,6 +681,7 @@ class PlaylistsMixin:
             )
         )
         self._sync_convert_button()
+        self._sync_edit_action_buttons()
 
     def _show_tracklist_hint(self, text: str) -> None:
         """Text over the empty tracklist; an empty string removes it."""

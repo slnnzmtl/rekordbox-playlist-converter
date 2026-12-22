@@ -43,6 +43,16 @@ TRACKLIST_HEADER_SELECTED_TAG = "playlist_header_selected"
 TRACKLIST_HEADER_SELECTED_BG = "#0a2f55"
 TRACKLIST_HEADER_SELECTED_FG = "#ffffff"
 APP_LOGO_NAME = "rpc-logo-white.png"
+EDIT_BUTTON = "Manage converted library…"
+EDIT_TITLE = " — Managing converted library"
+EDIT_STATUS = "Managing the converted library — Save or Cancel when done."
+EDIT_BANNER = (
+    "You are managing the converted library. Nothing changes until you click Save."
+)
+# Dark on amber: readable in light and dark mode.
+EDIT_BANNER_BG = "#f2c14e"
+EDIT_BANNER_FG = "#241a00"
+MENU_REPEAT_SECONDS = 0.25
 XML_SEARCH_TIMEOUT_SECONDS = 30.0
 XML_SEARCHING = "Searching for Rekordbox XML…"
 XML_SEARCH_NONE = (

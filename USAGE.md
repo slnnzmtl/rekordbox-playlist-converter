@@ -42,7 +42,7 @@ This app does not open Rekordbox’s internal database. It only reads an XML exp
 
 ![Main window — XML, playlists, format, quality](docs/images/macos-app-v2/02-main-window.png)
 
-1. Choose the XML export (Browse… next to **Rekordbox XML**, or **File → Search for Rekordbox XML…**). The app remembers the last XML and output folder.
+1. Choose the XML export (Browse… next to **Rekordbox XML**, or **File → Search for Rekordbox XML…**). The app remembers the last XML and output folder, and **File → Open Recent** lists the last eight. Shortcuts: Command-O opens a file, Command-R refreshes, and Command-F goes to the playlist search, then to the track search (Control instead of Command on Windows and Linux).
 2. Select playlists in the folder tree and tracks in the tracklist. Clicking a folder’s name selects every playlist in it; **All** and **None** beside each search box select everything listed or nothing. The line under the lists counts what is selected.
 3. Confirm the **output folder**. Import XML is always `<output folder>/rekordbox-import.xml`; **Copy path** and **Reveal** sit beside it.
 4. Choose **Format**: WAV or AIFF.
@@ -133,18 +133,18 @@ Play one track. Confirm it is on a disk Rekordbox can read.
 
 ---
 
-## 6. Edit Import XML (safe removal)
+## 6. Manage the converted library (safe removal)
 
-When the output folder already contains `rekordbox-import.xml` and `.rekordbox-converter-manifest.json`, **Edit** appears beside the Import XML path. Edit mode browses that **generated** library; your Rekordbox source XML stays read-only.
+When the output folder already contains `rekordbox-import.xml` and `.rekordbox-converter-manifest.json`, **Manage converted library…** appears below the Import XML path. It browses that **generated** library; your Rekordbox source XML stays read-only. A banner across the top shows while you are in it.
 
 ![Import XML edit mode](docs/images/macos-app-v2/05-import-xml-edit.png)
 
-- Right-click a playlist or track to remove it, or **Reveal in Finder** for a track file.
-- Shift/Command-click to select several tracks, then right-click to remove them together.
+- Select a playlist or tracks and click **Remove playlist**, **Remove from playlist** or **Move to Trash**. Right-click has the same actions, and **Reveal in Finder** for a track file.
+- Shift/Command-click to select several tracks, then remove them together.
 - Tracks that remain in the collection after they leave every playlist appear under **Unknown**.
 - Missing tracks show `!` in a status column (click the header to sort).
-- Edits stay in a draft until **Save** (preview of pending removals: remove from playlist vs move to Trash) or **Cancel**.
-- Convert and folder browsing are locked while editing.
+- Edits stay in a draft until **Save** (preview of pending removals: remove from playlist vs move to Trash) or **Cancel**. When files would go to Trash, Return goes back instead of saving.
+- Convert and folder browsing are locked meanwhile.
 
 ---
 

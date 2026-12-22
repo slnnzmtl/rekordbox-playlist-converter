@@ -351,7 +351,7 @@ def main() -> int:
     def capture_edit(tries: int = 0) -> None:
         capture(
             OUT / "05-import-xml-edit.png",
-            title_substr="Editing Import XML",
+            title_substr="Managing converted library",
         )
         p = OUT / "05-import-xml-edit.png"
         if not (p.is_file() and p.stat().st_size > 20_000):

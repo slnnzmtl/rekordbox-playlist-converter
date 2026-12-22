@@ -5,9 +5,9 @@ from __future__ import annotations
 import tkinter as tk
 
 from gui import dialogs as gui_dialogs
+from gui import constants
 from gui import runtime
 from import_edit import (
-    ACTION_MOVE_TO_TRASH,
     ImportEditDraft,
     preview_save,
     remove_playlist,
@@ -65,11 +65,16 @@ class ImportEditMixin:
             self.bit_depth_combo.configure(state=combo_state)
             self.sample_rate_combo.configure(state=combo_state)
             self.convert_btn.grid_remove()
+            self.edit_banner.grid()
+            self.edit_actions.grid()
             self._sync_convert_button()
-            self.status_var.set("Editing Import XML — Save or Cancel when done.")
+            self._sync_edit_action_buttons()
+            self.status_var.set(constants.EDIT_STATUS)
         else:
             self.import_save_btn.pack_forget()
             self.import_cancel_btn.pack_forget()
+            self.edit_banner.grid_remove()
+            self.edit_actions.grid_remove()
             self._update_import_edit_button()
             if not self._busy:
                 edit_state = tk.NORMAL
@@ -102,8 +107,8 @@ class ImportEditMixin:
         self._paint_playlist_tree(draft.root, select=[])
         self._sync_import_edit_chrome()
         title = self.root.title()
-        if "Editing Import XML" not in title:
-            self.root.title(title + " — Editing Import XML")
+        if constants.EDIT_TITLE not in title:
+            self.root.title(title + constants.EDIT_TITLE)
 
     def _leave_import_edit_mode(self, *, discard: bool) -> None:
         if not self._import_edit_active():
@@ -118,7 +123,7 @@ class ImportEditMixin:
         self._import_edit_draft = None
         self._view_root = self._source_root
         title = self.root.title()
-        self.root.title(title.replace(" — Editing Import XML", ""))
+        self.root.title(title.replace(constants.EDIT_TITLE, ""))
         if self._source_root is not None:
             wanted = list(self._import_edit_selection_snapshot or ())
             self._paint_playlist_tree(self._source_root, select=wanted)
@@ -137,6 +142,7 @@ class ImportEditMixin:
         summary: str,
         rows: list,
         confirm_label: str,
+        destructive: bool,
     ) -> bool:
         return gui_dialogs.show_edit_confirm_dialog(
             self.root,
@@ -144,6 +150,7 @@ class ImportEditMixin:
             summary=summary,
             rows=rows,
             confirm_label=confirm_label,
+            destructive=destructive,
             place_over=self._place_dialog_over_app,
         )
 
@@ -152,7 +159,7 @@ class ImportEditMixin:
         if draft is None or not draft.dirty:
             return
         rows = preview_save(draft)
-        trash_count = sum(1 for row in rows if row.action == ACTION_MOVE_TO_TRASH)
+        trash_count = len(draft.trash_relative_dests)  # a file can have several rows
         if trash_count:
             noun = "file" if trash_count == 1 else "files"
             summary = (
@@ -166,6 +173,7 @@ class ImportEditMixin:
             summary=summary,
             rows=rows,
             confirm_label="Save",
+            destructive=trash_count > 0,
         ):
             return
         try:
@@ -266,6 +274,30 @@ class ImportEditMixin:
             menu.tk_popup(event.x_root, event.y_root)
         finally:
             menu.grab_release()
+
+    def _sync_edit_action_buttons(self) -> None:
+        """The buttons do what the right-click menus do, on the selection."""
+        if not self._import_edit_active():
+            return
+        refs = self._selected_track_leaf_refs()
+        in_playlist = [r for r in refs if not self._playlist_is_virtual(r.folder, r.name)]
+        for button, usable in (
+            (self.edit_remove_playlist_btn, self._removable_playlists()),
+            (self.edit_remove_track_btn, in_playlist),
+            (self.edit_trash_btn, refs),
+        ):
+            button.configure(state=tk.NORMAL if usable else tk.DISABLED)
+
+    def _removable_playlists(self) -> list[tuple[str, str]]:
+        return [
+            pair
+            for pair in self._selected_playlists(unique_names=False)
+            if not self._playlist_is_virtual(*pair)
+        ]
+
+    def _edit_remove_selected_playlists(self) -> None:
+        for folder, name in self._removable_playlists():
+            self._edit_remove_playlist(folder, name)
 
     def _selected_track_leaf_refs(self):
         refs = []
@@ -398,7 +430,7 @@ class ImportEditMixin:
             return
         if not self._confirm_discard_if_editing():
             return
-        self.root.destroy()
+        self._close_window()
 
     def _on_import_edit_escape(self, _event: object = None) -> str | None:
         if not self._import_edit_active():
@@ -410,5 +442,5 @@ class ImportEditMixin:
         if not self._close_after_cancel or self._busy:
             return False
         self._close_after_cancel = False
-        self.root.destroy()
+        self._close_window()
         return True

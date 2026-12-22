@@ -25,6 +25,12 @@ from gui_prefs.storage import (
     load_preferences,
     save_preferences,
 )
+from gui_prefs.ui_state import (
+    RECENT_XML_MAX,
+    UiState,
+    load_ui_state,
+    save_ui_state,
+)
 from gui_prefs.xml_discovery import (
     FIND_REKORDBOX_XML_FLAG,
     find_rekordbox_xml_command,
@@ -41,6 +47,8 @@ __all__ = [
     "IMPORT_XML_NAME",
     "OUTPUT_DIR_NAME",
     "PREFERENCES_VERSION",
+    "RECENT_XML_MAX",
+    "UiState",
     "default_config_path",
     "default_output_paths",
     "documents_folder_probe",
@@ -50,10 +58,12 @@ __all__ = [
     "import_xml_path",
     "iter_rekordbox_xml_files",
     "load_preferences",
+    "load_ui_state",
     "probe_folder_access",
     "probe_path_via_child",
     "resolve_startup_paths",
     "run_documents_probe_cli",
     "run_find_rekordbox_xml_cli",
     "save_preferences",
+    "save_ui_state",
 ]

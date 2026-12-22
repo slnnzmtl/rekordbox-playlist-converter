@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import queue
+import re
 import sys
 import tkinter as tk
+from collections.abc import Callable
 from pathlib import Path
 from tkinter import ttk
 
@@ -17,6 +19,7 @@ from gui import constants
 from gui import dialogs as gui_dialogs
 from gui import runtime
 from gui.browser import (
+    ACCEL_MODIFIER,
     SelectionControls,
     build_format_quality_controls,
     build_menubar,
@@ -37,7 +40,7 @@ from gui.layout import (
 )
 from gui.startup_probe import StartupProbeResult, run_startup_probe
 from gui.types import PlaylistNodeKind
-from gui_prefs import default_output_paths
+from gui_prefs import RECENT_XML_MAX, UiState, default_output_paths
 from update_check import ReleaseInfo, UpdateCheckResult
 from usage_guide import USAGE_GUIDE, WELCOME_GUIDE
 from version import __version__
@@ -141,9 +144,20 @@ class ShellMixin:
 
         pad = {"padx": 10, "pady": 4}
         frm = ttk.Frame(self.root, padding=12)
-        frm.grid(row=0, column=0, sticky="nsew")
+        frm.grid(row=1, column=0, sticky="nsew")
         self.root.columnconfigure(0, weight=1)
-        self.root.rowconfigure(0, weight=1)
+        self.root.rowconfigure(1, weight=1)
+        self.edit_banner = tk.Frame(self.root, background=constants.EDIT_BANNER_BG)
+        self.edit_banner_label = tk.Label(
+            self.edit_banner,
+            text=constants.EDIT_BANNER,
+            background=constants.EDIT_BANNER_BG,
+            foreground=constants.EDIT_BANNER_FG,
+        )
+        self.edit_banner_label.pack(pady=8)
+        self.edit_banner.grid(row=0, column=0, sticky="ew")
+        self.edit_banner.grid_remove()
+        bind_wraplength(self.edit_banner_label, self.edit_banner, inset=32)
         frm.columnconfigure(1, weight=1)
         frm.rowconfigure(1, weight=1)
 
@@ -172,6 +186,8 @@ class ShellMixin:
         panes.grid(row=0, column=0, sticky="nsew")
         self.browser_panes = panes
         panes.bind("<Configure>", self._on_browser_panes_configure, add="+")
+        panes.bind("<ButtonPress-1>", self._on_browser_sash_press, add="+")
+        panes.bind("<ButtonRelease-1>", self._on_browser_sash_release, add="+")
 
         self.selection_buttons: list[ttk.Button] = []
         left, self.search_entry, self.playlist_tree = build_playlist_pane(
@@ -217,6 +233,19 @@ class ShellMixin:
         ttk.Label(list_frame, textvariable=self.selection_count_var).grid(
             row=1, column=0, sticky="w", pady=(4, 0)
         )
+        self.edit_actions = ttk.Frame(list_frame)
+        self.edit_remove_playlist_btn, self.edit_remove_track_btn, self.edit_trash_btn = (
+            ttk.Button(self.edit_actions, text=text, command=command)
+            for text, command in (
+                ("Remove playlist", self._edit_remove_selected_playlists),
+                ("Remove from playlist", self._edit_remove_selected_tracks_from_playlist),
+                ("Move to Trash", self._edit_remove_selected_tracks_from_collection),
+            )
+        )
+        for button in self.edit_actions.winfo_children():
+            button.pack(side=tk.LEFT, padx=(0, 4))
+        self.edit_actions.grid(row=2, column=0, sticky="w", pady=(4, 0))
+        self.edit_actions.grid_remove()
         self._tracklist_path_tooltip = RowHoverTooltip(
             self.tracklist_tree, self._tracklist_hover_path
         )
@@ -271,10 +300,12 @@ class ShellMixin:
             self.import_reveal_btn,
             "Show the Import XML (or its folder, before the first conversion)",
         )
+        # One row down: beside the other two it would squeeze the middle column.
+        manage = ttk.Frame(frm)
+        manage.grid(row=5, column=2, sticky="e", **pad)
         self.import_edit_btn = ttk.Button(
-            import_btns,
-            text="Edit",
-            width=ACTION_BUTTON_WIDTH,
+            manage,
+            text=constants.EDIT_BUTTON,
             command=self._enter_import_edit_mode,
         )
         self.import_save_btn = ttk.Button(
@@ -363,19 +394,120 @@ class ShellMixin:
         )
 
     def _build_menubar(self) -> None:
-        build_menubar(
+        actions = {
+            "o": lambda: self._browse_xml(),
+            "r": lambda: self._refresh_xml(),
+            "f": lambda: self._find(),
+        }
+        run = {
+            key: lambda k=key, a=action: self._run_menu_action(k, a, "menu")
+            for key, action in actions.items()
+        }
+        self.recent_menu = build_menubar(
             self.root,
+            on_open=run["o"],
+            on_refresh=run["r"],
+            on_find=run["f"],
             on_search_xml=self._search_rekordbox_xml,
             on_usage=self._show_usage_guide,
             on_updates=self._check_for_updates_manual,
             analytics_var=self.analytics_var,
             on_analytics_toggle=self._on_analytics_toggle,
         )
+        for key, action in actions.items():
+            for shown in (key, key.upper()):  # upper case: Caps Lock is on
+                self.root.bind(
+                    f"<{ACCEL_MODIFIER}-{shown}>",
+                    lambda _e, k=key, a=action: self._run_menu_action(k, a, "key"),
+                )
+        self._fill_recent_menu()
         try:
             self.root.bind_all("<Command-?>", lambda _e: self._show_usage_guide())
             self.root.bind_all("<Command-Shift-/>", lambda _e: self._show_usage_guide())
         except tk.TclError:
             pass
+
+    def _menu_actions_blocked(self) -> bool:
+        return bool(
+            self._selection_locked()
+            or self._import_edit_active()
+            or self.root.grab_current() is not None
+        )
+
+    def _run_menu_action(self, key: str, action: Callable[[], object], via: str) -> str:
+        """Run a File menu action once per key press: macOS can run the menu
+        item and the key binding for the same one, even after a dialog closed."""
+        last_via, last = self._menu_action_done.get(key, (via, 0.0))
+        repeated = (
+            via != last_via
+            and runtime.time.monotonic() - last < constants.MENU_REPEAT_SECONDS
+        )
+        if not (self._menu_action_running or repeated or self._menu_actions_blocked()):
+            self._menu_action_running = True
+            try:
+                action()
+            finally:
+                self._menu_action_running = False
+                self._menu_action_done[key] = via, runtime.time.monotonic()
+        return "break"
+
+    def _find(self) -> None:
+        """Playlist search; from there, track search."""
+        in_playlists = self.root.focus_get() is self.search_entry
+        entry = self.track_search_entry if in_playlists else self.search_entry
+        entry.focus_set()
+        entry.selection_range(0, tk.END)
+
+    def _fill_recent_menu(self) -> None:
+        menu = self.recent_menu
+        menu.delete(0, tk.END)
+        if not self._recent_xml:
+            menu.add_command(label="No recent files", state=tk.DISABLED)
+            return
+        home = str(Path.home())
+        for path in self._recent_xml:
+            shown = "~" + path[len(home) :] if path.startswith(home + "/") else path
+            menu.add_command(
+                label=shown,
+                command=lambda p=path: self._menu_actions_blocked()
+                or self._open_recent_xml(Path(p)),
+            )
+        menu.add_separator()
+        menu.add_command(
+            label="Clear Menu",
+            command=lambda: self._menu_actions_blocked() or self._set_recent_xml(()),
+        )
+
+    def _set_recent_xml(self, paths: tuple[str, ...]) -> None:
+        if paths == self._recent_xml:
+            return
+        self._recent_xml = paths
+        self._fill_recent_menu()
+        try:
+            runtime.save_ui_state(self._current_ui_state())
+        except OSError:
+            pass  # still right in this window
+
+    def _remember_recent_xml(self, path: Path) -> None:
+        shown = str(path.resolve())  # as source_xml is stored
+        others = [p for p in self._recent_xml if p != shown]
+        self._set_recent_xml((shown, *others)[:RECENT_XML_MAX])
+
+    def _open_recent_xml(self, path: Path) -> None:
+        try:
+            path.stat()
+        except OSError as exc:
+            if isinstance(exc, (FileNotFoundError, NotADirectoryError)):
+                self._set_recent_xml(
+                    tuple(p for p in self._recent_xml if p != str(path))
+                )
+                message = f"This file is no longer there:\n{path}"
+            else:
+                message = f"This file cannot be opened:\n{path}\n{exc.strerror}"
+            runtime.show_centered_message(self.root, "Cannot open XML", message)
+            return
+        self._adopt_source_xml(path)
+        self._persist_output_preferences(include_source_xml=True)
 
     def _on_analytics_toggle(self) -> None:
         wanted = self.analytics_var.get()
@@ -445,8 +577,7 @@ class ShellMixin:
         """File → Search for Rekordbox XML…: say it is searching and what it found."""
         if (
             self._xml_search_running
-            or self._selection_locked()
-            or self._import_edit_active()
+            or self._menu_actions_blocked()
         ):
             return
         self._xml_search_running = True
@@ -513,7 +644,45 @@ class ShellMixin:
             on_closed=on_closed,
         )
 
+    def _on_browser_sash_press(self, _event: object = None) -> None:
+        self._sash_pressed_at = int(self.browser_panes.sashpos(0))
+
+    def _on_browser_sash_release(self, _event: object = None) -> None:
+        position = int(self.browser_panes.sashpos(0))
+        if self._sash_pressed_at is not None and position != self._sash_pressed_at:
+            self._user_sash = position
+            fits = self._browser_sash_target(int(self.browser_panes.winfo_width()))
+            if fits != position:
+                self.browser_panes.sashpos(0, fits)
+        self._sash_pressed_at = None
+
+    def _close_window(self) -> None:
+        """Every way of closing ends here: remember the layout, then go."""
+        try:
+            runtime.save_ui_state(self._current_ui_state())
+        except OSError:
+            pass  # the layout is not worth keeping the window open for
+        self.root.destroy()
+
+    def _current_ui_state(self) -> UiState:
+        window = self._window_before
+        found = re.fullmatch(r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)", self.root.geometry())
+        full_screen = sys.platform == "darwin" and bool(
+            self.root.attributes("-fullscreen")
+        )
+        if found and int(found[1]) > 1 and not full_screen:
+            window = (int(found[1]), int(found[2]), int(found[3]), int(found[4]))
+        return UiState(
+            window=window,
+            sash=self._user_sash,
+            sort_column=self._tracklist_sort_column,
+            sort_reverse=self._tracklist_sort_reverse,
+            recent_xml=self._recent_xml,
+        )
+
     def _browser_sash_target(self, width: int) -> int:
+        if self._user_sash is not None:
+            return min(self._user_sash, max(width - 200, 1))
         return min(
             round(width * constants.BROWSER_PLAYLIST_SASH_RATIO),
             constants.BROWSER_PLAYLIST_MAX_WIDTH,
@@ -916,7 +1085,7 @@ class ShellMixin:
             self.status_var.set(constants.LOADING_XML)
             return
         if self._import_edit_active():
-            self.status_var.set("Editing Import XML — Save or Cancel when done.")
+            self.status_var.set(constants.EDIT_STATUS)
             return
         if self._xml_search_running:
             self.status_var.set(constants.XML_SEARCHING)

@@ -52,6 +52,7 @@ def startup_patches(
     **extra: Any,
 ) -> dict[str, Any]:
     """Build the common ConverterApp startup patch dict for :func:`app_patches`."""
+    from gui_prefs import UiState
     from rb_converter_gui import DEFAULT_OUTPUT, DEFAULT_WAV_DIR
     from update_check import UpdateCheckResult
 
@@ -70,6 +71,9 @@ def startup_patches(
         "show_centered_message": None,
         "ask_centered_yesno": {"return_value": True},
         "flush_pending": None,
+        # Window layout and recent files must not leak into the next test.
+        "load_ui_state": UiState(),
+        "save_ui_state": None,
         # Load the XML at once, so a test sees playlists right after loading.
         "load_xml_in_background": {"new": load_xml_inline},
     }

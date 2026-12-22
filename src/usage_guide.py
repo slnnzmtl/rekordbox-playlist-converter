@@ -123,7 +123,7 @@ USAGE_GUIDE = Guide(
                 ),
                 GuideStep(
                     "After changes, export again",
-                    "Then click Refresh in this app.",
+                    "Then click Refresh in this app, or choose File → Refresh.",
                 ),
             ),
         ),
@@ -201,10 +201,11 @@ USAGE_GUIDE = Guide(
                     "refresh Imported Library, then import the new rows.",
                 ),
                 GuideStep(
-                    "Edit",
+                    "Manage converted library",
                     "With an Import XML and its manifest in the output folder, "
-                    "Edit appears beside Import XML. Change the draft, then "
-                    "Save or Cancel. Your own Rekordbox XML is never changed.",
+                    "this button appears below Import XML. Remove playlists "
+                    "or tracks, then Save or Cancel. Your own Rekordbox XML is "
+                    "never changed.",
                 ),
                 GuideStep(
                     "Keep the hidden manifest",

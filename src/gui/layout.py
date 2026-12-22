@@ -46,6 +46,21 @@ def fit_window_geometry(
     return f"{w}x{h}+{x}+{y}"
 
 
+def restored_window_geometry(
+    window: tuple[int, int, int, int], bounds: tuple[int, int, int, int]
+) -> str:
+    """Saved width, height, x and y, made to fit the display (left, top, right,
+    bottom); a window whose middle lies outside that display is centred on it."""
+    width, height, x, y = window
+    left, top, right, bottom = bounds
+    if not (left <= x + width // 2 < right and top <= y + height // 2 < bottom):
+        return fit_window_geometry(width, height, *bounds)
+    width, height = min(width, right - left), min(height, bottom - top)
+    x = max(left, min(x, right - width))
+    y = max(top, min(y, bottom - height))
+    return f"{width}x{height}+{x}+{y}"
+
+
 def center_over_window_geometry(
     parent_x: int,
     parent_y: int,
@@ -198,6 +213,20 @@ def make_dialog(
     dlg.rowconfigure(0, weight=1)
     frm.columnconfigure(0, weight=1)
     return dlg, frm
+
+
+def make_default_button(dlg: tk.Toplevel, button: ttk.Button) -> None:
+    """Focus *button* and mark it as the default: Return presses it, or the
+    button the user moved the focus to."""
+    button.configure(default="active")
+    button.focus_set()
+
+    def press(_event: object) -> str:
+        focused = dlg.focus_get()
+        (focused if isinstance(focused, ttk.Button) else button).invoke()
+        return "break"
+
+    dlg.bind("<Return>", press)
 
 
 def message_view(
