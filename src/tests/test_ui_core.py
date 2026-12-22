@@ -119,6 +119,7 @@ class GeometryTests(unittest.TestCase):
     def test_window_never_exceeds_the_screen(self) -> None:
         w, h, x, y = restored((3000, 3000, 0, 0), [(0, 25, 1440, 3000)])
         self.assertEqual((w, h, x, y), (1440, 2975, 0, 25))
+        self.assertEqual(restored((1500, 900, -50, 25), [self.MAIN]), (1440, 850, 0, 25))
 
 
 class ControllerTests(unittest.TestCase):

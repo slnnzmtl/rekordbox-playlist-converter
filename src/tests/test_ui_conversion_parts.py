@@ -121,6 +121,17 @@ class TimeLeftTests(unittest.TestCase):
         self.assertEqual(changes, len(distinct) - 1, "never goes back to an earlier time")
         self.assertLess(len(distinct), 14)
 
+    def test_waiting_in_the_preview_does_not_count(self) -> None:
+        bar = Progress(1, lambda: self.now)
+        bar.wait_for_answer()
+        self.now += 3600
+        bar.start_writing([str(n) for n in range(100)], [1000] * 100)
+        for number in range(50):
+            self.now += 6
+            bar.started(number)
+            bar.finished(number)
+        self.assertRegex(bar.left, "^about [56] min left$")
+
     def test_the_words(self) -> None:
         for seconds, words in (
             (20, "less than a minute left"), (89, "about 1 min left"), (190, "about 3 min left"),

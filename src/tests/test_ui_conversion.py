@@ -103,6 +103,23 @@ class WholeRunTests(DemoCase):
         self.app.answer("convert")
         self.assertEqual(len(self.results()), 1)
 
+    def test_what_the_preview_showed_is_what_gets_written(self) -> None:
+        """The files are looked at once, with the library that is open."""
+        with (
+            patch.object(ui.conversion, "prepare_batch", wraps=ui.conversion.prepare_batch) as prepare,
+            patch.object(ui.conversion, "execute_prepared", wraps=ui.conversion.execute_prepared) as write,
+        ):
+            self.app.do("startConvert")
+            run = self.app.app.conversion._run
+            assert run is not None
+            shown = run.prepared
+            write.assert_not_called()
+            self.app.answer("convert")
+        prepare.assert_called_once()
+        self.assertIs(prepare.call_args.kwargs["source_root"], self.app.app.library.root)
+        write.assert_called_once()
+        self.assertIs(write.call_args.args[0], shown)
+
     def test_only_ticked_tracks_are_converted(self) -> None:
         tick(self.app, {RADIO: ("1",)})
         self.convert()
@@ -517,6 +534,18 @@ class FailureTests(DemoCase):
         self.assertEqual((report["kind"], report["title"]), ("done", "Nothing was converted"))
         self.assertIn("rekordbox.xml", report["props"]["lines"][0])
         self.assertFalse(self.app.app.conversion.busy)
+
+    def test_a_list_of_converted_files_damaged_since_the_last_check(self) -> None:
+        tick(self.app, {RADIO: ("1",)})
+        self.convert()
+        self.app.answer("done")
+        path = converter_manifest.manifest_path(self.output)
+        path.write_text("{", encoding="utf-8")
+        before = [(p, p.stat().st_mtime_ns) for p in self.results()]
+        self.app.do("startConvert")
+        self.assertEqual((self.app.dialog["kind"], self.app.dialog["title"]), ("done", "Nothing was converted"))
+        self.assertEqual([(p, p.stat().st_mtime_ns) for p in self.results()], before)
+        self.assertEqual(path.read_text(encoding="utf-8"), "{")
 
     def test_another_program_uses_the_folder(self) -> None:
         self.app.do("startConvert")

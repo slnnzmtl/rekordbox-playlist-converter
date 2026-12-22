@@ -92,6 +92,8 @@ class OpeningTests(ManageCase):
         managed = self.closed()
         app = managed.app
         managed.load(LIBRARY)
+        managed.tick("Radio")
+        self.assertTrue(app.state["convert"]["enabled"])
         app.do("openManage")
         for name in ("Open…", "Reload", "Search for Rekordbox XML…"):
             self.assertFalse(app.menu_item("File", name).enabled, name)
@@ -104,6 +106,7 @@ class OpeningTests(ManageCase):
         app.do("openManage")
         self.assertIs(app.app.library.root, root)
         self.assertEqual((app.host.asked, app.app.conversion.busy), ([], False))
+        self.assertIsNone(app.dialog, "nothing was converted")
 
 
 class SelectingTests(ManageCase):

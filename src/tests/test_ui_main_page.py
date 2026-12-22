@@ -260,6 +260,17 @@ class KeyTests(PageCase):
             seen.append(self.focus(app))
         self.assertEqual(seen, ["playlists-search", "tracks-search", "playlists-search"])
 
+    def test_menu_commands_do_nothing_behind_a_dialog(self) -> None:
+        lists, app = self.show()
+        app.page.locator(PLAYLISTS).focus()
+        app.app.dialogs.message("Look here", "First.")
+        app.settle()
+        for name in ("find", "selectAll"):
+            app.host.command(name)
+            app.settle()
+            self.assertEqual(self.focus(app), "OK")
+        self.assertEqual(lists.ticked(), {})
+
     def test_while_converting_keys_only_look_around(self) -> None:
         lists, app = self.show()
         self.click(app, PLAYLISTS, "Warm up")

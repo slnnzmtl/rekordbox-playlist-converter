@@ -281,6 +281,24 @@ class ReportTests(ConvertPageCase):
         self.assertLess(done["y"] + done["height"], 560)
         self.assert_fits("#dialogs")
 
+    def test_a_long_list_of_problems_scrolls_by_itself(self) -> None:
+        self.app.page.set_viewport_size({"width": 720, "height": 560})
+        self.convert()
+        (problem,) = self.app.dialog["props"]["problems"]
+        self.app.app.dialogs.update(self.app.dialog["id"], {
+            "problems": [{**problem, "track": f"Track {n}"} for n in range(300)],
+        })
+        self.app.settle()
+        done = self.button("Done").bounding_box()
+        self.assertLess(done["y"] + done["height"], 560)
+        last = self.app.page.locator(".problems").get_by_text("Track 299")
+        last.scroll_into_view_if_needed()
+        row, dialog = last.bounding_box(), self.app.page.locator(".dialog").bounding_box()
+        self.assertGreater(row["y"], dialog["y"])
+        self.assertLess(row["y"] + row["height"], done["y"])
+        title = self.app.page.locator(".dialog h1").bounding_box()
+        self.assertGreater(title["y"], dialog["y"], "only the table has moved")
+
     def test_a_run_that_could_not_start(self) -> None:
         self.xml.unlink()
         self.press_button("Convert 7 tracks")

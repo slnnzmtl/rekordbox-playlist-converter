@@ -224,6 +224,14 @@ class OutputFolderTests(SettingsCase):
         self.app.do("revealImport")
         self.assertEqual(self.host.revealed, [self.output / "rekordbox-import.xml"])
 
+    def test_the_copied_path_is_whole_where_the_window_shortens_it(self) -> None:
+        self.start()
+        self.app.app.settings.set_output_dir(Path.home() / "converted")
+        self.app.settle()
+        self.assertEqual(self.convert["importFile"], "~/converted/rekordbox-import.xml")
+        self.app.do("copyImportPath")
+        self.assertEqual(self.host.copied, [str(Path.home() / "converted" / "rekordbox-import.xml")])
+
     def test_nothing_to_show_before_the_folder_exists(self) -> None:
         self.start()
         self.app.app.settings.set_output_dir(self.folder / "new")

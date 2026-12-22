@@ -261,6 +261,19 @@ class ConfirmTests(ManagePageCase):
         self.assertEqual(managed.disk.everything(), before)
         self.assertEqual(managed.bar["changes"], "1 change waiting")
 
+    def test_return_goes_back_also_when_no_file_goes_to_the_trash(self) -> None:
+        managed, app = self.show()
+        managed.open("Radio")
+        managed.pick("Radio", 1)
+        app.do("removeTracks")
+        before = managed.disk.everything()
+        app.click("text=Save changes")
+        self.assertIn("No file goes to the Trash.", app.text("[role=dialog]"))
+        self.assertIn("Pressing Return goes back.", app.text("[role=dialog]"))
+        app.press("Enter")
+        self.assertIsNone(app.dialog)
+        self.assertEqual(managed.disk.everything(), before)
+
     def test_save(self) -> None:
         managed, app = self.confirming()
         app.click("text=Save and move to Trash")
