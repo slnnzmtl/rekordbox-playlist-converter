@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+TITLE = "Simple Rekordbox Converter"  # of the window
+
 
 def tidy(path: Path | str) -> str:
     """The path as people read it: the home folder is ~."""

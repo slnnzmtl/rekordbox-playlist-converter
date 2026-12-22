@@ -18,11 +18,11 @@ from ui.loop import Loop
 from ui.menu import Item, Menu
 from ui.messages import Patch
 from ui.page import build_page
+from ui.text import TITLE
 from update_check import UpdateCheckResult, check_for_update
 from version import __version__
 
 log = logging.getLogger("rb.ui")
-TITLE = "Simple Rekordbox Converter"
 
 
 def combined(first: Patch, second: Patch) -> Patch:

@@ -28,7 +28,7 @@ class App(TypedDict):
     # empty: no library to show; main; manage: the converted library is open
     screen: Literal["empty", "main", "manage"]
     # Why lists and settings do not react, or "" when they do.
-    locked: Literal["", "loading", "converting"]
+    locked: Literal["", "loading", "converting", "saving"]
     mac: bool  # says "Finder" and "Trash"
 
 
@@ -123,18 +123,23 @@ class Run(TypedDict):
 
 
 class Manage(TypedDict):
-    changes: str  # "1 change waiting", "" without any
+    folder: str  # shown with ~
+    changes: str  # "1 change waiting", "" without any; "Saving…"
+    canSave: bool
     selected: str  # "2 tracks selected"
+    removePlaylist: str  # the button, "Remove 2 playlists…"
     canRemovePlaylist: bool
     canRemoveTracks: bool
     canTrash: bool
+    unknown: str  # PlaylistRow id of the tracks that are in no playlist, or ""
     # The lists themselves are the sections every screen uses. "marks" has the
     # rows that wait for Save.
 
 
 class Mark(TypedDict):
     text: str  # "To Trash on save"
-    undo: str  # payload of the "undoChange" action
+    trash: bool  # a file goes to the Trash
+    undo: str  # id for the "undoChange" action, "" when there is no button
 
 
 class Dialog(TypedDict):
@@ -178,7 +183,7 @@ MAPS: dict[str, Any] = {
     "trackRows": TrackRow,
     "trackTicks": Tick,  # by TrackRow id
     "statuses": RowStatus,  # by TrackRow id, while and after converting
-    "marks": Mark,  # by TrackRow id, only in manage
+    "marks": Mark,  # by TrackRow id and PlaylistRow id, only in manage
 }
 
 

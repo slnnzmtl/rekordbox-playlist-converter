@@ -147,10 +147,10 @@ class Controller(Part):
 
     @property
     def locked(self) -> str:
-        """Why nothing may change now: "converting", "loading" or ""."""
+        """Why nothing may change now: "converting", "loading", "saving" or ""."""
         if self.conversion.busy:
             return "converting"
-        return "loading" if self.library.loading else ""
+        return "loading" if self.library.loading else self.manage.locked
 
     def _app_section(self) -> App:
         screen = "main" if self.library.known else "empty"
@@ -178,9 +178,10 @@ class Controller(Part):
     def may_close(self) -> bool:
         """Asked by the window, on its own thread, which must not wait for us.
 
-        Reads two flags only. When it says no, the question is on its way.
+        Reads flags only. When it says no, the question is on its way.
         """
-        if self._closing or not (self.conversion.busy or self.manage.dirty):
+        busy = self.conversion.busy or self.manage.dirty or self.manage.saving
+        if self._closing or not busy:
             return True
         self.loop.post(self._ask_to_close)
         return False
@@ -191,6 +192,9 @@ class Controller(Part):
         if self.conversion.busy:
             title, text = "Conversion in progress", "Cancel the conversion and close?"
             yes, no = "Cancel and close", "Keep converting"
+        elif self.manage.saving:
+            self.manage.when_saved(self.close)  # half a save would lose files
+            return
         elif self.manage.dirty:
             title, text = "Discard changes?", "Your changes to the converted library are not saved."
             yes, no = "Discard and close", "Keep managing"
@@ -207,6 +211,8 @@ class Controller(Part):
             return
         if self.conversion.busy:
             self.conversion.cancel(then=self.close)
+        elif self.manage.saving:
+            self.manage.when_saved(self.close)
         else:
             self.close()
 
