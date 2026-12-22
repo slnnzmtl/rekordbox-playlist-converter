@@ -49,8 +49,5 @@ class Startup(Part):
     def open_library(self) -> None:
         """Ask for an XML file, load it and remember it."""
 
-    @action("reloadLibrary")
-    def reload_library(self) -> None: ...
-
     @action("openGuide")
     def open_guide(self) -> None: ...

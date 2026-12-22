@@ -12,7 +12,7 @@ const ui = (() => {
   const state = {
     app: null, library: null, playlists: null, tracks: null, convert: null, run: null,
     manage: null, dialogs: [], notice: null,
-    playlistTicks: {}, groups: {}, groupTicks: {}, trackTicks: {}, statuses: {}, marks: {},
+    playlistTicks: {}, groups: {}, groupTicks: {}, trackRows: {}, trackTicks: {}, statuses: {}, marks: {},
   };
   const views = [];
   const commands = {};
