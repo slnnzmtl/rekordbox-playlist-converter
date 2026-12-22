@@ -36,16 +36,16 @@ Quality flags are a **ceiling**, not a target: 16-bit tracks stay 16-bit; 44.1 k
 
 **Simple Rekordbox Converter.app** is a **universal** binary (Intel and Apple Silicon) for **2.1.0**. Download from [Releases](https://github.com/slnnzmtl/rekordbox-playlist-converter/releases/tag/v2.1.0), or [build this tree](#build-the-app) below.
 
-![Welcome — first launch](docs/images/macos-app-v2/01-welcome.png)
+![Main window](docs/images/macos-app-v3/main.png)
 
-![Main window](docs/images/macos-app-v2/02-main-window.png)
+![Converting](docs/images/macos-app-v3/converting.png)
 
-![Conversion preview](docs/images/macos-app-v2/03-convert-preview.png)
+Needs macOS 12 or later. It follows your light or dark setting.
 
 1. **Download / Open.** Ad-hoc signed: if Gatekeeper blocks it, right-click → **Open**. Documents access is optional (fallback `~/rekordbox-converter`).
 2. **Welcome & updates.** The first-launch analytics checkbox is checked by default; uncheck it to stay off. Help → **Check for Updates…** may contact GitHub Releases (separate from analytics). See [SECURITY.md](SECURITY.md) and [Privacy](#privacy).
-3. **Export & convert.** Export the Rekordbox collection XML, select playlists/tracks, choose WAV or AIFF and a quality ceiling, then **Convert** (preview shows action, reason, quality, size; files you changed yourself are kept or overwritten as you choose).
-4. **Finish & import.** Cancel keeps written files; finish titles are Done / Partial / Failed / Cancelled. **Reveal output folder**, then in Rekordbox set **Imported Library** to `rekordbox-import.xml` and Import Playlist. **Manage converted library…** can safely remove playlists/tracks from a generated library.
+3. **Export & convert.** Export the Rekordbox collection XML, tick playlists and tracks, choose WAV or AIFF and a quality limit, then **Convert**. A preview shows what happens to each file first; files you changed yourself are kept or overwritten as you choose.
+4. **Finish & import.** Cancel keeps written files; the report lists every track with a problem and what to do. Then in Rekordbox set **Imported Library** to `rekordbox-import.xml` and Import Playlist. **Manage converted library…** can safely remove playlists/tracks from a generated library.
 
 Full steps, troubleshooting, and recovery: **[USAGE.md](USAGE.md)**. Compatibility evidence: [docs/rekordbox-xml-import-checklist.md](docs/rekordbox-xml-import-checklist.md).
 
@@ -53,13 +53,13 @@ On launch the app also searches your home folder (top-level files) and `~/Docume
 
 ### Build the .app
 
-Needs the [python.org macOS 64-bit universal2](https://www.python.org/downloads/macos/) installer (3.12 or newer, Tk included). Homebrew Python cannot produce this `.app`.
+Needs the [python.org macOS 64-bit universal2](https://www.python.org/downloads/macos/) installer (3.12 or newer). Homebrew Python cannot produce this `.app`.
 
 ```bash
 ./scripts/build-macos-app.sh
 ```
 
-That script downloads a pinned static **release** (9.1, checked by SHA-256) of `ffmpeg`/`ffprobe` for arm64 and amd64 from [ffmpeg.martin-riedl.de](https://ffmpeg.martin-riedl.de/), lipos them into `vendor/ffmpeg/`, copies the ffmpeg GPL notice from `third_party/ffmpeg/`, recreates `.venv` from the python.org interpreter if needed, runs PyInstaller, and ad-hoc signs the bundle. Override the interpreter with `PYTHON=/path/to/python3` if you have more than one framework install.
+That script downloads a pinned static **release** (9.1, checked by SHA-256) of `ffmpeg`/`ffprobe` for arm64 and amd64 from [ffmpeg.martin-riedl.de](https://ffmpeg.martin-riedl.de/), lipos them into `vendor/ffmpeg/`, copies the ffmpeg GPL notice from `third_party/ffmpeg/`, recreates `.venv` from the python.org interpreter if needed, installs `requirements.txt`, runs PyInstaller, and ad-hoc signs the bundle. Override the interpreter with `PYTHON=/path/to/python3` if you have more than one framework install.
 
 Do **not** copy Homebrew’s ffmpeg (cellar dylibs). Static ffmpeg is GPL — see [third_party/ffmpeg/](third_party/ffmpeg/).
 
@@ -127,13 +127,13 @@ Most people can ignore this and use the prompts.
 | `--analytics` | unset                              | `on` or `off`; persist consent (alone exits after saving)       |
 
 
-Layout is `WAV|AIFF/<artist> - <track>` (no Album or quality directories). Assignments are sticky per source and format; `(2)` / `(3)` suffixes apply only when different sources would share a name. If you delete a generated audio file, the next run recreates it at the same assignment. `--dry-run` prints the same plan the GUI Convert preview shows. Keep the output folder where it is after import — moving files later breaks the paths Rekordbox stored.
+Layout is `WAV|AIFF/<artist> - <track>` (no Album or quality directories). Assignments are sticky per source and format; `(2)` / `(3)` suffixes apply only when different sources would share a name. If you delete a generated audio file, the next run recreates it at the same assignment. `--dry-run` prints the same plan as the app’s preview. Keep the output folder where it is after import — moving files later breaks the paths Rekordbox stored.
 
 ## Privacy
 
-The GUI **update check** may contact GitHub Releases on launch and via Help → **Check for Updates…** even when analytics is off.
+The app’s **update check** may contact GitHub Releases on launch and via Help → **Check for Updates…** even when analytics is off.
 
-Analytics is optional. On first launch, Welcome’s checkbox is **checked by default**; Continue with it checked opts in. Uncheck it to stay off. Closing the dialog without choosing also leaves analytics off. Later: Help → **Share anonymous usage analytics**, or CLI `--analytics on` / `off`. Opting out again keeps your anonymous install id but stops further events.
+Analytics is optional. On first launch, Welcome’s checkbox is **checked by default**; continuing with it checked opts in. Uncheck it to stay off. Closing the dialog without choosing also leaves analytics off. Later: Help → **Send Anonymous Usage Statistics**, or CLI `--analytics on` / `off`. Opting out again keeps your anonymous install id but stops further events.
 
 When enabled, the client may `POST` to `https://analytics.slnnzmtl.xyz/v1/events`:
 
@@ -157,7 +157,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 This project is licensed under the [GNU General Public License v3.0 or later](LICENSE).
 
-The macOS `.app` bundles GPL `ffmpeg`/`ffprobe`; see [third_party/ffmpeg/](third_party/ffmpeg/).
+The macOS `.app` bundles GPL `ffmpeg`/`ffprobe` ([third_party/ffmpeg/](third_party/ffmpeg/)) and the Python packages for its window ([third_party/python/](third_party/python/)).
 
 ## Trademark
 

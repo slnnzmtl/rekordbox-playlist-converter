@@ -17,10 +17,11 @@
     { class: "primary large", disabled: !c.enabled, "aria-describedby": c.reason.text ? "why" : undefined });
 
   function choices(c, locked) {
+    const limit = "Files above this limit are reduced. Files below it stay as they are.";
     const select = (label, value, action, options) => h("select", {
-      class: "choice", "aria-label": label, value, disabled: locked, onChange: (e) => ui.send(action, { value: e.target.value }),
+      class: "choice", "aria-label": label, title: limit, value, disabled: locked, onChange: (e) => ui.send(action, { value: e.target.value }),
     }, options.map(([id, text]) => h("option", { value: id }, text)));
-    return h("div", { class: "stack" },
+    return h("div", { class: "stack choices" },
       step(3, "Convert to"),
       h("div", { class: "row" },
         h("div", { class: "segments", role: "group", "aria-label": "Format" },
@@ -31,7 +32,7 @@
         h("span", { class: "muted" }, "up to"),
         select("Maximum bit depth", c.bitDepth, "setBitDepth", [["16", "16-bit"], ["24", "24-bit"]]),
         select("Maximum sample rate", c.sampleRate, "setSampleRate", [["44100", "44.1 kHz"], ["48000", "48 kHz"]])),
-      h("p", { class: "muted" }, "Files above this limit are reduced. Files below it stay as they are."));
+      h("p", { class: "muted" }, limit));
   }
 
   const target = (c, locked) => h("div", { class: "stack target" },

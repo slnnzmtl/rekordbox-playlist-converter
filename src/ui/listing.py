@@ -492,16 +492,20 @@ class Listing:
         if not self._chosen():
             return ""
         keys: set[str] = set()
+        rows = 0
         for node in self._chosen():
             if not node.virtual:
                 keys.update(self.ticks.keys(node))
+                rows += len(self.ticks.keys(node))
         if not keys:
             return "No tracks selected"
         if self.track_query:
             shown = {t.key for g in self._shown_groups() if not g.node.virtual for t in g.tracks}
             if hidden := len(keys - shown):
                 return f"{len(keys):,} selected, {hidden:,} of them hidden by the search"
-        return f"{len(keys):,} selected. Untick any track you want to leave out."
+        # More rows are ticked than files are made when playlists share tracks.
+        tracks = " different tracks" if rows > len(keys) else ""
+        return f"{len(keys):,}{tracks} selected. Untick any track you want to leave out."
 
     def _groups_section(self) -> dict[str, TrackGroup]:
         return {
