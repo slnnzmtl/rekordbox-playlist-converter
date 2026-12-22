@@ -664,6 +664,15 @@ class XmlSearchTests(_AppCase):
         self.assertEqual(seen, [constants.XML_SEARCHING])
         self.assertEqual(app.status_var.get(), constants.XML_SEARCH_NONE)
 
+    def test_result_shows_after_copying_the_path_meanwhile(self) -> None:
+        from gui import constants
+
+        app = self._app()
+        self._search_while(app, [], app._copy_import_xml_path)
+        self.assertEqual(app.status_var.get(), constants.XML_SEARCH_NONE)
+        app._clear_copy_status()
+        self.assertEqual(app.status_var.get(), constants.XML_SEARCH_NONE)
+
     def test_finding_the_loaded_xml_keeps_the_selection(self) -> None:
         app = self._app()
         self._pick(app, DARK)
@@ -739,6 +748,13 @@ class MainWindowTouchesTests(_AppCase):
         self.assertTrue(app.status_var.get().startswith("Copied path:"))
         app._clear_copy_status()
         self.assertEqual(app.status_var.get(), "Done. Point Rekordbox here")
+
+    def test_copying_the_path_does_not_bring_cancelled_back(self) -> None:
+        app = self._app()
+        app.status_var.set("Cancelled.")
+        app._copy_import_xml_path()
+        app._clear_copy_status()
+        self.assertIn("Loaded", app.status_var.get())
 
     def test_menu_names_in_the_guide_are_in_the_menu(self) -> None:
         import tkinter as tk

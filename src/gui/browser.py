@@ -19,7 +19,7 @@ from gui.layout import (
 from gui.tracklist import TRACKLIST_VALUE_COLUMNS, tracklist_display_columns
 
 
-QUALITY_HELPER_TEXT = "A maximum: 16-bit and 44.1 kHz tracks stay as they are."
+QUALITY_HELPER_TEXT = "A maximum: 16-bit stays 16-bit, 44.1 kHz stays 44.1 kHz."
 
 
 def build_menubar(

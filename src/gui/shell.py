@@ -469,6 +469,10 @@ class ShellMixin:
         self._xml_search_running = False
         if self._busy or self._import_edit_active():
             return  # the user moved on; the status line is theirs now
+        if self._copy_status_clear_id is not None:
+            # The result matters more than "Copied path"; show it now.
+            self._cancel_copy_status_clear()
+            self._clear_copy_status(searching=True)
         waiting = self.status_var.get() == constants.XML_SEARCHING
         if self._xml_search_from != (self.xml_var.get(), self._xml_load_gen):
             # Another XML was chosen, or a conversion ran: leave both alone.
@@ -601,16 +605,20 @@ class ShellMixin:
             self.root.after_cancel(self._copy_status_clear_id)
             self._copy_status_clear_id = None
 
-    def _clear_copy_status(self) -> None:
+    def _clear_copy_status(self, *, searching: bool = False) -> None:
         self._copy_status_clear_id = None
         if self._busy:
             return
         if not self.status_var.get().startswith("Copied path:"):
             return
-        if self._xml_search_running or not self._status_before_copy:
+        before = self._status_before_copy
+        stale = before in ("", "Cancelled.") or (
+            before == constants.XML_SEARCHING and not searching
+        )
+        if stale:
             self._set_idle_status()
         else:
-            self.status_var.set(self._status_before_copy)
+            self.status_var.set(before)
 
     def _persist_output_preferences(self, *, include_source_xml: bool = False) -> None:
         wav_dir, _output = self._resolved_output_paths()

@@ -147,7 +147,7 @@ USAGE_GUIDE = Guide(
                 GuideStep(
                     "Choose Format and Max. quality",
                     "WAV or AIFF; 16 or 24-bit, 44.1 or 48 kHz. These are "
-                    "maximums: 16-bit and 44.1 kHz tracks stay as they are.",
+                    "maximums: 16-bit stays 16-bit, 44.1 kHz stays 44.1 kHz.",
                 ),
                 GuideStep(
                     "Convert, review, confirm",
