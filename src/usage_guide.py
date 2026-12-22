@@ -30,6 +30,7 @@ class Guide:
     intro: str
     sections: tuple[GuideSection, ...]
     footer: str = ""
+    links: tuple[tuple[str, str], ...] = ()  # text and address
 
 
 def guide_as_text(guide: Guide) -> str:

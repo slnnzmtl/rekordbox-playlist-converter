@@ -1,16 +1,37 @@
-"""First launch, saved preferences, finding the XML, updates, menu, guide."""
+"""The order in which the app starts, and the menu bar.
+
+macOS asks the user before an app may read Documents, and until the answer any
+look into that folder can hang. So a child process looks first (probe_documents),
+only after Welcome, and nothing here touches Documents before it is back.
+"""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
+from analytics import flush_pending
+from gui_prefs import default_output_paths, load_preferences, resolve_startup_paths
+from rekordbox_xml import path_is_under_documents
 from ui.geometry import Frame
 from ui.menu import Item, Menu
 from ui.part import Part, action
+from ui.text import tidy
 
 
 class Startup(Part):
     documents_accessible = False  # known only after the probe
+
+    def __init__(self, app: Any) -> None:
+        super().__init__(app)
+        self.begun = False  # Welcome is answered, or was not needed
+        self.folder_known = False  # until then a stand-in may be shown
+        self._first_folder = Path()
+        self._waiting: list[Callable[[], object]] = []
+        self._menus: tuple[Menu, ...] = ()
+
+    # --- the window's place --------------------------------------------------
 
     @property
     def saved_frame(self) -> Frame | None:
@@ -21,36 +42,134 @@ class Startup(Part):
         if frame is not None:
             self.app.prefs.change_layout(window=frame)
 
-    def folder_for_dialog(self, preferred: Path | None) -> str:
-        """Where a file dialog starts, without touching a forbidden Documents."""
-        return str(preferred or Path.home())
+    # --- starting --------------------------------------------------------------
 
     def start(self) -> None:
+        prefs = self.app.prefs
         self.sync_menu()
+        self._first_folder = _folder_before_probe(prefs.saved)
+        self.app.settings.set_output_dir(self._first_folder)
+        self.app.opening.restore(prefs.saved.get("source_xml", ""))
+        if prefs.statistics:
+            flush_pending()
+        if prefs.first_launch:
+            self.app.help.welcome(self._begin)
+        else:
+            self._begin()
+
+    def _begin(self) -> None:
+        self.begun = True
+        self.app.opening.look()
+        self.app.help.check_at_start()
+        self.app.work(
+            self._probe,
+            lambda found: self._probed(*found),
+            lambda _error: self._probed(False, self._first_folder),
+        )
+
+    def _probe(self) -> tuple[bool, Path]:
+        """On a worker, as it lasts until the user has answered macOS."""
+        accessible = self.app.host.probe_documents(Path.home() / "Documents")
+        folder, xml = default_output_paths(documents_accessible=accessible)
+        folder, _xml = resolve_startup_paths(
+            load_preferences(),  # read now: it may have changed meanwhile
+            default_wav_dir=folder,
+            default_import_xml=xml,
+            documents_accessible=accessible,
+        )
+        return accessible, folder
+
+    def _probed(self, accessible: bool, folder: Path) -> None:
+        self.documents_accessible = accessible
+        self.folder_known = True
+        settings = self.app.settings
+        chosen_meanwhile = settings.output_dir != self._first_folder
+        in_use = self.app.conversion.busy or self.app.manage.active
+        if folder != settings.output_dir and not (chosen_meanwhile or in_use):
+            settings.set_output_dir(folder)
+        self.app.opening.documents_known()
+
+    def folder_for_dialog(self, preferred: Path | None) -> str:
+        """Where a file dialog starts, without touching a forbidden Documents."""
+        if preferred is not None and preferred != Path():
+            if self.documents_accessible or not path_is_under_documents(preferred):
+                return str(preferred.expanduser())
+        return str(Path.home() / "Documents" if self.documents_accessible else Path.home())
+
+    # --- what follows from changes elsewhere --------------------------------------
+
+    def changed(self) -> None:
+        """The controller calls this whenever a part has changed something."""
+        self.app.opening.changed()
+        while self._waiting and not self.app.opening.blocked:
+            self._waiting.pop(0)()
+        self.sync_menu()
+
+    def when_quiet(self, show: Callable[[], object]) -> None:
+        """Run *show* now, or once no dialog is open and nothing is running.
+
+        For what the user did not ask for right now, so that it never covers
+        what they are doing.
+        """
+        self._waiting.append(show)
+        self.app.touch("dialogs")
 
     def sync_menu(self) -> None:
         """Hand the menu bar over again; cheap when nothing changed."""
-        self.app.host.set_menu(
-            (
-                Menu(
-                    "File",
-                    (
-                        Item("Open…", "openLibrary", key="o"),
-                        Item("Reload", "reloadLibrary", key="r"),
-                        None,
-                        Item("Find", command="find", key="f"),
+        menus = self._menu_bar()
+        if menus != self._menus:
+            self._menus = menus
+            self.app.host.set_menu(menus)
+
+    def _menu_bar(self) -> tuple[Menu, ...]:
+        dialogs = self.app.dialogs
+        free = not (self.app.locked or self.app.manage.active or dialogs.any_open)
+        recent: list[Item | Menu | None] = [
+            Item(tidy(path), "openRecent", {"path": path}, enabled=free)
+            for path in self.app.prefs.layout.recent_xml
+        ]
+        if recent:
+            recent += [None, Item("Clear Menu", "clearRecent", enabled=free)]
+        else:
+            recent = [Item("No recent files", enabled=False)]
+        return (
+            Menu(
+                "File",
+                (
+                    Item("Open…", "openLibrary", key="o", enabled=free),
+                    Menu("Open Recent", tuple(recent)),
+                    Item("Reload", "reloadLibrary", key="r", enabled=free),
+                    None,
+                    Item(
+                        "Find", command="find", key="f",
+                        enabled=not (self.app.locked or dialogs.any_open),
+                    ),
+                    None,
+                    Item("Search for Rekordbox XML…", "findLibrary", enabled=free),
+                ),
+            ),
+            Menu(
+                "Help",
+                (
+                    Item("How to Use…", "openGuide", key="?"),
+                    Item("Check for Updates…", "checkForUpdates"),
+                    None,
+                    Item(
+                        "Send Anonymous Usage Statistics", "toggleStatistics",
+                        checked=self.app.prefs.statistics,
+                        enabled="welcome" not in dialogs.kinds(),  # it asks the same
                     ),
                 ),
-                Menu("Help", (Item("How to Use…", "openGuide", key="?"),)),
-            )
+            ),
         )
-
-    @action("openLibrary")
-    def open_library(self) -> None:
-        """Ask for an XML file, load it and remember it."""
 
     @action("reloadLibrary")
     def reload_library(self) -> None: ...
 
-    @action("openGuide")
-    def open_guide(self) -> None: ...
+
+def _folder_before_probe(saved: dict[str, str]) -> Path:
+    """The saved output folder, not looked at yet; one in Documents has to wait."""
+    folder = Path(saved.get("library_dir", "")).expanduser()
+    if folder == Path() or path_is_under_documents(folder):
+        return default_output_paths(documents_accessible=False)[0]
+    return folder
