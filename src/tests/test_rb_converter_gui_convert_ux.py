@@ -323,8 +323,9 @@ class DialogOnScreenTests(unittest.TestCase):
 
         root = self._root(screen=(1400, 900))
         dlg = tk.Toplevel(root)
-        dlg.geometry("1280x500")
+        dlg.geometry("980x500")  # macOS shrinks a window wider than its screen
         dlg.update()
+        self.assertEqual(dlg.winfo_width(), 980)
         parent = SimpleNamespace(
             winfo_exists=lambda: True, update_idletasks=lambda: None,
             winfo_rootx=lambda: window_x, winfo_rooty=lambda: 50,
@@ -339,7 +340,7 @@ class DialogOnScreenTests(unittest.TestCase):
         self.assertEqual(self._placed_x(-20), 0)
 
     def test_window_mostly_on_a_second_display_keeps_its_dialog_there(self) -> None:
-        self.assertEqual(self._placed_x(1300), 1300 + (900 - 1280) // 2)
+        self.assertEqual(self._placed_x(1300), 1300 + (900 - 980) // 2)
 
 
 class GuideTextTests(unittest.TestCase):
