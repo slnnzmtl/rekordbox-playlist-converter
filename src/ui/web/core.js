@@ -363,6 +363,13 @@ const ui = (() => {
     if (next.select) next.select();
   }
 
+  /** Clicking a button gives it the focus, as in other browsers; on a Mac it
+   * does not. Those with tabindex -1 belong to a list, which keeps the focus. */
+  function focusClicked(e) {
+    const button = e.target.closest("button");
+    if (button && button.tabIndex >= 0) button.focus();
+  }
+
   dialog("message", {
     render: (d, answer) => [
       h("div", { class: "soft path selectable", style: { "white-space": "pre-wrap" } }, d.props.text),
@@ -384,6 +391,7 @@ const ui = (() => {
     views.push({ needs: ["dialogs"], run: drawDialogs });
     view("notice", ["notice"], (s) => s.notice && h("span", { class: "tone-" + s.notice.tone }, s.notice.text));
     addEventListener("keydown", moveFocus);
+    addEventListener("click", focusClicked, true);
     addEventListener("contextmenu", (e) => { if (!e.defaultPrevented) e.preventDefault(); });
     send("ready");
   }
