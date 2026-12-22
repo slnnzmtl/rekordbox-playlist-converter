@@ -2,20 +2,24 @@
 /* The two lists that every screen with a library uses: playlists, and the
  * tracks of those that are ticked. Python decides whose they are (listing.py).
  *
- *   lists.playlists({key, verb})           the playlists
- *   lists.tracks({key, verb, columns})     the tracks; columns(state) -> [column]
+ *   lists.playlists({key, …})              the playlists
+ *   lists.tracks({key, columns, …})        the tracks; columns(state) -> [column]
  *   lists.search("playlists" | "tracks")   the search box of either
  *   lists.following()                      says whether the list follows a conversion
  *   lists.panes(state, left, right)        both side by side, with a divider
  *
  * A column is {id, width, label, sort, cell(row, id)}; the usual ones are in
- * lists.columns. "key" tells screens apart, "verb" is what a tick means.
+ * lists.columns. "key" tells screens apart, "verb" is what a tick means. Both
+ * lists also take rowClass(id), end(id) for what stands at the end of a playlist's
+ * row, menu(item), the right-click menu, to replace the usual one, and stays:
+ * whether the place in the list is kept while another screen is shown.
  */
 const lists = (() => {
   const { state, send, parts } = ui;
   const PLAYLIST = 33, GROUP = 36, TRACK = 34, TRACK_WITH_NOTE = 48;
   const SEARCH_WAIT = 150;  // ms after the last key
   const shown = { playlists: null, tracks: null };  // the lists on the page
+  const places = {};  // by key: where a list was before another screen took its place
   const follower = { on: false, running: false, at: "" };  // the conversion in view
 
   const canTick = () => !state.app.locked;
@@ -25,7 +29,10 @@ const lists = (() => {
 
   function attach(name, el, spec) {
     const list = new ui.List({ el, ...spec });
-    const one = { el, list, ...spec };
+    const one = { el, list, screen: state.app.screen, ...spec };
+    const place = places[spec.key];
+    places[spec.key] = { list, top: 0 };
+    el.addEventListener("scroll", () => { if (el.isConnected) places[spec.key].top = el.scrollTop; }, { passive: true });
     // Clicks give the keyboard to the list, never to a box in it. The cursor
     // only shows once a key moves it.
     el.addEventListener("mousedown", (e) => {
@@ -44,6 +51,10 @@ const lists = (() => {
     shown[name] = one;
     one.fill();
     one.paint();
+    const was = place && spec.stays && place.list.items[place.list.cursor];
+    if (!was || !list.items.some((i) => i.id === was.id)) return;  // another library
+    moveCursor(list, was.id);
+    requestAnimationFrame(() => { el.scrollTop = place.top; });  // once it is in the page
   }
 
   function moveCursor(list, id) {
@@ -66,14 +77,21 @@ const lists = (() => {
 
   // --- playlists ---------------------------------------------------------------
 
-  function playlists({ key, verb = "Include" }) {
+  /** With *single* there are no boxes: a click opens that playlist alone, and
+   * with the Command or Shift key more of them. */
+  function playlists({ key, verb = "Include", stays = true, single = false, rowClass = () => "", end = () => null, menu: ownMenu }) {
     const fold = (item, open) => send("foldPlaylist", { id: item.id, open });
     const tick = (item, through) => canTick() && send("tickPlaylist", { id: item.id, through });
+    const choose = (item, e) => {
+      if (single && !e.shiftKey && !e.metaKey && !e.ctrlKey) canTick() && send("tickOnly", { id: item.id });
+      else tick(item, e.shiftKey);
+    };
 
     function menu(e, item) {
+      if (ownMenu) return ui.openMenu(e, ownMenu(item));
       const mark = state.playlistTicks[item.id];
       const set = (on) => send("tickPlaylist", { id: item.id, on });
-      ui.openMenu(e, !canTick() ? [] : [
+      return ui.openMenu(e, !canTick() ? [] : [
         [item.kind === "folder" ? "Only this folder" : "Only this playlist", () => send("tickOnly", { id: item.id })],
         mark !== "on" && [mark ? "Tick all" : "Tick", () => set(true)],
         mark && ["Untick", () => set(false)],
@@ -81,31 +99,34 @@ const lists = (() => {
     }
 
     const spec = {
+      key: "playlists-" + key,
+      stays,
       height: () => PLAYLIST,
       menu,
       render(item) {
         const folder = item.kind === "folder";
         const mark = state.playlistTicks[item.id];
         return h("div", {
-          key: item.id, class: "playlist" + (folder ? " folder" : ""), role: "treeitem",
+          key: item.id, class: `playlist ${folder ? "folder" : ""} ${single && mark === "on" ? "picked" : ""} ${rowClass(item.id)}`, role: "treeitem",
           "aria-level": item.depth + 1, "aria-expanded": folder ? String(item.open) : undefined,
-          "aria-checked": checked(mark), title: item.name,
+          "aria-checked": single ? undefined : checked(mark), "aria-selected": single ? String(Boolean(mark)) : undefined,
+          title: [item.name, (state.marks[item.id] || {}).text].filter(Boolean).join("\n"),
           style: { "padding-left": 8 + 20 * Math.min(item.depth, 6) + "px" },
           onClick: (e) => {
             if (isMenuClick(e)) return;
             moveCursor(shown.playlists.list, item.id);
-            tick(item, e.shiftKey);
+            choose(item, e);
           },
           onContextmenu: (e) => { moveCursor(shown.playlists.list, item.id); menu(e, item); },
         },
           h("span", { class: "fold", onClick: folder ? (e) => { e.stopPropagation(); fold(item, !item.open); } : undefined },
             folder && parts.arrow(item.open)),
-          parts.box(mark, `${verb} ${item.name}`, undefined, { tabindex: -1 }),
-          h("span", { class: "clip grow" }, item.name),
-          !folder && h("span", { class: "muted figures" }, item.count.toLocaleString("en")));
+          !single && parts.box(mark, `${verb} ${item.name}`, undefined, { tabindex: -1 }),
+          h("span", { class: "clip grow name" }, item.name),
+          !folder && (end(item.id) || h("span", { class: "muted figures" }, item.count.toLocaleString("en"))));
       },
       onKey(e, item, at) {
-        if (e.key === " ") { if (!e.repeat) tick(item, e.shiftKey); }
+        if (e.key === " ") { if (!e.repeat) choose(item, e); }
         else if (isFoldKey(e)) foldKey(e, shown.playlists.list, at, (i) => i.depth, item.kind === "folder" ? item.open : undefined, (open) => fold(item, open));
         else return false;
         return true;
@@ -155,17 +176,17 @@ const lists = (() => {
     status: { id: "status", width: "minmax(130px, 20fr)", label: "Status", cell: (_row, id) => status(statusOf(id)) },
   };
 
-  /** rowClass(id) adds a class to a row. */
-  function tracks({ key, verb = "Include", columns: choose, rowClass = () => "" }) {
+  function tracks({ key, verb = "Include", stays = true, columns: choose, rowClass = () => "", end = () => null, menu: ownMenu }) {
     const fold = (id, open) => send("foldGroup", { id, open });
     const tick = (id, through) => canTick() && send("tickTrack", { id, through });
     let list, head, now = [];  // now: the columns in use
     let query, sort;
 
     function menu(e, item) {
+      if (ownMenu) return ui.openMenu(e, ownMenu(item));
       const mark = item.group ? state.groupTicks[item.id] : state.trackTicks[item.id];
       const all = state.tracks.query ? "Tick all tracks found" : "Tick all tracks";
-      ui.openMenu(e, !canTick() ? [] : [
+      return ui.openMenu(e, !canTick() ? [] : [
         [mark === "on" ? "Untick" : "Tick", () => tick(item.id, false)],
         [all, () => send("tickAllTracks")],
         ["Untick all tracks", () => send("clearTracks")],
@@ -198,14 +219,15 @@ const lists = (() => {
     function renderGroup(item) {
       const group = state.groups[item.id];
       const mark = state.groupTicks[item.id];
-      return row(item, "group", {
+      return row(item, "group " + rowClass(item.id), {
         "aria-level": 1, "aria-expanded": String(group.open), "aria-selected": String(Boolean(mark)), title: group.name,
       },
         h("span", { class: "group-line", role: "gridcell", "aria-colspan": now.length },
           h("span", { class: "fold", onClick: (e) => { e.stopPropagation(); fold(item.id, !group.open); } }, parts.arrow(group.open)),
           now[0].id === "tick" && parts.box(mark, `${verb} all of ${group.name}`, undefined, { tabindex: -1 }),
-          h("span", { class: "clip strong" }, group.name),
-          h("span", { class: "muted count" }, groupCount(group))));
+          h("span", { class: "clip strong name" }, group.name),
+          h("span", { class: "muted count" }, groupCount(group)),
+          end(item.id)));
     }
 
     function renderTrack(item) {
@@ -214,7 +236,7 @@ const lists = (() => {
       const left = hasStatuses(state) && !at;  // not part of this conversion
       return row(item, `track ${at === "converting" ? "active" : ""} ${left ? "left-out" : ""} ${rowClass(item.id)}`, {
         "aria-level": 2, "aria-selected": String(Boolean(state.trackTicks[item.id])),
-        title: [data.title, data.source, data.note, at && STATUS[at][1], data.path].filter(Boolean).join("\n"),
+        title: [data.title, data.source, data.note, at && STATUS[at][1], (state.marks[item.id] || {}).text, data.path].filter(Boolean).join("\n"),
       }, now.map((c) => h("span", { key: c.id, class: "cell cell-" + c.id, role: "gridcell" }, c.cell(data, item.id))));
     }
 
@@ -259,6 +281,8 @@ const lists = (() => {
     }
 
     const spec = {
+      key: "tracks-" + key,
+      stays,
       height: (item) => (item.group ? GROUP : state.trackRows[item.id].note ? TRACK_WITH_NOTE : TRACK),
       menu,
       render: (item) => (item.group ? renderGroup(item) : renderTrack(item)),
@@ -405,9 +429,13 @@ const lists = (() => {
 
   // --- always up to date -------------------------------------------------------------------
 
-  const update = (name, what) => () => { if (shown[name] && shown[name].el.isConnected) shown[name][what](); };
+  // A list whose screen is about to go stays as it is, for the way back.
+  const update = (name, what) => () => {
+    const one = shown[name];
+    if (one && one.el.isConnected && one.screen === state.app.screen) one[what]();
+  };
   ui.watch(["playlists"], update("playlists", "fill"));
-  ui.watch(["playlistTicks"], update("playlists", "paint"));
+  ui.watch(["app", "playlistTicks", "marks"], update("playlists", "paint"));
   ui.watch(["tracks", "groups", "trackRows"], update("tracks", "fill"));
   ui.watch(["app", "groupTicks", "trackTicks", "statuses", "marks"], update("tracks", "paint"));
   ui.watch(["playlists"], () => syncSearch("playlists"));

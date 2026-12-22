@@ -256,9 +256,10 @@ class Library(Part):
             return
         listing = self._on_screen
         listing.sort_by(column)
-        self.app.prefs.change_layout(
-            sort_column=listing.sort or None, sort_reverse=listing.reverse
-        )
+        if listing is self.listing:
+            self.app.prefs.change_layout(
+                sort_column=listing.sort or None, sort_reverse=listing.reverse
+            )
 
     @action("movePlaylistDivider")
     def move_divider(self, width: int | None) -> None:

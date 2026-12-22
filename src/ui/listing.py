@@ -308,7 +308,7 @@ class Listing:
         if id not in rows:
             return
         group, track = rows[id]
-        wanted = [track] if track else group.tracks
+        wanted = self.tickable([track] if track else group.tracks)
         ticked = self.ticks.keys(group.node)
         on = not all(t.key in ticked for t in wanted)
         self.ticks.set_tracks(group.node, [t.key for t in wanted], on)
@@ -321,11 +321,15 @@ class Listing:
                 if track is None and group.node.pair not in self._closed_groups:
                     continue  # its tracks are rows of their own
                 _node, keys = between.setdefault(group.node.id, (group.node, []))
-                keys += [t.key for t in ([track] if track else group.tracks)]
+                keys += [t.key for t in self.tickable([track] if track else group.tracks)]
             for node, keys in between.values():
                 self.ticks.set_tracks(node, keys, on)
         self._last_track = id
         self._changed(only_tracks=True)
+
+    def tickable(self, tracks: list[Track]) -> list[Track]:
+        """Those of *tracks* whose box can be ticked; here all of them."""
+        return tracks
 
     def _lines(self, group: Group) -> Iterator[tuple[str, Track | None]]:
         yield group.node.id, None
@@ -336,7 +340,7 @@ class Listing:
     def tick_all_tracks(self) -> None:
         """All that match the search; the ticks it hides stay."""
         for node, tracks in self._shown_groups():
-            self.ticks.set_tracks(node, [t.key for t in tracks], True)
+            self.ticks.set_tracks(node, [t.key for t in self.tickable(tracks)], True)
         self._changed(only_tracks=True)
 
     def clear_tracks(self) -> None:
@@ -516,10 +520,11 @@ class Listing:
     def _group_ticks(self) -> dict[str, Tick]:
         ticks: dict[str, Tick] = {}
         for node, tracks in self._shown_groups():
-            if self.ticks.state(node) == "on":
+            keys = self.ticks.keys(node)
+            if len(keys) == len(node.ids):
                 ticks[node.id] = "on"
                 continue
-            keys = self.ticks.keys(node)
+            tracks = self.tickable(tracks)
             on = sum(t.key in keys for t in tracks)
             if on:
                 ticks[node.id] = "on" if on == len(tracks) else "some"

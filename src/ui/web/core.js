@@ -178,9 +178,11 @@ const ui = (() => {
       this.rows.className = "rows";
       spec.el.append(this.rows);
       spec.el.tabIndex = 0;
-      spec.el.addEventListener("scroll", () => this.paint(), { passive: true });
+      // Both can still come after the list has left the page, and its rows the state.
+      const repaint = () => { if (spec.el.isConnected) this.paint(); };
+      spec.el.addEventListener("scroll", repaint, { passive: true });
       spec.el.addEventListener("keydown", (e) => this.key(e));
-      new ResizeObserver(() => this.paint()).observe(spec.el);
+      new ResizeObserver(repaint).observe(spec.el);
     }
 
     /** Show other items. What is in view stays where it is, unless at the top. */
