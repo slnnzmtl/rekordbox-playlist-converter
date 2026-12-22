@@ -87,7 +87,7 @@ The track list shows **Waiting**, **Converting…** or **Done** for every track 
 
 At the end the app says how many tracks were converted, lists each track with a problem and what to do about it, and shows the steps for Rekordbox with a **Copy path** button. **Show in Finder** opens the output folder.
 
-![Finished, with two tracks that need attention](docs/images/macos-app-v3/partial.png)
+![Finished, with one track that needs attention](docs/images/macos-app-v3/partial.png)
 
 | Title | Meaning |
 | --- | --- |
@@ -145,7 +145,7 @@ When the output folder already holds a converted library, **Manage converted lib
 - What you remove stays in the list, struck through, with **Undo** beside it.
 - Nothing changes on disk until **Save changes**. If files would go to the Trash, the app lists them first, and Return goes back instead of saving.
 - **Cancel** leaves without changes; it asks first if there are any.
-- Tracks that are left in no playlist appear under **Unknown**.
+- After saving, tracks that are left in no playlist appear under **Unknown**.
 - Converting and opening another library are locked meanwhile.
 
 ---
