@@ -3,20 +3,21 @@
  * tracks of those that are ticked. Python decides whose they are (listing.py).
  *
  *   lists.playlists({key, …})              the playlists
- *   lists.tracks({key, columns, …})        the tracks; columns(state) -> [column]
+ *   lists.tracks({key, columns, …})        the tracks; columns(state, width) -> [column]
  *   lists.search("playlists" | "tracks")   the search box of either
  *   lists.following()                      says whether the list follows a conversion
  *   lists.panes(state, left, right)        both side by side, with a divider
  *
- * A column is {id, width, label, sort, cell(row, id)}; the usual ones are in
- * lists.columns. "key" tells screens apart, "verb" is what a tick means. Both
+ * A column is {id, width, label, sort, cell(row, id, room)}; the usual ones are
+ * in lists.columns. The first is for boxes, the second for numbers and arrows;
+ * *room* is how wide the source column is. columns() also gets the list's width. "key" tells screens apart, "verb" is what a tick means. Both
  * lists also take rowClass(id), end(id) for what stands at the end of a playlist's
  * row, menu(item), the right-click menu, to replace the usual one, and stays:
  * whether the place in the list is kept while another screen is shown.
  */
 const lists = (() => {
   const { state, send, parts } = ui;
-  const PLAYLIST = 33, GROUP = 36, TRACK = 34, TRACK_WITH_NOTE = 48;
+  const PLAYLIST = 32, GROUP = 41, TRACK = 36;
   const SEARCH_WAIT = 150;  // ms after the last key
   const shown = { playlists: null, tracks: null };  // the lists on the page
   const places = {};  // by key: where a list was before another screen took its place
@@ -51,6 +52,7 @@ const lists = (() => {
     shown[name] = one;
     one.fill();
     one.paint();
+    new ResizeObserver(() => { if (el.isConnected && one.screen === state.app.screen) one.paint(); }).observe(el);
     const was = place && spec.stays && place.list.items[place.list.cursor];
     if (!was || !list.items.some((i) => i.id === was.id)) return;  // another library
     moveCursor(list, was.id);
@@ -144,8 +146,8 @@ const lists = (() => {
   // --- tracks ----------------------------------------------------------------------
 
   const STATUS = {
-    waiting: ["muted", "Waiting"], converting: ["strong", "Converting…"], done: ["tone-good", "Done"],
-    same: ["tone-good", "Already converted"], failed: ["tone-error", "Failed"], missing: ["tone-warn", "Missing"],
+    waiting: ["muted", "Waiting"], converting: ["", "Converting…"], done: ["tone-good", "Done"],
+    same: ["tone-good", "Already converted"], failed: ["tone-error", "Failed"], missing: ["tone-error", "Missing"],
   };
   const statusOf = (id) => state.statuses[id] || state.statuses[(state.trackRows[id] || {}).twin];
   const hasStatuses = (s) => { for (const _ in s.statuses) return true; return false; };
@@ -153,33 +155,41 @@ const lists = (() => {
   function status(kind) {
     if (!kind) return null;
     const [tone, text] = STATUS[kind];
-    const good = tone === "tone-good";
     return h("span", { class: "status " + tone },
-      good && h("svg", { viewBox: "0 0 16 16", width: 16, height: 16, "aria-hidden": "true" },
-        h("circle", { cx: 8, cy: 8, r: 7, fill: "var(--good-ground)" }),
-        h("path", { d: "M4.8 8.3l2.2 2.2 4.2-4.6", fill: "none", stroke: "var(--good)", "stroke-width": "1.7" })),
+      tone === "tone-good" && parts.icon("check", 14),
+      kind === "converting" && parts.icon("turning", 14, { class: "turning" }),
       h("span", { class: "clip" }, text));
   }
 
+  /** "24-bit · 96 kHz → 48 kHz", shorter when it does not fit; a missing file has only that to say. */
+  function sourceText(row, room) {
+    const fits = (text) => text.length * 6.7 <= room;
+    if (row.missing) return h("span", { class: "tone-error" }, row.note);
+    if (!row.note) return h("span", { class: "soft" }, row.source || "—");
+    const [before, after] = (fits(`${row.source} → ${row.note}`) ? `${row.source} → ${row.note}` : row.short).split("→");
+    return [h("span", { class: "soft" }, before), h("span", { class: "tone-warn" }, `→${after}`)];
+  }
+
   const columns = {
-    tick: (verb) => ({ id: "tick", width: "34px", label: "", cell: (row, id) => parts.box(state.trackTicks[id], `${verb} ${row.title}`, undefined, { tabindex: -1 }) }),
-    number: { id: "number", width: "42px", label: "#", cell: (row) => h("span", { class: "muted figures" }, row.n) },
-    track: { id: "track", width: "minmax(0, 49fr)", label: "Track", sort: "track", cell: (row) => h("span", { class: "clip" }, row.title) },
+    gap: (width) => ({ id: "gap", width, label: "", cell: () => null }),
+    tick: (verb) => ({ id: "tick", width: "44px", label: "", cell: (row, id) => parts.box(state.trackTicks[id], `${verb} ${row.title}`, undefined, { tabindex: -1 }) }),
+    number: { id: "number", width: "44px", label: "#", cell: (row) => h("span", { class: "muted figures" }, row.n) },
+    track: { id: "track", width: "minmax(0, 16fr)", label: "Track", sort: "track", cell: (row) => h("span", { class: "clip" }, row.title) },
     source: {
-      id: "source", width: "minmax(140px, 26fr)", label: "Source file", sort: "source",
-      cell: (row) => [
-        h("span", { class: "clip soft" }, row.source),
-        row.note && h("span", { class: "clip note " + (row.missing ? "tone-error" : "tone-warn") }, row.note),
-      ],
+      id: "source", width: "minmax(180px, 9fr)", label: "Source file", sort: "source",
+      cell(row, _id, room) {
+        const format = room >= 170;  // else the text needs all of it
+        return h("span", { class: "clip" }, format && h("span", { class: "format" }, row.format), " ", sourceText(row, room - (format ? 60 : 16)));
+      },
     },
-    rating: { id: "rating", width: "minmax(86px, 14fr)", label: "Rating", sort: "rating", cell: (row) => parts.stars(row.rating) },
-    status: { id: "status", width: "minmax(130px, 20fr)", label: "Status", cell: (_row, id) => status(statusOf(id)) },
+    rating: { id: "rating", width: "96px", label: "Rating", sort: "rating", cell: (row) => parts.stars(row.rating) },
+    status: { id: "status", width: "128px", label: "Status", cell: (_row, id) => status(statusOf(id)) },
   };
 
   function tracks({ key, verb = "Include", stays = true, columns: choose, rowClass = () => "", end = () => null, menu: ownMenu }) {
     const fold = (id, open) => send("foldGroup", { id, open });
     const tick = (id, through) => canTick() && send("tickTrack", { id, through });
-    let list, head, now = [];  // now: the columns in use
+    let list, head, now = [], room = 0;  // now: the columns in use
     let query, sort;
 
     function menu(e, item) {
@@ -222,9 +232,10 @@ const lists = (() => {
       return row(item, "group " + rowClass(item.id), {
         "aria-level": 1, "aria-expanded": String(group.open), "aria-selected": String(Boolean(mark)), title: group.name,
       },
-        h("span", { class: "group-line", role: "gridcell", "aria-colspan": now.length },
-          h("span", { class: "fold", onClick: (e) => { e.stopPropagation(); fold(item.id, !group.open); } }, parts.arrow(group.open)),
-          now[0].id === "tick" && parts.box(mark, `${verb} all of ${group.name}`, undefined, { tabindex: -1 }),
+        h("span", { class: "cell", role: "gridcell" },
+          now[0].id === "tick" && parts.box(mark, `${verb} all of ${group.name}`, undefined, { tabindex: -1 })),
+        h("span", { class: "fold", role: "gridcell", onClick: (e) => { e.stopPropagation(); fold(item.id, !group.open); } }, parts.arrow(group.open)),
+        h("span", { class: "group-line", role: "gridcell", "aria-colspan": now.length - 2 },
           h("span", { class: "clip strong name" }, group.name),
           h("span", { class: "muted count" }, groupCount(group)),
           end(item.id)));
@@ -236,12 +247,13 @@ const lists = (() => {
       const left = hasStatuses(state) && !at;  // not part of this conversion
       return row(item, `track ${at === "converting" ? "active" : ""} ${left ? "left-out" : ""} ${rowClass(item.id)}`, {
         "aria-level": 2, "aria-selected": String(Boolean(state.trackTicks[item.id])),
-        title: [data.title, data.source, data.note, at && STATUS[at][1], (state.marks[item.id] || {}).text, data.path].filter(Boolean).join("\n"),
-      }, now.map((c) => h("span", { key: c.id, class: "cell cell-" + c.id, role: "gridcell" }, c.cell(data, item.id))));
+        title: [data.title, [data.format, data.source].filter(Boolean).join(" · "),
+          data.missing || !data.note ? data.note : `Will be reduced to ${data.note}`, "★".repeat(data.rating), at && STATUS[at][1], (state.marks[item.id] || {}).text, data.path].filter(Boolean).join("\n"),
+      }, now.map((c) => h("span", { key: c.id, class: "cell cell-" + c.id, role: "gridcell" }, c.cell(data, item.id, room))));
     }
 
     function drawHead() {
-      now = choose(state);
+      now = choose(state, list.spec.el.clientWidth);
       list.spec.el.style.setProperty("--columns", now.map((c) => c.width).join(" "));
       const { sort: by, reverse } = state.tracks;
       ui.draw(head, now.map((c) => h("span", {
@@ -253,6 +265,8 @@ const lists = (() => {
         onClick: () => send("sortTracks", { column: c.sort }),
       }, c.label, by === c.sort && h("svg", { viewBox: "0 0 8 8", width: 8, height: 8, "aria-hidden": "true" },
         h("path", { d: reverse ? "M0 2h8L4 7z" : "M0 6h8L4 1z", fill: "currentColor" }))))));
+      const source = head.querySelector(".cell-source");
+      room = source ? source.clientWidth : 0;
     }
 
     // --- following a conversion ---
@@ -283,7 +297,7 @@ const lists = (() => {
     const spec = {
       key: "tracks-" + key,
       stays,
-      height: (item) => (item.group ? GROUP : state.trackRows[item.id].note ? TRACK_WITH_NOTE : TRACK),
+      height: (item) => (item.group ? GROUP : TRACK),
       menu,
       render: (item) => (item.group ? renderGroup(item) : renderTrack(item)),
       onKey(e, item, at) {
@@ -342,13 +356,13 @@ const lists = (() => {
       : parts.link("Follow the conversion", () => { setFollowing(true); shown.tracks.el.focus(); shown.tracks.paint(); }));
   }
 
-  const following = () => h("span", { key: "following", id: "following", class: "muted clip", own: true, mount: sayFollowing });
+  const following = () => h("span", { key: "following", id: "following", class: "muted", own: true, mount: sayFollowing });
 
   // --- search boxes ------------------------------------------------------------------
 
   const boxes = { playlists: { action: "searchPlaylists" }, tracks: { action: "searchTracks" } };
 
-  function search(name) {
+  function search(name, props) {
     const box = boxes[name];
     const label = `Search ${name}`;
     const tell = (text) => {
@@ -357,8 +371,8 @@ const lists = (() => {
       box.sent.push(text);
       send(box.action, { query: text });
     };
-    return h("input", {
-      key: "search", id: `${name}-search`, class: "field", type: "search", "aria-label": label, placeholder: label,
+    return h("div", { key: "search", ...props, class: "search " + ((props || {}).class || "") }, parts.icon("lens"), h("input", {
+      id: `${name}-search`, class: "field", type: "search", "aria-label": label, placeholder: label,
       autocomplete: "off", spellcheck: "false",
       mount: (el) => { Object.assign(box, { el, timer: 0, sent: [], known: state[name].query }); el.value = box.known; },
       onInput: (e) => {
@@ -372,7 +386,7 @@ const lists = (() => {
         else return;
         e.preventDefault();
       },
-    });
+    }));
   }
 
   /** Python can change a search by itself, for another library. But an answer

@@ -43,6 +43,7 @@ class FakeHost:
         self.exports: list[Path] = []  # what a search for XML files finds
         self.update = UpdateCheckResult.up_to_date()
         self.title = ""
+        self.title_bar_uses: list[bool] = []  # True: a double click
         self.menus: tuple[Menu, ...] = ()
         self.closed = False
 
@@ -69,6 +70,9 @@ class FakeHost:
 
     def set_title(self, title: str) -> None:
         self.title = title
+
+    def title_bar(self, double: bool) -> None:
+        self.title_bar_uses.append(double)
 
     def set_menu(self, menus: tuple[Menu, ...]) -> None:
         self.menus = menus

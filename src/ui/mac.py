@@ -32,6 +32,19 @@ def on_main(task: Callable[[], object]) -> None:
     AppHelper.callAfter(run)
 
 
+def watch_files(changed: Callable[[], object]) -> None:
+    """Call *changed* when files may have come or gone: a drive was connected or
+    removed, or the user comes back from another app."""
+    space = AppKit.NSWorkspace.sharedWorkspace().notificationCenter()
+    own = Foundation.NSNotificationCenter.defaultCenter()
+    for center, name in (
+        (space, AppKit.NSWorkspaceDidMountNotification),
+        (space, AppKit.NSWorkspaceDidUnmountNotification),
+        (own, AppKit.NSApplicationDidBecomeActiveNotification),
+    ):
+        center.addObserverForName_object_queue_usingBlock_(name, None, None, lambda _note: changed())
+
+
 # --- the window ---------------------------------------------------------------
 
 
@@ -72,11 +85,45 @@ def set_frame(window: Any, frame: Frame) -> None:
     window.setFrameTopLeftPoint_(AppKit.NSMakePoint(x, _from_top(y, 0)))
 
 
+def join_title_bar(window: Any) -> None:
+    """Let the page reach the top edge. Only the three round buttons stay on it;
+    core.js moves the window when an empty place up there is dragged."""
+    window.setTitlebarAppearsTransparent_(True)  # first, or WebKit moves the page down
+    window.setTitleVisibility_(AppKit.NSWindowTitleHidden)
+    window.setStyleMask_(window.styleMask() | AppKit.NSWindowStyleMaskFullSizeContentView)
+    # pywebview has painted the bar, so that it keeps its colour.
+    bar = window.contentView().superview().subviews().lastObject()
+    if bar.respondsToSelector_("setBackgroundColor:"):
+        bar.setBackgroundColor_(AppKit.NSColor.clearColor())
+
+
+def drag(window: Any) -> None:
+    """Move the window along with the mouse, whose button the page saw go down."""
+    if not AppKit.NSEvent.pressedMouseButtons() & 1:
+        return  # released in the meantime
+    make = AppKit.NSEvent.mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure_
+    window.performWindowDragWithEvent_(
+        make(
+            AppKit.NSEventTypeLeftMouseDown, window.mouseLocationOutsideOfEventStream(), 0,
+            Foundation.NSProcessInfo.processInfo().systemUptime(), window.windowNumber(), None, 0, 1, 1.0,
+        )
+    )
+
+
+def double_click_title(window: Any) -> None:
+    """What System Settings says a double click on a title bar does."""
+    wanted = AppKit.NSUserDefaults.standardUserDefaults().stringForKey_("AppleActionOnDoubleClick")
+    if wanted == "Minimize":
+        window.performMiniaturize_(None)
+    elif wanted != "None":
+        window.performZoom_(None)
+
+
 def match_ground(window: Any) -> None:
     """Before the page is drawn, show its background and not a white flash."""
     names = [AppKit.NSAppearanceNameAqua, AppKit.NSAppearanceNameDarkAqua]
     best = window.effectiveAppearance().bestMatchFromAppearancesWithNames_(names)
-    level = (0x1B, 0x1B, 0x1E) if best == names[1] else (0xF4, 0xF4, 0xF6)
+    level = (0x1C, 0x1C, 0x1F) if best == names[1] else (0xFF, 0xFF, 0xFF)
     window.setBackgroundColor_(
         AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(*(v / 255 for v in level), 1.0)
     )
@@ -250,6 +297,24 @@ def press(window: Any, key: str, code: int, *, shift: bool = False) -> None:
             make(kind, AppKit.NSMakePoint(0, 0), flags, 0, window.windowNumber(), None, key, key, False, code),
             False,
         )
+
+
+def click(window: Any, x: float, y: float) -> None:
+    """Click at a place counted from the window's top left, as a mouse does."""
+    make = AppKit.NSEvent.mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure_
+    place = AppKit.NSMakePoint(x, window.frame().size.height - y)
+    for kind in (AppKit.NSEventTypeLeftMouseDown, AppKit.NSEventTypeLeftMouseUp):
+        now = Foundation.NSProcessInfo.processInfo().systemUptime()
+        AppKit.NSApp.postEvent_atStart_(
+            make(kind, place, 0, now, window.windowNumber(), None, 0, 1, 1.0), False
+        )
+
+
+def say_active() -> None:
+    """What macOS posts when the user comes back to the app."""
+    Foundation.NSNotificationCenter.defaultCenter().postNotificationName_object_(
+        AppKit.NSApplicationDidBecomeActiveNotification, AppKit.NSApp
+    )
 
 
 def quit_app() -> None:

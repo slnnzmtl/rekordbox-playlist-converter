@@ -374,6 +374,20 @@ class LayoutTests(ManagePageCase):
                 managed.undo(managed.row("Radio", 1))
                 managed.undo(managed.playlist(long))
 
+    def test_a_wide_sidebar_leaves_names_and_undo_in_view(self) -> None:
+        managed, app = self.show()
+        app.do("movePlaylistDivider", width=2000)
+        managed.open("Radio")
+        managed.pick("Radio", 1)
+        app.do("trashTracks")
+        for width in (901, 1000, 1120, 1600):
+            app.page.set_viewport_size({"width": width, "height": 700})
+            app.settle()
+            with self.subTest(width):
+                self.assertEqual(app.page.evaluate(FAULTS), [])
+                name = app.page.locator(f"{TRACKS} .track .cell-track").first.bounding_box()
+                self.assertGreater(name["width"], 130)
+
     def test_one_click_from_the_main_window(self) -> None:
         app = self.open().start()
         managed = self.closed(app)

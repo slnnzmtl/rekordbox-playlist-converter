@@ -1,58 +1,67 @@
 "use strict";
 /* The bar at the bottom, preview, progress, reports */
 (() => {
-  const { step, button, link, meter, badge } = ui.parts;
+  const { step, button, link, meter, badge, icon } = ui.parts;
 
   // --- the bar --------------------------------------------------------------------
 
-  function reason(r) {
-    const actions = { changeOutput: "Change…", reload: "Reload" };
-    const names = { changeOutput: "changeOutput", reload: "reloadLibrary" };
-    return h("div", { class: "why" },
-      r.text && h("span", { class: r.tone === "plain" ? "muted" : `small tone-${r.tone}`, id: "why", role: "status" }, r.text),
-      r.action && button(actions[r.action], () => ui.send(names[r.action])));
+  const WAYS_OUT = { changeOutput: ["Change…", "changeOutput"], reload: ["Reload", "reloadLibrary"] };
+
+  /** Why Convert is off, above the controls, with the button that helps. */
+  function why(c, locked) {
+    const { text, tone, action } = c.reason;
+    if (c.enabled || !text) return null;  // else it is the button's tooltip
+    const more = c.outputError;
+    const ways = [action, more && locked !== "loading" && "changeOutput"].filter((a, i, all) => a && all.indexOf(a) === i);
+    return h("div", { key: "why", class: "why" },
+      locked === "loading" && meter(null, text),
+      h("div", { class: "small grow" },
+        h("p", { class: tone === "plain" ? "soft" : `tone-${tone}`, id: "why", role: "status" }, text),
+        more && h("p", { class: (action === "changeOutput" ? "soft" : "tone-error") + " path", title: more }, more.split("\n")[0])),
+      ways.map((way) => button(WAYS_OUT[way][0], () => ui.send(WAYS_OUT[way][1]), { key: way })));
   }
 
-  const start = (c) => button(c.button, () => ui.send("startConvert"),
-    { id: "start", class: "primary large", disabled: !c.enabled, "aria-describedby": c.reason.text ? "why" : undefined });
+  // By its own width: the sidebar can take much of the window.
+  const bar = document.getElementById("bottom");
+  const fit = () => bar.classList.toggle("narrow", bar.clientWidth < 640);
+  // In the next frame, as this may change sizes that are being measured now.
+  new ResizeObserver(() => requestAnimationFrame(fit)).observe(bar);
+
+  const start = (c) => button(c.button, () => ui.send("startConvert"), {
+    id: "start", class: "primary large go", disabled: !c.enabled,
+    title: c.reason.text || undefined, "aria-describedby": !c.enabled && c.reason.text ? "why" : undefined,
+  });
 
   function choices(c, locked) {
-    const limit = "Files above this limit are reduced. Files below it stay as they are.";
-    const select = (label, value, action, options) => h("select", {
-      class: "choice", "aria-label": label, title: limit, value, disabled: locked, onChange: (e) => ui.send(action, { value: e.target.value }),
-    }, options.map(([id, text]) => h("option", { value: id }, text)));
-    return h("div", { class: "stack choices" },
-      step(3, "Convert to"),
-      h("div", { class: "row" },
-        h("div", { class: "segments", role: "group", "aria-label": "Format" },
-          [["wav", "WAV"], ["aiff", "AIFF"]].map(([id, text]) => h("button", {
-            type: "button", key: id, disabled: locked, "aria-pressed": c.format === id ? "true" : "false",
-            onClick: () => c.format !== id && ui.send("setFormat", { value: id }),
-          }, text))),
-        h("span", { class: "muted" }, "up to"),
-        select("Maximum bit depth", c.bitDepth, "setBitDepth", [["16", "16-bit"], ["24", "24-bit"]]),
-        select("Maximum sample rate", c.sampleRate, "setSampleRate", [["44100", "44.1 kHz"], ["48000", "48 kHz"]])),
-      h("p", { class: "muted" }, limit));
+    const select = (label, value, action, options) => h("span", { class: "choice" }, h("select", {
+      "aria-label": label, title: "Files above this limit are reduced. Files below it stay as they are.",
+      value, disabled: locked, onChange: (e) => ui.send(action, { value: e.target.value }),
+    }, options.map(([id, text]) => h("option", { value: id }, text))), icon("down", 12));
+    return h("div", { class: "quality" },
+      h("div", { class: "segments", role: "group", "aria-label": "Format" },
+        [["wav", "WAV"], ["aiff", "AIFF"]].map(([id, text]) => h("button", {
+          type: "button", key: id, disabled: locked, "aria-pressed": c.format === id ? "true" : "false",
+          onClick: () => c.format !== id && ui.send("setFormat", { value: id }),
+        }, text))),
+      h("span", { class: "muted upto" }, "up to"),
+      select("Maximum bit depth", c.bitDepth, "setBitDepth", [["16", "16-bit"], ["24", "24-bit"]]),
+      select("Maximum sample rate", c.sampleRate, "setSampleRate", [["44100", "44.1 kHz"], ["48000", "48 kHz"]]));
   }
 
-  const target = (c, locked) => h("div", { class: "stack target" },
-    step(null, "Save to"),
-    h("div", { class: "row line" },
-      h("span", { class: "strong clip", title: c.output }, c.output),
-      button("Change…", () => ui.send("changeOutput"), { disabled: locked, "aria-label": "Change the output folder" })),
-    c.outputError
-      ? h("p", { class: "small tone-error path", title: c.outputError }, c.outputError.split("\n")[0])
-      : h("div", { class: "row links" },
-        h("span", { class: "muted clip", title: c.importFile }, "Import file for Rekordbox: " + c.importFile.split("/").pop()),
-        link("Copy path", () => ui.send("copyImportPath")),
-        c.canReveal && link("Show in Finder", () => ui.send("revealImport")),
-        c.canManage && link("Manage converted library…", () => ui.send("openManage"))));
+  const target = (c, locked) => h("div", { class: "target" },
+    h("span", { class: "muted", "aria-hidden": "true" }, "Save to"),
+    h("span", { class: "choice" }, h("button", {
+      type: "button", id: "folder", title: c.output, "aria-haspopup": "menu", "aria-label": `Save to ${c.output}`,
+      onClick: (e) => ui.openMenu(e, [
+        ["Change folder…", () => ui.send("changeOutput"), locked],
+        ["Show in Finder", () => ui.send("revealImport"), !c.canReveal],
+        ["Copy path of the import file", () => ui.send("copyImportPath"), !!c.outputError],
+      ], { over: e.currentTarget, about: c.output }),
+    }, icon("folder"), h("span", { class: "clip" }, c.output.split("/").pop() || c.output)), icon("down", 12)));
 
   const ready = (c, locked) => h("div", { key: "ready", class: "bar convert", tabindex: -1 },
-    choices(c, !!locked), target(c, !!locked),
-    h("div", { class: "go" },
-      start(c),
-      locked === "loading" ? h("div", { class: "why" }, meter(null, c.reason.text), h("span", { class: "muted", id: "why" }, c.reason.text)) : reason(c.reason)));
+    why(c, locked),
+    h("div", { class: "controls" }, h("div", { class: "setup" }, choices(c, !!locked), target(c, !!locked)), start(c)));
 
   const empty = (c) => h("div", { key: "empty", class: "bar convert waiting", tabindex: -1 },
     h("div", { class: "row steps" }, step(2, "Choose playlists"), step(3, "Convert to")),
@@ -60,7 +69,7 @@
 
   const running = (r) => h("div", { key: "run", class: "bar convert running", tabindex: -1 },
     h("div", { class: "grow stack" },
-      h("div", { class: "row line" },
+      h("div", { class: "row" },
         h("span", { class: "big figures" }, r.title),
         h("span", { class: "soft clip grow", title: r.detail }, r.detail),
         h("span", { class: "muted figures" }, r.left)),
@@ -94,7 +103,7 @@
     document.getElementById("preview-list").scrollTop = 0;
   }
 
-  const rowHeight = (row) => (row.note || row.choice ? 48 : 38);
+  const rowHeight = (row) => (row.note ? 44 : 36);
   const CHOICES = [["keep", "Keep my file"], ["overwrite", "Overwrite"]];
 
   function previewRow(row, answer) {
@@ -110,7 +119,7 @@
           }, text))))
         : [h("span", { class: "result", role: "gridcell", title: row.result || undefined },
             h("span", { class: "clip" }, row.result),
-            row.note && h("span", { class: "clip tiny tone-warn", title: row.note }, row.note)),
+            row.note && h("span", { class: "clip small tone-warn", title: row.note }, row.note)),
           cell("size figures", row.size)]);
   }
 
@@ -124,7 +133,7 @@
       const line = filter !== "all" ? `Showing ${rows} of ${p.rows.length}.`
         : p.filters.some((f) => f.id === "attention") && p.rows.length > 1 ? "What needs attention is listed first." : "";
       return [
-        h("p", { class: "summary soft" }, p.summary),
+        h("p", { class: "soft" }, p.summary),
         p.conflicts && h("div", { class: "card conflicts" },
           h("span", { class: "grow path" }, p.conflicts),
           button(p.rows.filter((row) => row.choice).length > 1 ? "Keep all my files" : "Keep my file", () => answer("keep")),
@@ -143,8 +152,8 @@
         h("div", { class: "row foot" },
           h("p", { class: p.block ? "grow small tone-error" : "grow muted", role: "status" }, p.block || p.hint),
           h("div", { class: "buttons" },
-            button("Back", () => answer("back"), { class: "tall" }),
-            button(p.button, () => answer("convert"), { class: "primary tall", disabled: !!p.block, "data-default": true }))),
+            button("Back", () => answer("back")),
+            button(p.button, () => answer("convert"), { class: "primary", disabled: !!p.block, "data-default": true }))),
       ];
     },
     drawn(el, d, answer) {
@@ -199,8 +208,8 @@
         p.steps ? importSteps(p, answer) : p.noSteps && h("p", { class: "soft" }, p.noSteps),
         h("div", { class: "buttons" },
           link("Open the usage guide", () => answer("guide"), { style: { "margin-right": "auto" } }),
-          p.canReveal && button("Show in Finder", () => answer("reveal"), { class: "tall" }),
-          button("Done", () => answer("done"), { class: "primary tall", "data-default": true })),
+          p.canReveal && button("Show in Finder", () => answer("reveal")),
+          button("Done", () => answer("done"), { class: "primary", "data-default": true })),
       ];
     },
   });

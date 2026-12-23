@@ -82,6 +82,12 @@ class Library(Part):
         if self.path is not None and not self.app.locked and not self.app.manage.active:
             self._load(self.path, None, keep=True)
 
+    @action("lookAgain")
+    def look_again(self) -> None:
+        """Files may have come or gone: a drive was connected, for example."""
+        for listing in {self.listing, self._on_screen}:
+            listing.look_again()
+
     def _load(self, path: Path, done: Callable[[], object] | None, *, keep: bool) -> None:
         self._load_number += 1
         number = self._load_number

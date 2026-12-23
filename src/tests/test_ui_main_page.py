@@ -48,7 +48,7 @@ class PageCase(PageTestCase, TickingCase):
             """(where) => {
                 const box = document.querySelector(where).getBoundingClientRect();
                 return [...document.querySelectorAll(where + " .rows > *")]
-                    .filter((r) => { const b = r.getBoundingClientRect(); return b.bottom > box.top + 32 && b.top < box.bottom; })
+                    .filter((r) => { const b = r.getBoundingClientRect(); return b.bottom > box.top + 31 && b.top < box.bottom; })
                     .map((r) => r.innerText.replace(/\\s+/g, " ").trim());
             }""",
             where,
@@ -101,7 +101,7 @@ class ClickTests(PageCase):
         self.click(app, PLAYLISTS, "Peak")
         self.click(app, PLAYLISTS, "Radio", modifiers=["Shift"])
         self.assertEqual(list(lists.ticked()), ["Peak", "After", "Radio"])
-        app.click("text=Clear selection")
+        app.click("[aria-label='Clear selection']")
         self.click(app, PLAYLISTS, "Warm up")
         self.click(app, TRACK_LIST, "Ember")
         self.click(app, TRACK_LIST, "missing track", modifiers=["Shift"])
@@ -177,14 +177,26 @@ class ClickTests(PageCase):
         lists, app = self.show()
         app.click("text=Select all")
         self.assertEqual(len(lists.ticked()), 4)
-        self.assertEqual(app.text("#left-pane .titles .muted"), "4 of 4")
-        app.click("text=Clear selection")
+        self.assertEqual(app.text("#left-pane .titles .figures"), "4 of 4")
+        app.click("[aria-label='Clear selection']")
         self.assertEqual(lists.ticked(), {})
         self.click(app, PLAYLISTS, "Warm up")
         for direction in ("ascending", "descending", "none"):
             app.click(".head button:has-text('Track')")
             head = app.page.locator("[role=columnheader]", has_text="Track")
             self.assertEqual(head.get_attribute("aria-sort"), direction)
+
+    def test_a_narrow_list_shows_the_rating_while_it_sorts(self) -> None:
+        _lists, app = self.show(size=(720, 560))
+        app.click("text=Select all")
+        head = app.page.locator("[role=columnheader]", has_text="Rating")
+        self.assertEqual(head.count(), 0)
+        app.do("sortTracks", column="rating")
+        self.assertEqual(head.get_attribute("aria-sort"), "ascending")
+        for _ in range(2):
+            app.click(".head button:has-text('Rating')")
+        self.assertEqual(app.state["tracks"]["sort"], "")
+        self.assertEqual(head.count(), 0)
 
     def test_only_text_is_drawn(self) -> None:
         nasty = "<img src=x onerror=alert(1)>"
@@ -304,7 +316,23 @@ class SearchTests(PageCase):
         lists, app = self.show()
         app.page.locator("#playlists-search").focus()
         with unittest.mock.patch.object(app.app, "send", wraps=app.app.send) as send:
-            app.page.keyboard.type("radio", delay=10)
+            # All in one go: a slow machine would make pauses of its own.
+            early = app.page.evaluate(
+                """async () => {
+                  const box = document.activeElement, api = window.pywebview.api, send = api.send;
+                  let sent = 0;
+                  api.send = (...what) => { sent++; return send(...what); };
+                  for (const letter of "radio") {
+                    box.value += letter;
+                    box.dispatchEvent(new Event("input", {bubbles: true}));
+                  }
+                  await new Promise((r) => setTimeout(r, 40));
+                  const early = sent;
+                  api.send = send;
+                  return early;
+                }"""
+            )
+            self.assertEqual(early, 0, "it waits for a pause")
             self.pause(app)
         self.assertEqual([c.args for c in send.call_args_list], [("searchPlaylists", {"query": "radio"})])
         self.assertEqual(self.shown(app, PLAYLISTS), ["Radio 2"])
@@ -321,7 +349,7 @@ class SearchTests(PageCase):
         app.do("tickAllPlaylists")
         app.type("[placeholder='Search tracks']", "Song number 7 ")
         self.pause(app)
-        summary = app.page.locator(".tracks-title .about span").first
+        summary = app.page.locator(".heading .about .tone-warn")
         self.assertIn("hidden by the search", summary.inner_text())
         self.assertLessEqual(*summary.evaluate("(el) => [el.scrollWidth, el.clientWidth]"))
 
@@ -355,6 +383,10 @@ class SearchTests(PageCase):
 
 
 class ScreenTests(PageCase):
+    def reload(self, app: PageApp) -> None:
+        app.click("#library")
+        app.click("[role=menuitem]:has-text('Reload')")
+
     def test_empty_window(self) -> None:
         app = self.open(size=(720, 560)).start()
         sent: list[str] = []
@@ -367,7 +399,7 @@ class ScreenTests(PageCase):
     def test_a_library_that_did_not_load(self) -> None:
         lists, app = self.show()
         lists.write("<broken")
-        app.click("#top button:has-text('Reload')")
+        self.reload(app)
         self.assertIn("This library did not load", app.text("#middle"))
         self.assertIn("Invalid XML", app.text("[role=alert]"))
         self.assertIn("Did not load", app.text("#top"))
@@ -378,8 +410,8 @@ class ScreenTests(PageCase):
 
     def test_reload_keeps_the_focus_on_its_button(self) -> None:
         _lists, app = self.show()
-        app.click("#top button:has-text('Reload')")
-        self.assertEqual(self.focus(app), "Reload")
+        self.reload(app)
+        self.assertEqual(self.focus(app), "library")
 
     def test_long_names_and_a_small_window_do_not_overlap(self) -> None:
         long = "A very long name that goes on and on " * 5
@@ -388,10 +420,12 @@ class ScreenTests(PageCase):
         )
         app.click("text=Select all")
         self.start_converting(lists)
-        for selector in ("#top .bar > *", ".panes > *", "#left-pane .titles > *", ".rest .titles > *",
+        for selector in ("#library > *", ".panes > *", "#left-pane .titles > *", ".heading > *",
                          ".head > *", ".track > *", ".playlist:last-child > *"):
             boxes = [b.bounding_box() for b in app.page.locator(selector).all()]
             for left, right in zip(boxes, boxes[1:]):
+                if right["y"] >= left["y"] + left["height"]:
+                    continue  # on a line of its own
                 self.assertLessEqual(left["x"] + left["width"], right["x"] + 9, selector)  # an arrow may touch
             self.assertLessEqual(boxes[-1]["x"] + boxes[-1]["width"], 721, selector)
         self.assertIn(long.strip(), app.page.locator(".track").get_attribute("title"))
@@ -413,7 +447,9 @@ class ConvertingTests(PageCase):
         self.assertIn("1 of 2 done, 1 not converted", text)
         self.assertIn("left-out", self.row(app, TRACK_LIST, "Ember").get_attribute("class"))
         self.assertIn("Locked while converting", app.text("#left-pane"))
-        self.assertTrue(app.page.locator("#top button:has-text('Reload')").is_disabled())
+        app.click("#library")
+        self.assertEqual(app.page.locator("[role=menuitem]:enabled").count(), 0)
+        app.press("Escape")
         before = lists.ticked()
         self.click(app, PLAYLISTS, "Radio", force=True)
         self.click(app, TRACK_LIST, "Drift", force=True)
@@ -465,15 +501,15 @@ class DividerTests(PageCase):
     def width(self, app: PageApp) -> int:
         return round(app.page.locator("#left-pane").bounding_box()["width"])
 
-    def test_default_is_a_third_but_not_too_wide(self) -> None:
-        for size, want in (((900, 600), 300), ((1600, 900), 420)):
+    def test_default_is_a_quarter_within_limits(self) -> None:
+        for size, want in (((720, 560), 220), ((1000, 600), 250), ((1600, 900), 320)):
             _lists, app = self.show(size=size)
             self.assertAlmostEqual(self.width(app), want, delta=1)
 
     def test_a_dragged_divider_stays_when_the_window_is_resized(self) -> None:
         _lists, app = self.show(size=(1000, 700))
         app.do("movePlaylistDivider", width=500)
-        for window, want in ((1400, 500), (720, 300), (1000, 500)):
+        for window, want in ((1400, 500), (720, 250), (1000, 500)):
             app.page.set_viewport_size({"width": window, "height": 700})
             self.assertEqual(self.width(app), want)
 
@@ -484,24 +520,151 @@ class DividerTests(PageCase):
         app.page.mouse.move(box["x"], 400)
         app.page.mouse.down()
         app.page.mouse.move(box["x"] + 100, 420, steps=3)
-        self.assertAlmostEqual(self.width(app), 433, delta=2)
+        self.assertAlmostEqual(self.width(app), 350, delta=2)
         app.page.mouse.up()
         app.settle()
-        self.assertAlmostEqual(app.state["playlists"]["width"], 433, delta=2)
+        self.assertAlmostEqual(app.state["playlists"]["width"], 350, delta=2)
         divider.focus()
         app.press("ArrowLeft")
-        self.assertAlmostEqual(self.width(app), 417, delta=2)
+        self.assertAlmostEqual(self.width(app), 334, delta=2)
         self.assertEqual(divider.get_attribute("aria-valuenow"), str(self.width(app)))
         app.page.mouse.move(box["x"] + 84, 400)
         app.page.mouse.down()
         app.page.mouse.move(2000, 400)
         app.page.mouse.up()
         app.settle()
-        self.assertEqual(self.width(app), 580, "the tracks keep their room")
-        app.page.mouse.dblclick(580, 400)
+        self.assertEqual(self.width(app), 530, "the tracks keep their room")
+        app.page.mouse.dblclick(530, 400)
         app.settle()
         self.assertIsNone(app.state["playlists"]["width"])
-        self.assertAlmostEqual(self.width(app), 333, delta=1)
+        self.assertAlmostEqual(self.width(app), 250, delta=1)
+
+
+class LookTests(PageCase):
+    XML = library_xml(
+        [track(1, "One", Kind="FLAC File"), track(2, "Two", Rating=255), track(3, "Three")],
+        [("Tour/", [("Warm up", [1, 2, 3])]), ("Radio", [2])],
+    )
+
+    def test_no_control_is_drawn_by_the_system(self) -> None:
+        """WebKit gives buttons, choices and search boxes an old look of its own."""
+        _lists, app = self.show(self.XML)
+        app.click("text=Select all")
+        self.assert_own_look(app)
+        app.app.dialogs.open("chooser", "Which?", {"paths": ["/a.xml", "/b.xml"]})
+        app.settle()
+        self.assertEqual(app.page.locator("[type=radio]").count(), 2)
+        self.assert_own_look(app)
+
+    def assert_own_look(self, app: PageApp) -> None:
+        own = app.page.evaluate(
+            """() => [...document.querySelectorAll("button, select, input")].filter((el) => {
+                const s = getComputedStyle(el);
+                return s.borderTopStyle === "outset" || s.borderTopStyle === "inset"
+                    || (el.localName !== "button" && s.appearance !== "none");
+            }).map((el) => el.outerHTML.slice(0, 80))"""
+        )
+        self.assertEqual(own, [])
+
+    def test_boxes_are_in_one_line_and_tracks_equally_high(self) -> None:
+        for size in ((720, 560), (1120, 760), (1600, 1000)):
+            _lists, app = self.show(self.XML, size=size)
+            app.click("text=Select all")
+            boxes = app.page.locator(f"{TRACK_LIST} .box")
+            self.assertEqual(boxes.count(), 6)
+            self.assertEqual(len({b.bounding_box()["x"] for b in boxes.all()}), 1, size)
+            heights = {r.bounding_box()["height"] for r in app.page.locator(f"{TRACK_LIST} .track").all()}
+            self.assertEqual(heights, {36}, size)
+
+    def test_the_tracks_have_the_most_room(self) -> None:
+        _lists, app = self.show(self.XML, size=(1120, 760))
+        app.click("text=Select all")
+        self.assertGreaterEqual(app.page.locator(TRACK_LIST).bounding_box()["height"], 550)
+
+    def test_the_library_menu_by_keyboard(self) -> None:
+        _lists, app = self.show()
+        app.page.locator("#library").focus()
+        app.press("Enter")
+        self.assertEqual(self.focus(app).split("\n")[0], "Open another…")
+        for key, want in (("ArrowUp", "Reload"), ("ArrowDown", "Open another…"), ("End", "Reload"), ("Home", "Open another…")):
+            app.press(key)
+            self.assertEqual(self.focus(app).split("\n")[0], want, key)
+        app.press("Escape")
+        self.assertEqual(self.focus(app), "library")
+        app.press("Enter")
+        app.page.mouse.click(700, 400)
+        app.settle()
+        self.assertEqual(self.focus(app), "library", "closed by the mouse")
+        with unittest.mock.patch.object(app.app, "send") as send:
+            for key in ("Enter", "ArrowDown", "Enter"):
+                app.press(key)
+        send.assert_called_once_with("reloadLibrary", {})
+        self.assertEqual(self.focus(app), "library")
+
+    def test_the_hint_of_a_search_box_is_not_cut(self) -> None:
+        _lists, app = self.show(self.XML, size=(720, 560))
+        app.click("text=Select all")
+        for divider in (200, 900):
+            app.do("movePlaylistDivider", width=divider)
+            room, needed = app.page.locator("#tracks-search").evaluate(
+                """(box) => {
+                  const s = getComputedStyle(box), c = document.createElement("canvas").getContext("2d");
+                  c.font = `${s.fontSize} ${s.fontFamily}`;
+                  return [box.getBoundingClientRect().width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight),
+                          c.measureText(box.placeholder).width];
+                }"""
+            )
+            self.assertGreaterEqual(room, needed + 12, "an engine may keep room for the cross")
+
+    def test_a_menu_stays_in_a_small_window(self) -> None:
+        _lists, app = self.show(size=(720, 560))
+        for name in ("library", "folder"):
+            app.click(f"#{name}")
+            menu, button = (app.page.locator(s).bounding_box() for s in ("[role=menu]", f"#{name}"))
+            self.assertGreaterEqual(menu["y"], 0)
+            self.assertLessEqual(menu["y"] + menu["height"], 560)
+            self.assertTrue(
+                menu["y"] >= button["y"] + button["height"] or menu["y"] + menu["height"] <= button["y"],
+                "beside its button, not over it",
+            )
+            app.press("Escape")
+
+    def test_what_happens_to_a_file_is_told_in_one_line(self) -> None:
+        lists, app = self.show(self.XML, size=(1120, 760))
+        self.click(app, PLAYLISTS, "Warm up")
+        row = lists.track("Warm up", "One")
+        for size, want in (((1120, 760), "FLAC 24-bit · 96 kHz → 48 kHz"), ((720, 560), "FLAC 96 → 48 kHz")):
+            app.page.set_viewport_size({"width": size[0], "height": size[1]})
+            data = {**app.state["trackRows"][row], "format": "FLAC", "source": "24-bit · 96 kHz",
+                    "note": "48 kHz", "short": "96 → 48 kHz", "missing": False}
+            app.page.evaluate("([id, row]) => ui.receive({merge: {trackRows: {[id]: row}}})", [row, data])
+            app.settle()
+            cell = self.row(app, TRACK_LIST, "One").locator(".cell-source")
+            self.assertEqual(" ".join(cell.inner_text().split()), want)
+            self.assertLessEqual(*cell.locator(".clip").evaluate("(e) => [e.scrollWidth, e.clientWidth]"))
+
+
+class TitleBarTests(PageCase):
+    def test_empty_places_at_the_top_move_the_window(self) -> None:
+        with unittest.mock.patch("sys.platform", "darwin"):
+            _lists, app = self.show()
+        app.page.mouse.click(120, 10)
+        app.page.mouse.dblclick(120, 10)
+        app.settle()
+        self.assertEqual(app.host.title_bar_uses[:2], [False, False])
+        self.assertTrue(app.host.title_bar_uses[-1])
+        app.host.title_bar_uses.clear()
+        app.click("#tracks-search")
+        app.page.mouse.click(120, 300)
+        app.settle()
+        self.assertEqual(app.host.title_bar_uses, [])
+
+    def test_other_systems_have_a_title_bar_of_their_own(self) -> None:
+        with unittest.mock.patch("sys.platform", "linux"):
+            _lists, app = self.show()
+        app.page.mouse.click(120, 10)
+        app.settle()
+        self.assertEqual(app.host.title_bar_uses, [])
 
 
 class LargeLibraryTests(PageCase):

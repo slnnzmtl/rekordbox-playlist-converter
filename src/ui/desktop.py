@@ -36,9 +36,12 @@ def combined(first: Patch, second: Patch) -> Patch:
 class DesktopHost:
     """Does what the window logic asks for (see host.py)."""
 
-    def __init__(self, on_item: Callable[[Item], object]) -> None:
+    def __init__(
+        self, on_item: Callable[[Item], object], on_files: Callable[[], object]
+    ) -> None:
         self.window: Any = None  # pywebview's
         self._on_item = on_item
+        self._on_files = on_files  # files may have come or gone
         self._menu_bar: Any = None
         self._menus: tuple[Menu, ...] = ()
         self._choosing = False  # a file dialog of macOS is open
@@ -127,6 +130,12 @@ class DesktopHost:
     def set_title(self, title: str) -> None:
         self.window.set_title(title)
 
+    def title_bar(self, double: bool) -> None:
+        from ui import mac
+
+        act = mac.double_click_title if double else mac.drag
+        self._main(lambda: act(self.window.native))
+
     def set_menu(self, menus: tuple[Menu, ...]) -> None:
         def show() -> None:
             from ui import mac
@@ -163,8 +172,10 @@ class DesktopHost:
         from ui import mac
 
         self._remember = remember
+        mac.join_title_bar(self.window.native)
         mac.set_frame(self.window.native, restored(saved, mac.screens()))
         mac.match_ground(self.window.native)
+        mac.watch_files(self._on_files)
 
     def remember_frame(self) -> None:
         from ui import mac
@@ -208,7 +219,7 @@ def run(check: Callable[[Controller, DesktopHost], object] | None = None) -> Non
             "Something went wrong", f"{type(exc).__name__}: {exc}"
         )
 
-    host = DesktopHost(on_item)
+    host = DesktopHost(on_item, lambda: controller.send("lookAgain"))
     loop = Loop(on_error=on_error)
     controller = Controller(host, loop)
     window: Any = webview.create_window(

@@ -8,15 +8,21 @@ macOS 12 or later.
 
 **New window**
 
-- Three steps in one window: open the library, choose playlists, convert. It
-  follows the Mac's light or dark setting.
+- Playlists in a sidebar over the full height, tracks beside it, and format,
+  quality, folder and **Convert** in one line below. It follows the Mac's light
+  or dark setting.
+- The library's name and the folder's name are menus: open another, reload,
+  change the folder, show it in Finder, copy the path of the import file.
 - Tick boxes for playlists and tracks. Clicking a playlist's name ticks it, a
   folder ticks everything in it, Shift-click ticks a range, and **Only this
   playlist** is in the right-click menu.
 - Ticks stay while you search. Ticked tracks that a search hides are now
   converted too, and the window says how many are hidden.
-- A track's format and quality are in one column, with a note when it will be
-  reduced to your limit.
+- A track's format and quality are in one column, with an arrow when it will be
+  reduced to your limit (“96 kHz → 48 kHz”). Files that were not found are
+  counted beside the heading.
+- Files on a drive that you connect or remove while the app is open are looked
+  for again by themselves. Before, they stayed “File not found” until a reload.
 - Everything works from the keyboard: arrows, Space, Command-A, Command-O
   (open), Command-R (reload), Command-F (search playlists, then tracks).
 - File menu with Open…, Open Recent and Reload.
@@ -32,7 +38,7 @@ macOS 12 or later.
 - The preview starts with a plain summary, lists problems first, and filters
   by what will happen. Files changed outside the app ask for **Keep my file**
   or **Overwrite** in the list itself, and nothing is preselected.
-- Convert is greyed out while it cannot run, with the reason under it.
+- Convert is greyed out while it cannot run, with the reason above it.
 - The report says what to do about each track with a problem, then shows the
   steps for Rekordbox with a **Copy path** button.
 

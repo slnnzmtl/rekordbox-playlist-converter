@@ -7,7 +7,7 @@ from collections.abc import Callable, Collection, Iterable
 from typing import Any
 
 from ui.catalog import Catalog, Node, Track
-from ui.listing import Listing
+from ui.listing import Listing, Summary
 from ui.messages import Tick
 from ui.ticks import Ticks
 
@@ -97,5 +97,5 @@ class Picking(Listing):
             self.ticks.set_tracks(node, rows.intersection(self.ticks.keys(node)), False)
         self._changed(only_tracks=True)
 
-    def _summary(self) -> str:
-        return ""  # the screen says it in its own words
+    def _summary(self) -> Summary:
+        return {"summary": "", "hidden": "", "missing": 0}  # the screen says it in its own words

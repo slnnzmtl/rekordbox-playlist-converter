@@ -237,6 +237,7 @@ class Settings(Part):
             "outputError": self.error,
             "importFile": tidy(self.import_file),
             "canReveal": self._folder_exists,
+            "hasConverted": self._can_manage,
             "canManage": self._can_manage
             and not (self.checking or self._fixed or self.app.startup.waits_for_folder),
             "button": button,

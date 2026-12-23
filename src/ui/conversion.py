@@ -108,7 +108,7 @@ class Conversion(Part):
     def start_convert(self) -> None:
         app = self.app
         chosen = app.settings.chosen()
-        # The button is off with the reason under it; this is for a late click.
+        # The button is off with the reason above it; this is for a late click.
         if app.locked or app.manage.active or app.dialogs.any_open or not isinstance(chosen, Selection):
             return
         library, settings = app.library, app.settings
@@ -126,6 +126,7 @@ class Conversion(Part):
         )
         self._run = run
         self._statuses = {}
+        library.look_again()  # the preview does, and the lists should agree
         self._changed()
         app.work(
             lambda: _prepare(run.order, run.progress, run.feed, run.stop),
@@ -276,6 +277,7 @@ class Conversion(Part):
             self._statuses = {}
         if run.stage == "writing":
             self.app.settings.recheck()
+        self.app.library.look_again()
         self._changed()
         if run.then is not None:
             run.then()

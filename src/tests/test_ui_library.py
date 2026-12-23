@@ -19,10 +19,11 @@ from pathlib import Path
 from test_preview_bit_depth import _flac_with_bit_depth
 from test_ui_ticking import TickingCase
 from ui_app import App
+from ui_convert import until
 from ui_lists import LIBRARY, MUSIC, TRACKS, Lists, library_xml, track
 
 from gui_prefs import UiState, default_config_path, load_ui_state, save_preferences, save_ui_state
-from ui.catalog import catalog_of, look_at, read_catalog
+from ui.catalog import FileFacts, Song, catalog_of, look_at, note_text, read_catalog
 from ui.listing import Listing
 
 
@@ -350,7 +351,7 @@ class TrackListTests(TickingCase):
         lists = self.lists()
         lists.tick("Warm up")
         rows = [lists.state["trackRows"][id] for id in lists.state["groups"][lists.group("Warm up")]["rows"]]
-        self.assertEqual([r["source"] for r in rows], ["FLAC · 44.1 kHz", "AIFF · 48 kHz", "—"])
+        self.assertEqual([(r["format"], r["source"]) for r in rows], [("FLAC", "44.1 kHz"), ("AIFF", "48 kHz"), ("", "")])
         self.assertEqual([r["rating"] for r in rows], [5, 2, 0])
         self.assertEqual(rows[1]["path"], str(MUSIC / "b side.aiff"))
 
@@ -370,6 +371,29 @@ class TrackListTests(TickingCase):
             [(r["missing"], r["note"]) for r in rows],
             [(False, ""), (True, "File not found"), (True, "No file is known"), (True, "Not in the collection")],
         )
+        self.assertEqual(lists.state["tracks"]["missing"], 1, "only files that were looked for")
+        lists.tick_track("A", "Gone")
+        self.assertEqual(lists.state["tracks"]["missing"], 0, "what is not ticked is no trouble")
+
+    def test_a_missing_file_of_two_tracks_counts_once(self) -> None:
+        gone = MUSIC / "Gone.flac"
+        tracks = [track(1, "One", path=gone), track(2, "Two", path=gone), track(3, "Other")]
+        lists = self.lists(library_xml(tracks, [("A", [1, 2, 3])]))
+        lists.tick("A")
+        self.assertEqual(lists.state["tracks"]["missing"], 2)
+
+    def test_a_missing_file_in_two_playlists_counts_once(self) -> None:
+        lists = self.lists(library_xml([track(1, "Gone")], [("A", [1]), ("B", [1, 1])]))
+        lists.tick("A", "B")
+        self.assertEqual(lists.state["tracks"]["missing"], 1)
+
+    def test_a_gap_in_the_numbers_is_explained(self) -> None:
+        mp3 = track(2, "Loud", Kind="MP3 File", path=MUSIC / "loud.mp3")
+        lists = self.lists(library_xml([track(1, "Ember"), mp3, track(3, "Drift")], [("A", [1, 2, 3])]))
+        lists.tick("A")
+        self.assertEqual(lists.tracks(), ["x A, 2 tracks, 1 not convertible", "  x 1 Ember", "  x 3 Drift"])
+        lists.app.do("searchTracks", query="ember")
+        self.assertEqual(lists.tracks()[0], "x A, 1 of 2 tracks")
 
 
 class SortTests(TickingCase):
@@ -471,12 +495,12 @@ class FileTests(TickingCase):
         lists.app.app.send("tickPlaylist", {"id": lists.playlist("Crate")})
         with unittest.mock.patch.object(lists.app.app, "work") as work:
             lists.app.step()
-        self.assertEqual(self.sources(lists), ["FLAC · 44.1 kHz", "FLAC · 96 kHz"])
+        self.assertEqual(self.sources(lists), ["44.1 kHz", "96 kHz"])
         self.assertTrue(lists.state["tracks"]["scanning"])
         job, done = work.call_args.args
         lists.app.app.work(job, done)
         lists.app.settle()
-        self.assertEqual(self.sources(lists), ["FLAC · 16-bit · 96 kHz", "FLAC · 24-bit · 44.1 kHz"])
+        self.assertEqual(self.sources(lists), ["16-bit · 96 kHz", "24-bit · 44.1 kHz"])
         self.assertFalse(lists.state["tracks"]["scanning"])
 
     def test_a_file_is_read_once_for_all_playlists_until_a_reload(self) -> None:
@@ -486,9 +510,9 @@ class FileTests(TickingCase):
         with unittest.mock.patch.object(lists.app.app, "work") as work:
             lists.tick("Again")
         work.assert_not_called()
-        self.assertEqual(self.sources(lists)[2], "FLAC · 24-bit · 96 kHz")
+        self.assertEqual(self.sources(lists)[2], "24-bit · 96 kHz")
         lists.app.do("reloadLibrary")
-        self.assertEqual(self.sources(lists)[2], "FLAC · 16-bit · 96 kHz")
+        self.assertEqual(self.sources(lists)[2], "16-bit · 96 kHz")
 
     def test_reading_stops_when_the_library_is_left(self) -> None:
         lists = self.two_files()
@@ -505,11 +529,15 @@ class FileTests(TickingCase):
     def test_notes_follow_the_format_limits(self) -> None:
         lists = self.two_files()
         lists.tick("Crate")
-        note = lambda: lists.state["trackRows"][lists.track("Crate", "Deep")]["note"]  # noqa: E731
-        self.assertEqual(note(), "Will be reduced to 24-bit · 48 kHz")
+
+        def note() -> tuple[str, str]:
+            row = lists.state["trackRows"][lists.track("Crate", "Deep")]
+            return row["note"], row["short"]
+
+        self.assertEqual(note(), ("48 kHz", "96 → 48 kHz"))
         settings, library = lists.app.app.settings, lists.app.app.library
         for bits, rate, want in (
-            (16, 48000, "Will be reduced to 16-bit · 48 kHz"), (16, 44100, "Will be reduced to 16-bit · 44.1 kHz"),
+            (16, 48000, ("16-bit · 48 kHz", "→ 16-bit · 48 kHz")), (16, 44100, ("16-bit · 44.1 kHz", "→ 16-bit · 44.1 kHz")),
         ):
             settings.max_bit_depth, settings.max_sample_rate = bits, rate
             library.limits_changed()
@@ -517,12 +545,170 @@ class FileTests(TickingCase):
             self.assertEqual(note(), want)
             self.assertEqual(lists.state["trackRows"][lists.track("Crate", "Shallow")]["note"], "")
 
+    def test_a_note_says_only_what_changes(self) -> None:
+        song = Song("Deep", "FLAC", 44100, 0, Path("/m/a.flac"), True)
+        self.assertEqual(note_text(song, FileFacts(24, False), (16, 48000)), ("16-bit", "24 → 16-bit"))
+        self.assertEqual(note_text(song, None, (16, 48000)), ("", ""), "the bit depth is not known yet")
+
     def test_a_file_we_may_not_look_at_is_not_called_missing(self) -> None:
         with unittest.mock.patch.object(Path, "is_file", side_effect=PermissionError):
             self.assertEqual(look_at(Path("/private/a.flac")), (None, False))
 
 
+class LookAgainTests(TickingCase):
+    """A drive is connected or removed while the window is open."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.drive = Path(folder.name)
+
+    def file(self, n: int) -> Path:
+        return self.drive / f"{n}.flac"
+
+    def crate(self, count: int = 3) -> Lists:
+        tracks = [track(n, f"Song {n}", path=self.file(n)) for n in range(1, count + 1)]
+        lists = self.lists(library_xml(tracks, [("A", range(1, count + 1)), ("B", [1])]))
+        lists.tick("A")
+        return lists
+
+    def missing(self, lists: Lists) -> list[str]:
+        rows = lists.state["trackRows"].values()
+        self.assertEqual(lists.state["tracks"]["missing"], sum(r["note"] == "File not found" for r in rows))
+        return [r["title"] for r in rows if r["missing"]]
+
+    def test_files_that_come_and_go_are_noticed(self) -> None:
+        lists = self.crate()
+        self.assertEqual(len(self.missing(lists)), 3)
+        for n in (1, 2, 3):
+            self.file(n).touch()
+        lists.app.do("lookAgain")
+        self.assertEqual(self.missing(lists), [])
+        self.file(2).unlink()
+        lists.app.do("lookAgain")
+        self.assertEqual(self.missing(lists), ["Song 2"])
+
+    def test_only_what_changed_is_read_and_sent(self) -> None:
+        self.file(1).write_bytes(_flac_with_bit_depth(24))
+        lists = self.crate()
+        self.file(2).touch()
+        app = lists.app
+        with unittest.mock.patch("ui.listing.look_at", wraps=look_at) as look:
+            app.app.send("lookAgain")
+            patches = []
+            with unittest.mock.patch("ui.listing.PORTION_SECONDS", 0):  # a round for each file
+                while app.loop.run_pending() or app.app.jobs:
+                    patches += app.host.patches
+                    app.host.patches.clear()
+        self.assertEqual([c.args[0] for c in look.call_args_list], [self.file(2), self.file(3)])
+        rows = [row for patch in patches for row in patch.get("merge", {}).get("trackRows", {})]
+        self.assertEqual(rows, [lists.track("A", "Song 2")])
+        self.assertFalse(any(patch.get("set", {}).get("tracks", {}).get("scanning") for patch in patches))
+
+    def test_a_playlist_ticked_later_is_looked_at_again_too(self) -> None:
+        lists = self.crate()
+        lists.app.do("clearPlaylists")
+        self.file(1).touch()
+        lists.app.do("lookAgain")
+        lists.tick("A")
+        self.assertEqual(self.missing(lists), ["Song 2", "Song 3"])
+
+    def test_a_drive_that_comes_while_looking_is_not_missed(self) -> None:
+        self.while_looking("lookAgain")
+
+    def test_nor_while_looking_for_the_first_time(self) -> None:
+        self.while_looking("reloadLibrary")
+
+    def while_looking(self, action: str) -> None:
+        """The drive comes when *action* has found all files missing."""
+        lists = self.crate()
+        app, looked = lists.app, threading.Event()
+
+        def slowly(path: Path) -> FileFacts:
+            facts = look_at(path)
+            if path == self.file(3):
+                looked.set()
+                go.wait(20)
+            return facts
+
+        go = threading.Event()
+        self.addCleanup(go.set)
+        with unittest.mock.patch("ui.listing.look_at", slowly):
+            app.app.send(action)
+            until(app, looked.is_set)
+            for n in (1, 2, 3):
+                self.file(n).touch()
+            app.app.send("lookAgain")
+            app.step()
+            self.assertEqual(app.app.jobs, 1, "one round at a time")
+            go.set()
+            app.settle()
+        self.assertEqual(self.missing(lists), [])
+
+    def test_a_late_answer_from_before_the_library_was_shown_anew_is_dropped(self) -> None:
+        """As after a save that failed: the same library, but files are back."""
+        lists = self.crate()
+        app, listing = lists.app, lists.app.app.library.listing
+        looked, go = threading.Event(), threading.Event()
+        self.addCleanup(go.set)
+
+        def slowly(path: Path) -> FileFacts:
+            facts = look_at(path)
+            if path == self.file(3) and facts.missing:
+                looked.set()
+                go.wait(20)
+            return facts
+
+        with unittest.mock.patch("ui.listing.look_at", slowly):
+            app.app.send("lookAgain")
+            until(app, looked.is_set)
+            for n in (1, 2, 3):
+                self.file(n).touch()
+            listing.set_catalog(listing.catalog)
+            until(app, lambda: app.app.jobs == 1)  # the new round is over
+            go.set()
+            app.settle()
+        self.assertEqual(self.missing(lists), [])
+
+    def test_ticks_and_the_search_stay(self) -> None:
+        lists = self.crate()
+        lists.tick_track("A", "Song 2")
+        lists.app.do("searchTracks", query="song 1")
+        before = lists.ticked(), lists.tracks()
+        self.file(1).touch()
+        lists.app.do("lookAgain")
+        self.assertEqual((lists.ticked(), lists.tracks()), before)
+        self.assertEqual(lists.state["tracks"]["missing"], 1)
+
+    def test_without_a_library_nothing_happens(self) -> None:
+        app = self.crate().app
+        app.app.library.listing.reset()
+        app.do("lookAgain")
+        self.assertEqual(app.state["trackRows"], {})
+
+
 class SharedListsTests(TickingCase):
+    def test_the_listing_on_screen_is_looked_at_again_and_so_is_the_other(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            mine, other_file = Path(folder, "1.flac"), Path(folder, "2.flac")
+            lists = self.lists(library_xml([track(1, "Mine", path=mine)], [("A", [1])]))
+            lists.tick("A")
+            library = lists.app.app.library
+            other = Listing(lists.app.app)
+            other.set_catalog(catalog_of(ET.fromstring(library_xml([track(2, "Other", path=other_file)], [("B", [2])]))))
+            library.show(other)
+            lists.app.settle()
+            lists.tick("B")
+            self.assertEqual(lists.state["tracks"]["missing"], 1)
+            mine.touch()
+            other_file.touch()
+            lists.app.do("lookAgain")
+            self.assertEqual(lists.state["tracks"]["missing"], 0)
+            library.show(None)
+            lists.app.settle()
+            self.assertEqual(lists.state["tracks"]["missing"], 0)
+
     def test_another_listing_can_take_the_screen_and_give_it_back(self) -> None:
         lists = self.lists()
         lists.tick("Radio")

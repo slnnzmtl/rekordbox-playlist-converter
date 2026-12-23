@@ -74,6 +74,7 @@ class Node:
     name: str  # as shown
     folders: tuple[str, ...]  # ids of the folders around it, outermost first
     tracks: tuple[Track, ...] = ()
+    skipped: int = 0  # lines that are not in *tracks*, as nothing converts them
     virtual: bool = False  # "Unknown": tracks that are in no playlist
     # Name in the XML when another playlist of the folder has the same one.
     # The converter cannot tell the two apart.
@@ -132,9 +133,14 @@ def catalog_of(root: ET.Element) -> Catalog:
     songs: dict[int, Song] = {}
     by_id, by_location = collection_indexes(root)
 
-    def tracks_of(node: ET.Element, node_id: str) -> Iterable[Track]:
+    def tracks_of(node: ET.Element, node_id: str) -> tuple[tuple[Track, ...], int]:
+        entries = node.findall("TRACK")
+        found = tuple(listed(node, entries, node_id))
+        return found, len(entries) - len(found)
+
+    def listed(node: ET.Element, entries: list[ET.Element], node_id: str) -> Iterable[Track]:
         by_key = by_location if node.get("KeyType", "0") == "1" else by_id
-        for n, entry in enumerate(node.findall("TRACK"), start=1):
+        for n, entry in enumerate(entries, start=1):
             key = entry.get("Key") or ""
             if not key:
                 continue  # nothing to convert, and nothing to call it by
@@ -182,7 +188,7 @@ def catalog_of(root: ET.Element) -> Catalog:
         else:
             nodes.append(Node(
                 node_id, kind, (folder, shown), shown, folders,
-                tuple(tracks_of(node, node_id)), virtual,
+                *tracks_of(node, node_id), virtual,
                 ambiguous.get((kind, folder, shown), ""),
             ))
     return Catalog(root, nodes)
@@ -234,34 +240,47 @@ def look_at(path: Path) -> FileFacts:
         return FileFacts(None, False)
 
 
+def look_again_at(path: Path, known: FileFacts) -> FileFacts:
+    """The same for a file that was there before, without reading it again."""
+    try:
+        return known if path.is_file() else FileFacts(None, True)
+    except OSError:
+        return known
+
+
 def rate_text(rate: int) -> str:
     return f"{rate / 1000:g} kHz"
 
 
 def source_text(song: Song | None, facts: FileFacts | None) -> str:
-    """"FLAC · 24-bit · 48 kHz", with what is known of it."""
+    """"24-bit · 48 kHz", with what is known of it."""
     if song is None:
-        return "—"
+        return ""
     bits = facts.bits if facts else None
-    known = (song.format, f"{bits}-bit" if bits else "", rate_text(song.rate) if song.rate else "")
-    return " · ".join(part for part in known if part) or "—"
+    known = (f"{bits}-bit" if bits else "", rate_text(song.rate) if song.rate else "")
+    return " · ".join(part for part in known if part)
 
 
-def note_text(song: Song | None, facts: FileFacts | None, limits: Limits) -> str:
-    """What is special about converting the track."""
+def note_text(song: Song | None, facts: FileFacts | None, limits: Limits) -> tuple[str, str]:
+    """What is special about converting the track: ("48 kHz", "96 → 48 kHz")
+    when that is all the limits change, or what is wrong and ""."""
     if song is None:
-        return "Not in the collection"
+        return "Not in the collection", ""
     if song.path is None:
-        return "No file is known"
+        return "No file is known", ""
     if facts and facts.missing:
-        return "File not found"
+        return "File not found", ""
     bits, rate = facts.bits if facts and facts.bits else 0, song.rate
     if bits <= limits[0] and rate <= limits[1]:
-        return ""
+        return "", ""
     new_bits, new_rate = target_from_stream(
         {"bits_per_raw_sample": str(bits), "sample_rate": str(rate)},
         max_bit_depth=limits[0], max_sample_rate=limits[1],
     )
-    parts = [f"{new_bits}-bit"] if bits else []
-    parts += [rate_text(new_rate)] if rate else []
-    return "Will be reduced to " + " · ".join(parts)
+    fewer, slower = bits > new_bits, rate > new_rate
+    if fewer and slower:
+        both = f"{new_bits}-bit · {rate_text(new_rate)}"
+        return both, f"→ {both}"
+    if fewer:
+        return f"{new_bits}-bit", f"{bits} → {new_bits}-bit"
+    return rate_text(new_rate), f"{rate_text(rate).removesuffix(' kHz')} → {rate_text(new_rate)}"

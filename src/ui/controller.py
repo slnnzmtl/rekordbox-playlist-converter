@@ -140,6 +140,10 @@ class Controller(Part):
             for part in self.parts:
                 part.start()
 
+    @action("titleBar")
+    def title_bar(self, double: bool) -> None:
+        self.host.title_bar(double)
+
     # --- what belongs to the app as a whole ------------------------------------
 
     def sections(self) -> dict[str, Callable[[], Any]]:

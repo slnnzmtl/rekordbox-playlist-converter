@@ -6,6 +6,7 @@
 ``app`` is a PageApp (src/tests/ui_app.py), started, with the demo library's file
 as ``app.demo`` but not opened. ``shot("name")`` saves OUT_DIR/name-dark.png and,
 in the second run, name-light.png. Set the size with app.page.set_viewport_size.
+RB_BROWSER=webkit draws with the engine that macOS uses.
 Home folder and preferences are temporary, and nothing reaches the network.
 Use the checkout's .venv/bin/python.
 """
@@ -41,11 +42,11 @@ def main() -> int:
 def draw(module, out: Path, scheme: str) -> int:
     from isolated_home import HOME
     from playwright.sync_api import sync_playwright
-    from ui_app import PageApp
+    from ui_app import BROWSER, PageApp
     from ui_demo import demo_library
 
     with sync_playwright() as browsers:
-        browser = browsers.chromium.launch()
+        browser = getattr(browsers, BROWSER).launch()
         page = browser.new_page(
             viewport={"width": 1280, "height": 860}, color_scheme=scheme, device_scale_factor=2
         )

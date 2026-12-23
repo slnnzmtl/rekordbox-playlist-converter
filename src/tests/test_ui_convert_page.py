@@ -81,7 +81,8 @@ class BarTests(ConvertPageCase):
         )
         self.assertEqual(self.button("AIFF").get_attribute("aria-pressed"), "true")
         self.assertEqual(self.button("WAV").get_attribute("aria-pressed"), "false")
-        self.assertIn("Files above this limit are reduced.", self.app.text("#bottom"))
+        for name in ("Maximum bit depth", "Maximum sample rate"):
+            self.assertIn("Files above this limit are reduced.", page.get_by_label(name).get_attribute("title"))
 
     def test_a_reason_comes_with_its_way_out(self) -> None:
         asked = []
@@ -91,6 +92,46 @@ class BarTests(ConvertPageCase):
         self.assertTrue(self.button("Convert").is_disabled())
         self.app.click("#bottom button:text-is('Reload')")
         self.assertEqual(asked, ["reload"])
+
+    def test_the_quality_can_be_read_at_any_width(self) -> None:
+        page = self.app.page
+        wide = page.get_by_label("Maximum bit depth").bounding_box()["width"]
+        page.evaluate("ui.receive({merge: {convert: {button: 'Convert 12,345 tracks'}}})")
+        for window, divider in ((720, 200), (720, 900), (1000, 450), (1000, 900), (1120, 900)):
+            page.set_viewport_size({"width": window, "height": 560})
+            self.app.do("movePlaylistDivider", width=divider)
+            page.evaluate("ui.receive({merge: {convert: {button: 'Convert 12,345 tracks'}}})")
+            with self.subTest(window=window, divider=divider):
+                self.assertEqual(page.get_by_label("Maximum bit depth").bounding_box()["width"], wide)
+                self.assert_fits("#bottom")
+
+    def test_a_bad_folder_is_told_whatever_else_is_wrong(self) -> None:
+        asked = []
+        self.app.app._actions["changeOutput"] = lambda: asked.append("change")
+        bad = self.folder / "afile"
+        bad.write_text("x")
+        self.app.app.settings.set_output_dir(bad)
+        self.app.settle()
+        for what in ("nothing ticked", "library failed"):
+            if what == "library failed":
+                self.app.app.library.error = "bad"
+            tick(self.app, {})
+            self.app.settle()
+            with self.subTest(what):
+                self.assertIn("is not a directory", self.app.text("#bottom"))
+                self.press_button("Change…")
+        self.assertEqual(asked, ["change", "change"])
+        self.app.page.set_viewport_size({"width": 720, "height": 560})
+        self.assert_fits("#bottom")
+
+    def test_the_converted_library_can_be_managed_without_the_other(self) -> None:
+        self.convert()
+        self.app.answer("done")
+        self.xml.write_text("<broken")
+        self.app.do("reloadLibrary")
+        self.assertIn("This library did not load", self.app.text("#middle"))
+        self.press_button("Manage converted library…")
+        self.assertTrue(self.app.app.manage.active)
 
     def test_loading_locks_the_choices(self) -> None:
         self.app.app.library.loading = True
@@ -109,8 +150,9 @@ class BarTests(ConvertPageCase):
     def test_links(self) -> None:
         self.app.app.settings.set_output_dir(self.music)
         self.app.settle()
-        self.press_button("Copy path")
-        self.press_button("Show in Finder")
+        for item in ("Copy path of the import file", "Show in Finder"):
+            self.app.click("#folder")
+            self.app.click(f"[role=menuitem]:has-text('{item}')")
         self.assertEqual(self.host.copied, [str(self.music / "rekordbox-import.xml")])
         self.assertEqual(len(self.host.revealed), 1)
 
@@ -125,6 +167,7 @@ class BarTests(ConvertPageCase):
         self.app.answer("done")
         self.assertTrue(self.button("Manage converted library…").is_visible())
         self.assert_fits("#bottom")
+        self.assert_fits("#left-pane")
 
 
 class RunTests(ConvertPageCase):

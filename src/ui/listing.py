@@ -9,9 +9,9 @@ Library.show() decides which of them is on screen.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, TypedDict
 
 from ui.catalog import (
     MISSING_TITLE,
@@ -21,6 +21,7 @@ from ui.catalog import (
     Node,
     Pair,
     Track,
+    look_again_at,
     look_at,
     note_text,
     source_text,
@@ -36,6 +37,12 @@ SORTS = ("track", "source", "rating")
 # Files are looked at in portions of this many seconds. After each the rows that
 # need it change, and the worker can stop when the user has moved on.
 PORTION_SECONDS = 0.15
+
+
+class Summary(TypedDict):  # of the section "tracks"
+    summary: str
+    hidden: str
+    missing: int
 
 
 class Group(NamedTuple):
@@ -85,6 +92,9 @@ class Listing:
     def _forget_library(self) -> None:
         self._facts: dict[Path, FileFacts] = {}
         self._looking = False
+        self._scanning = False  # looking at files for the first time
+        # Files to look at once more; a new set for each look_again().
+        self._outdated: set[Path] = set()
         self._drawn: set[Node] = set()  # playlists whose rows exist
         self._rows: dict[str, TrackRow] = {}
         self._rows_of_file: dict[Path, list[tuple[Node, Track]]] = {}
@@ -371,41 +381,61 @@ class Listing:
             path = song.path if song else None
             facts = self._facts.get(path) if path else None
             first = node.ids[track.key]
+            note, short = note_text(song, facts, self._limits)
             self._rows[track.id] = {
                 "n": track.n,
                 "title": song.title if song else MISSING_TITLE,
+                "format": song.format if song else "",
                 "source": source_text(song, facts),
-                "note": note_text(song, facts, self._limits),
+                "note": note,
+                "short": short,
                 "rating": song.rating if song else 0,
                 "path": str(path) if path else "",
                 "missing": path is None or (facts is not None and facts.missing),
                 "twin": "" if first == track.id else first,
             }
 
+    def look_again(self) -> None:
+        """Files may have come or gone, as with a drive. What was known stays on
+        screen until something else is found."""
+        self._outdated = set(self._rows_of_file)
+        self._look_at_files()
+
     def _look_at_files(self) -> None:
-        """Look at the files of ticked playlists that were not looked at yet."""
-        catalog = self.catalog
-        if self._looking or catalog is None:
+        """Look at the files of ticked playlists: at new ones, then once more at
+        those that may have changed."""
+        if self._looking or self.catalog is None:
             return
-        todo = dict.fromkeys(
-            t.song.path for node in self._chosen() for t in node.tracks
-            if t.song and t.song.path and t.song.path not in self._facts
-        )
+        # A new dict whenever the library is shown anew, even the same one.
+        known_now = self._facts
+        outdated = self._outdated
+        paths = {
+            t.song.path: self._facts.get(t.song.path)
+            for node in self._chosen() for t in node.tracks if t.song and t.song.path
+        }
+        new = {path: known for path, known in paths.items() if known is None}
+        todo = new | {path: known for path, known in paths.items() if path in outdated}
+        self._scanning = bool(new)
         if not todo:
             return
         self._looking = True
 
         def done(found: dict[Path, FileFacts]) -> None:
-            if catalog is not self.catalog:
-                return  # read again meanwhile, and that started its own
+            if known_now is not self._facts:
+                return  # shown anew meanwhile, and that started its own
             self._looking = False
+            # Not self._outdated: what was asked for meanwhile is still to do.
+            outdated.difference_update(found)
+            changed = [path for path, facts in found.items() if facts != self._facts.get(path)]
             self._facts.update(found)
-            for path in found:
+            for path in changed:
                 self._draw_rows(self._rows_of_file[path])
-            if self.sort == "source":
+            if changed and self.sort == "source":
                 self._groups = None
             self._look_at_files()
-            self.app.touch("tracks", "groups", "trackRows")
+            self.app.touch("tracks")
+            if changed:
+                self.app.touch("groups", "trackRows")
 
         self.app.work(lambda: _look_at_some(todo), done)
 
@@ -471,8 +501,8 @@ class Listing:
             "sort": self.sort,
             "reverse": self.reverse,
             "hint": self._tracks_hint(),
-            "summary": self._summary(),
-            "scanning": self._looking,
+            **self._summary(),
+            "scanning": self._scanning,
         }
 
     def _tracks_hint(self) -> str:
@@ -487,32 +517,45 @@ class Listing:
             return f"No tracks match “{self.track_query}”."
         return self.no_tracks
 
-    def _summary(self) -> str:
+    def _summary(self) -> Summary:
         """Counts what Convert would take: each track once, without "Unknown"."""
         if not self._chosen():
-            return ""
+            return {"summary": "", "hidden": "", "missing": 0}
         keys: set[str] = set()
+        gone: set[str] = set()
         rows = 0
         for node in self._chosen():
-            if not node.virtual:
-                keys.update(self.ticks.keys(node))
-                rows += len(self.ticks.keys(node))
+            if node.virtual:
+                continue
+            ticked = self.ticks.keys(node)
+            rows += len(ticked)
+            for key in set(ticked) - keys:
+                row = self._rows[node.ids[key]]
+                if row["missing"] and row["path"]:  # else there is no file to look for
+                    gone.add(row["path"])
+            keys.update(ticked)
         if not keys:
-            return "No tracks selected"
+            return {"summary": "No tracks selected", "hidden": "", "missing": 0}
+        hidden = 0
         if self.track_query:
             shown = {t.key for g in self._shown_groups() if not g.node.virtual for t in g.tracks}
-            if hidden := len(keys - shown):
-                return f"{len(keys):,} selected, {hidden:,} of them hidden by the search"
+            hidden = len(keys - shown)
         # More rows are ticked than files are made when playlists share tracks.
         tracks = " different tracks" if rows > len(keys) else ""
-        return f"{len(keys):,}{tracks} selected. Untick any track you want to leave out."
+        return {
+            "summary": f"{len(keys):,}{tracks} selected",
+            "hidden": f"{hidden:,} hidden by the search" if hidden else "",
+            "missing": len(gone),
+        }
 
     def _groups_section(self) -> dict[str, TrackGroup]:
         return {
             node.id: {
                 "name": node.name,
                 "count": (
-                    count(len(tracks), "track") if len(tracks) == len(node.tracks)
+                    count(len(tracks), "track")
+                    + (f", {node.skipped:,} not convertible" if node.skipped else "")
+                    if len(tracks) == len(node.tracks)
                     else f"{len(tracks):,} of {count(len(node.tracks), 'track')}"
                 ),
                 "open": node.pair not in self._closed_groups,
@@ -546,11 +589,11 @@ def _rating(track: Track) -> int:
     return track.song.rating if track.song else 0
 
 
-def _look_at_some(paths: Iterable[Path]) -> dict[Path, FileFacts]:
+def _look_at_some(paths: Mapping[Path, FileFacts | None]) -> dict[Path, FileFacts]:
     found: dict[Path, FileFacts] = {}
     end = time.monotonic() + PORTION_SECONDS
-    for path in paths:
-        found[path] = look_at(path)
+    for path, known in paths.items():
+        found[path] = look_at(path) if known is None or known.bits is None else look_again_at(path, known)
         if time.monotonic() > end:
             break
     return found

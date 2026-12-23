@@ -137,12 +137,11 @@ class PageTests(PageTestCase):
 
     def test_buttons_look_the_same_in_a_dialog(self) -> None:
         app = self.open().start()
-        look = "(el) => { const s = getComputedStyle(el); return [s.borderTopWidth, s.borderTopStyle, s.borderTopColor]; }"
+        look = "(el) => { const s = getComputedStyle(el); return [s.backgroundColor, s.borderTopWidth, s.color]; }"
         app.page.evaluate("ui.draw(document.getElementById('middle'), ui.parts.button('Outside'))")
         outside = app.page.locator("#middle .button").evaluate(look)
         app.app.dialogs.question("Remove?", "It goes.", yes="Remove", no="Keep", on_yes=lambda: None)
         app.settle()
-        self.assertEqual(outside[:2], ["1px", "solid"])
         self.assertEqual(app.page.get_by_role("button", name="Keep").evaluate(look), outside)
 
     def test_a_held_key_presses_a_button_once(self) -> None:
@@ -254,10 +253,11 @@ def _luminance(colour: str) -> float:
 class ColourTests(unittest.TestCase):
     PAIRS = [
         *((text, ground) for text in ("text", "soft", "muted", "link", "warn", "error", "star")
-          for ground in ("ground", "panel", "well", "raised")),
-        *((text, ground) for text in ("text", "soft") for ground in ("hover", "button-hover", "segment-ground")),
-        ("text", "segment"), ("text", "button"), ("error", "button"), ("error", "error-ground"),
-        ("error", "button-hover"),
+          for ground in ("ground", "side", "panel", "card", "hover")),
+        *((text, ground) for text in ("text", "soft", "error") for ground in ("field", "field-hover")),
+        ("muted", "field"),
+        ("text", "segment"), ("error", "error-ground"), ("error", "error-hover"), ("text", "error-ground"),
+        ("ground", "text"), ("warn", "picked"), ("error", "picked"), ("star", "picked"), ("link", "picked"),
         ("on-primary", "primary"), ("on-primary", "primary-hover"), ("on-picked", "picked"),
         ("on-mode", "mode"), ("on-mode-soft", "mode"),
         ("good", "good-ground"), ("warn", "warn-ground"),

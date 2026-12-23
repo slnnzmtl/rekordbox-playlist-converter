@@ -244,12 +244,14 @@ class TrackTicks(TickingCase):
         self.assertEqual(lists.state["library"]["playlists"], 2)
         lists.tick("A", "B", "Unknown")
         summary = lambda: lists.state["tracks"]["summary"]  # noqa: E731
-        self.assertEqual(summary(), "2 different tracks selected. Untick any track you want to leave out.")
+        self.assertEqual(summary(), "2 different tracks selected")
         self.assertEqual(lists.state["playlists"]["summary"], "2 of 2")
         lists.app.do("searchTracks", query="ember")
-        self.assertEqual(summary(), "2 selected, 1 of them hidden by the search")
+        self.assertEqual(summary(), "2 different tracks selected")
+        self.assertEqual(lists.state["tracks"]["hidden"], "1 hidden by the search")
         lists.app.do("clearTracks")
         self.assertEqual(summary(), "No tracks selected")
+        self.assertEqual(lists.state["tracks"]["hidden"], "")
 
     def test_a_track_twice_in_a_playlist_is_two_rows_with_one_tick(self) -> None:
         lists = self.lists(library_xml(TRACKS, [("A", [1, 2, 1])]))
