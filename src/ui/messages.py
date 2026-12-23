@@ -64,8 +64,10 @@ class TrackRow(TypedDict):
 
     n: int  # place in the playlist, from 1
     title: str
-    source: str  # "FLAC · 24-bit · 48 kHz"
-    note: str  # second line, "Will be reduced to 16-bit · 44.1 kHz"
+    format: str  # "FLAC"
+    source: str  # "24-bit · 96 kHz"
+    note: str  # what it is reduced to, "48 kHz"; or what is wrong with it
+    short: str  # source and note where there is little room, "96 → 48 kHz"
     rating: int  # 0-5
     path: str  # tooltip
     missing: bool  # the file is not there, the note says so
@@ -76,7 +78,7 @@ class TrackGroup(TypedDict):
     """One ticked playlist and which of its tracks to show."""
 
     name: str
-    count: str  # "16 tracks"
+    count: str  # "16 tracks, 1 not convertible"
     open: bool
     rows: list[str]  # keys of "trackRows", in order
 
@@ -87,7 +89,9 @@ class Tracks(TypedDict):
     sort: str  # "" is playlist order, else "track", "source" or "rating"
     reverse: bool
     hint: str  # instead of groups
-    summary: str  # "159 selected. Untick any track you want to leave out."
+    summary: str  # "159 selected"
+    hidden: str  # "3 hidden by the search", of those selected
+    missing: int  # how many of those selected are known to have no file
     scanning: bool
 
 

@@ -22,7 +22,7 @@ from ui_app import App
 from ui_lists import LIBRARY, MUSIC, TRACKS, Lists, library_xml, track
 
 from gui_prefs import UiState, default_config_path, load_ui_state, save_preferences, save_ui_state
-from ui.catalog import catalog_of, look_at, read_catalog
+from ui.catalog import FileFacts, Song, catalog_of, look_at, note_text, read_catalog
 from ui.listing import Listing
 
 
@@ -350,7 +350,7 @@ class TrackListTests(TickingCase):
         lists = self.lists()
         lists.tick("Warm up")
         rows = [lists.state["trackRows"][id] for id in lists.state["groups"][lists.group("Warm up")]["rows"]]
-        self.assertEqual([r["source"] for r in rows], ["FLAC · 44.1 kHz", "AIFF · 48 kHz", "—"])
+        self.assertEqual([(r["format"], r["source"]) for r in rows], [("FLAC", "44.1 kHz"), ("AIFF", "48 kHz"), ("", "")])
         self.assertEqual([r["rating"] for r in rows], [5, 2, 0])
         self.assertEqual(rows[1]["path"], str(MUSIC / "b side.aiff"))
 
@@ -370,6 +370,22 @@ class TrackListTests(TickingCase):
             [(r["missing"], r["note"]) for r in rows],
             [(False, ""), (True, "File not found"), (True, "No file is known"), (True, "Not in the collection")],
         )
+        self.assertEqual(lists.state["tracks"]["missing"], 3)
+        lists.tick_track("A", "Gone")
+        self.assertEqual(lists.state["tracks"]["missing"], 2, "what is not ticked is no trouble")
+
+    def test_a_missing_file_in_two_playlists_counts_once(self) -> None:
+        lists = self.lists(library_xml([track(1, "Gone")], [("A", [1]), ("B", [1, 1])]))
+        lists.tick("A", "B")
+        self.assertEqual(lists.state["tracks"]["missing"], 1)
+
+    def test_a_gap_in_the_numbers_is_explained(self) -> None:
+        mp3 = track(2, "Loud", Kind="MP3 File", path=MUSIC / "loud.mp3")
+        lists = self.lists(library_xml([track(1, "Ember"), mp3, track(3, "Drift")], [("A", [1, 2, 3])]))
+        lists.tick("A")
+        self.assertEqual(lists.tracks(), ["x A, 2 tracks, 1 not convertible", "  x 1 Ember", "  x 3 Drift"])
+        lists.app.do("searchTracks", query="ember")
+        self.assertEqual(lists.tracks()[0], "x A, 1 of 2 tracks")
 
 
 class SortTests(TickingCase):
@@ -471,12 +487,12 @@ class FileTests(TickingCase):
         lists.app.app.send("tickPlaylist", {"id": lists.playlist("Crate")})
         with unittest.mock.patch.object(lists.app.app, "work") as work:
             lists.app.step()
-        self.assertEqual(self.sources(lists), ["FLAC · 44.1 kHz", "FLAC · 96 kHz"])
+        self.assertEqual(self.sources(lists), ["44.1 kHz", "96 kHz"])
         self.assertTrue(lists.state["tracks"]["scanning"])
         job, done = work.call_args.args
         lists.app.app.work(job, done)
         lists.app.settle()
-        self.assertEqual(self.sources(lists), ["FLAC · 16-bit · 96 kHz", "FLAC · 24-bit · 44.1 kHz"])
+        self.assertEqual(self.sources(lists), ["16-bit · 96 kHz", "24-bit · 44.1 kHz"])
         self.assertFalse(lists.state["tracks"]["scanning"])
 
     def test_a_file_is_read_once_for_all_playlists_until_a_reload(self) -> None:
@@ -486,9 +502,9 @@ class FileTests(TickingCase):
         with unittest.mock.patch.object(lists.app.app, "work") as work:
             lists.tick("Again")
         work.assert_not_called()
-        self.assertEqual(self.sources(lists)[2], "FLAC · 24-bit · 96 kHz")
+        self.assertEqual(self.sources(lists)[2], "24-bit · 96 kHz")
         lists.app.do("reloadLibrary")
-        self.assertEqual(self.sources(lists)[2], "FLAC · 16-bit · 96 kHz")
+        self.assertEqual(self.sources(lists)[2], "16-bit · 96 kHz")
 
     def test_reading_stops_when_the_library_is_left(self) -> None:
         lists = self.two_files()
@@ -505,17 +521,26 @@ class FileTests(TickingCase):
     def test_notes_follow_the_format_limits(self) -> None:
         lists = self.two_files()
         lists.tick("Crate")
-        note = lambda: lists.state["trackRows"][lists.track("Crate", "Deep")]["note"]  # noqa: E731
-        self.assertEqual(note(), "Will be reduced to 24-bit · 48 kHz")
+
+        def note() -> tuple[str, str]:
+            row = lists.state["trackRows"][lists.track("Crate", "Deep")]
+            return row["note"], row["short"]
+
+        self.assertEqual(note(), ("48 kHz", "96 → 48 kHz"))
         settings, library = lists.app.app.settings, lists.app.app.library
         for bits, rate, want in (
-            (16, 48000, "Will be reduced to 16-bit · 48 kHz"), (16, 44100, "Will be reduced to 16-bit · 44.1 kHz"),
+            (16, 48000, ("16-bit · 48 kHz", "→ 16-bit · 48 kHz")), (16, 44100, ("16-bit · 44.1 kHz", "→ 16-bit · 44.1 kHz")),
         ):
             settings.max_bit_depth, settings.max_sample_rate = bits, rate
             library.limits_changed()
             lists.app.settle()
             self.assertEqual(note(), want)
             self.assertEqual(lists.state["trackRows"][lists.track("Crate", "Shallow")]["note"], "")
+
+    def test_a_note_says_only_what_changes(self) -> None:
+        song = Song("Deep", "FLAC", 44100, 0, Path("/m/a.flac"), True)
+        self.assertEqual(note_text(song, FileFacts(24, False), (16, 48000)), ("16-bit", "24 → 16-bit"))
+        self.assertEqual(note_text(song, None, (16, 48000)), ("", ""), "the bit depth is not known yet")
 
     def test_a_file_we_may_not_look_at_is_not_called_missing(self) -> None:
         with unittest.mock.patch.object(Path, "is_file", side_effect=PermissionError):

@@ -11,7 +11,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, TypedDict
 
 from ui.catalog import (
     MISSING_TITLE,
@@ -36,6 +36,12 @@ SORTS = ("track", "source", "rating")
 # Files are looked at in portions of this many seconds. After each the rows that
 # need it change, and the worker can stop when the user has moved on.
 PORTION_SECONDS = 0.15
+
+
+class Summary(TypedDict):  # of the section "tracks"
+    summary: str
+    hidden: str
+    missing: int
 
 
 class Group(NamedTuple):
@@ -371,11 +377,14 @@ class Listing:
             path = song.path if song else None
             facts = self._facts.get(path) if path else None
             first = node.ids[track.key]
+            note, short = note_text(song, facts, self._limits)
             self._rows[track.id] = {
                 "n": track.n,
                 "title": song.title if song else MISSING_TITLE,
+                "format": song.format if song else "",
                 "source": source_text(song, facts),
-                "note": note_text(song, facts, self._limits),
+                "note": note,
+                "short": short,
                 "rating": song.rating if song else 0,
                 "path": str(path) if path else "",
                 "missing": path is None or (facts is not None and facts.missing),
@@ -471,7 +480,7 @@ class Listing:
             "sort": self.sort,
             "reverse": self.reverse,
             "hint": self._tracks_hint(),
-            "summary": self._summary(),
+            **self._summary(),
             "scanning": self._looking,
         }
 
@@ -487,32 +496,42 @@ class Listing:
             return f"No tracks match “{self.track_query}”."
         return self.no_tracks
 
-    def _summary(self) -> str:
+    def _summary(self) -> Summary:
         """Counts what Convert would take: each track once, without "Unknown"."""
         if not self._chosen():
-            return ""
+            return {"summary": "", "hidden": "", "missing": 0}
         keys: set[str] = set()
-        rows = 0
+        rows = missing = 0
         for node in self._chosen():
-            if not node.virtual:
-                keys.update(self.ticks.keys(node))
-                rows += len(self.ticks.keys(node))
+            if node.virtual:
+                continue
+            ticked = self.ticks.keys(node)
+            rows += len(ticked)
+            for key in set(ticked) - keys:
+                missing += self._rows[node.ids[key]]["missing"]
+            keys.update(ticked)
         if not keys:
-            return "No tracks selected"
+            return {"summary": "No tracks selected", "hidden": "", "missing": 0}
+        hidden = 0
         if self.track_query:
             shown = {t.key for g in self._shown_groups() if not g.node.virtual for t in g.tracks}
-            if hidden := len(keys - shown):
-                return f"{len(keys):,} selected, {hidden:,} of them hidden by the search"
+            hidden = len(keys - shown)
         # More rows are ticked than files are made when playlists share tracks.
         tracks = " different tracks" if rows > len(keys) else ""
-        return f"{len(keys):,}{tracks} selected. Untick any track you want to leave out."
+        return {
+            "summary": f"{len(keys):,}{tracks} selected",
+            "hidden": f"{hidden:,} hidden by the search" if hidden else "",
+            "missing": missing,
+        }
 
     def _groups_section(self) -> dict[str, TrackGroup]:
         return {
             node.id: {
                 "name": node.name,
                 "count": (
-                    count(len(tracks), "track") if len(tracks) == len(node.tracks)
+                    count(len(tracks), "track")
+                    + (f", {node.skipped:,} not convertible" if node.skipped else "")
+                    if len(tracks) == len(node.tracks)
                     else f"{len(tracks):,} of {count(len(node.tracks), 'track')}"
                 ),
                 "open": node.pair not in self._closed_groups,
