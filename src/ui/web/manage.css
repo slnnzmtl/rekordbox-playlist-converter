@@ -16,16 +16,14 @@
 .tracks .picked-row, .tracks .picked-row:hover { background: var(--picked); color: var(--on-picked); }
 .tracks .picked-row .soft, .tracks .picked-row .muted, .tracks .picked-row .format { color: inherit; }
 .change { display: flex; align-items: center; gap: 12px; min-width: 0; }
-@media (max-width: 900px) {  /* one above the other */
-  .change { flex-direction: column; align-items: flex-start; gap: 0; max-width: 100%; font-size: 12px; line-height: 15px; }
-  .change .clip { max-width: 100%; }
-  .change .link { padding: 0; line-height: 15px; }
-}
+.stacked .change { flex-direction: column; align-items: flex-start; gap: 0; max-width: 100%; font-size: 12px; line-height: 15px; }
+.stacked .change .clip { max-width: 100%; }
+.stacked .change .link { padding: 0; line-height: 15px; }
 .tracks .group-line .said { font-size: 12px; margin-left: auto; }
 
 .pane .first { margin-top: 12px !important; }
 .pane .remove { flex: none; align-items: flex-start; padding: 12px 16px; border-top: 1px solid var(--line); }
-.picked-title h1 { flex: 1 1 130px; }
+.picked-title h1 { flex: 1 1 170px; }
 .picked-title .search { flex: 0 1 180px; }
 .pane .picked-title { flex-wrap: wrap; gap: 8px; }
 .pane .actions { flex: none; }

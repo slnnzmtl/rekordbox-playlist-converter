@@ -28,4 +28,5 @@
 .found label { display: flex; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
 .found label:last-child { border-bottom: 0; }
 .found label:hover { background: var(--hover); }
-.found input { flex: none; margin: 3px 0 0; }
+.found input { flex: none; width: 16px; height: 16px; margin: 1px 0 0; border: 1.5px solid var(--muted); border-radius: 8px; background: none; -webkit-appearance: none; appearance: none; }
+.found input:checked { border: 5px solid var(--primary); background: var(--on-primary); }

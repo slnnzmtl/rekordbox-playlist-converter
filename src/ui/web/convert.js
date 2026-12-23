@@ -11,14 +11,19 @@
   function why(c, locked) {
     const { text, tone, action } = c.reason;
     if (c.enabled || !text) return null;  // else it is the button's tooltip
-    const more = action === "changeOutput" && c.outputError;
+    const more = c.outputError;
+    const ways = [action, more && locked !== "loading" && "changeOutput"].filter((a, i, all) => a && all.indexOf(a) === i);
     return h("div", { key: "why", class: "why" },
       locked === "loading" && meter(null, text),
       h("div", { class: "small grow" },
         h("p", { class: tone === "plain" ? "soft" : `tone-${tone}`, id: "why", role: "status" }, text),
-        more && h("p", { class: "soft path", title: more }, more.split("\n")[0])),
-      action && button(WAYS_OUT[action][0], () => ui.send(WAYS_OUT[action][1])));
+        more && h("p", { class: (action === "changeOutput" ? "soft" : "tone-error") + " path", title: more }, more.split("\n")[0])),
+      ways.map((way) => button(WAYS_OUT[way][0], () => ui.send(WAYS_OUT[way][1]), { key: way })));
   }
+
+  // By its own width: the sidebar can take much of the window.
+  const bar = document.getElementById("bottom");
+  new ResizeObserver(() => bar.classList.toggle("narrow", bar.clientWidth < 640)).observe(bar);
 
   const start = (c) => button(c.button, () => ui.send("startConvert"), {
     id: "start", class: "primary large go", disabled: !c.enabled,

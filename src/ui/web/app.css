@@ -27,7 +27,7 @@
     --star: #d9b24a; --shade: rgba(0, 0, 0, .55); --lift: 0 24px 60px rgba(0, 0, 0, .55);
   }
 }
-* { box-sizing: border-box; }
+*, *::before, *::after { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; overflow: hidden; }
 body {
   background: var(--ground); color: var(--text); cursor: default;
@@ -89,6 +89,7 @@ h1, h2, p { margin: 0; }
 .search svg { position: absolute; left: 10px; color: var(--muted); pointer-events: none; }
 .search .field { padding-left: 34px; }
 .field::-webkit-search-decoration { display: none; }
+.field::-webkit-search-cancel-button { width: 12px; height: 12px; background: var(--muted); -webkit-appearance: none; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 2l8 8M10 2l-8 8' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E"); }
 /* A button or a list of choices with an arrow at its end. */
 .choice { position: relative; display: inline-flex; align-items: center; min-width: 0; }
 .choice svg:last-child { position: absolute; right: 10px; color: var(--muted); pointer-events: none; }
@@ -100,7 +101,7 @@ h1, h2, p { margin: 0; }
 .segments button[aria-pressed="true"] { background: var(--segment); color: var(--text); font-weight: 600; }
 .box { display: block; flex: none; width: 16px; height: 16px; padding: 0; border: 1.5px solid var(--muted); border-radius: 5px; background: none; }
 .box[aria-checked="true"], .box[aria-checked="mixed"] { border: 0; background: var(--primary); }
-.box[aria-checked="true"]::after { content: ""; display: block; width: 5px; height: 9px; margin: 1px 0 0 5.5px; border: solid var(--on-primary); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.box[aria-checked="true"]::after { content: ""; display: block; width: 6px; height: 10px; margin: 2px 0 0 5px; border: solid var(--on-primary); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .box[aria-checked="mixed"]::after { content: ""; display: block; width: 8px; height: 2px; margin: 0 0 0 4px; border-radius: 1px; background: var(--on-primary); }
 .meter { height: 6px; border-radius: 3px; background: var(--field); overflow: hidden; }
 .meter > div { height: 100%; border-radius: 3px; background: var(--primary); transition: width .25s linear; }
@@ -122,10 +123,11 @@ h1, h2, p { margin: 0; }
 .table th:first-child, .table td:first-child { padding-left: 16px; }
 .table th:last-child, .table td:last-child { padding-right: 16px; }
 .table th { position: sticky; top: 0; background: var(--panel); font-size: 12px; line-height: 16px; color: var(--muted); }
+.table .strong { font-weight: 600; }
 .table tbody tr:last-child td { border-bottom: 0; }
 
 /* --- dialogs --- */
-.veil { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--shade); }
+.veil { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 36px 20px 20px; background: var(--shade); }  /* the window's three buttons are above */
 .dialog { display: flex; flex-direction: column; gap: 16px; max-width: 100%; max-height: 100%; --pad: 24px; padding: var(--pad); border-radius: 14px; background: var(--panel); box-shadow: 0 0 0 1px var(--line), var(--lift); overflow: auto; }
 .dialog h1 { font-size: 20px; line-height: 24px; font-weight: 700; letter-spacing: -.01em; word-break: break-word; }
 .dialog .buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }

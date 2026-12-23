@@ -186,6 +186,18 @@ class ClickTests(PageCase):
             head = app.page.locator("[role=columnheader]", has_text="Track")
             self.assertEqual(head.get_attribute("aria-sort"), direction)
 
+    def test_a_narrow_list_shows_the_rating_while_it_sorts(self) -> None:
+        _lists, app = self.show(size=(720, 560))
+        app.click("text=Select all")
+        head = app.page.locator("[role=columnheader]", has_text="Rating")
+        self.assertEqual(head.count(), 0)
+        app.do("sortTracks", column="rating")
+        self.assertEqual(head.get_attribute("aria-sort"), "ascending")
+        for _ in range(2):
+            app.click(".head button:has-text('Rating')")
+        self.assertEqual(app.state["tracks"]["sort"], "")
+        self.assertEqual(head.count(), 0)
+
     def test_only_text_is_drawn(self) -> None:
         nasty = "<img src=x onerror=alert(1)>"
         _lists, app = self.show(library_xml([track(1, nasty)], [(nasty, [1])]))
@@ -305,13 +317,22 @@ class SearchTests(PageCase):
         app.page.locator("#playlists-search").focus()
         with unittest.mock.patch.object(app.app, "send", wraps=app.app.send) as send:
             # All in one go: a slow machine would make pauses of its own.
-            app.page.evaluate(
-                """() => { const box = document.activeElement;
+            early = app.page.evaluate(
+                """async () => {
+                  const box = document.activeElement, api = window.pywebview.api, send = api.send;
+                  let sent = 0;
+                  api.send = (...what) => { sent++; return send(...what); };
                   for (const letter of "radio") {
                     box.value += letter;
                     box.dispatchEvent(new Event("input", {bubbles: true}));
-                  } }"""
+                  }
+                  await new Promise((r) => setTimeout(r, 40));
+                  const early = sent;
+                  api.send = send;
+                  return early;
+                }"""
             )
+            self.assertEqual(early, 0, "it waits for a pause")
             self.pause(app)
         self.assertEqual([c.args for c in send.call_args_list], [("searchPlaylists", {"query": "radio"})])
         self.assertEqual(self.shown(app, PLAYLISTS), ["Radio 2"])
@@ -529,6 +550,13 @@ class LookTests(PageCase):
         """WebKit gives buttons, choices and search boxes an old look of its own."""
         _lists, app = self.show(self.XML)
         app.click("text=Select all")
+        self.assert_own_look(app)
+        app.app.dialogs.open("chooser", "Which?", {"paths": ["/a.xml", "/b.xml"]})
+        app.settle()
+        self.assertEqual(app.page.locator("[type=radio]").count(), 2)
+        self.assert_own_look(app)
+
+    def assert_own_look(self, app: PageApp) -> None:
         own = app.page.evaluate(
             """() => [...document.querySelectorAll("button, select, input")].filter((el) => {
                 const s = getComputedStyle(el);
@@ -563,6 +591,10 @@ class LookTests(PageCase):
             self.assertEqual(self.focus(app).split("\n")[0], want, key)
         app.press("Escape")
         self.assertEqual(self.focus(app), "library")
+        app.press("Enter")
+        app.page.mouse.click(700, 400)
+        app.settle()
+        self.assertEqual(self.focus(app), "library", "closed by the mouse")
         with unittest.mock.patch.object(app.app, "send") as send:
             for key in ("Enter", "ArrowDown", "Enter"):
                 app.press(key)

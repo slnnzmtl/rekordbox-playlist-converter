@@ -370,9 +370,16 @@ class TrackListTests(TickingCase):
             [(r["missing"], r["note"]) for r in rows],
             [(False, ""), (True, "File not found"), (True, "No file is known"), (True, "Not in the collection")],
         )
-        self.assertEqual(lists.state["tracks"]["missing"], 3)
+        self.assertEqual(lists.state["tracks"]["missing"], 1, "only files that were looked for")
         lists.tick_track("A", "Gone")
-        self.assertEqual(lists.state["tracks"]["missing"], 2, "what is not ticked is no trouble")
+        self.assertEqual(lists.state["tracks"]["missing"], 0, "what is not ticked is no trouble")
+
+    def test_a_missing_file_of_two_tracks_counts_once(self) -> None:
+        gone = MUSIC / "Gone.flac"
+        tracks = [track(1, "One", path=gone), track(2, "Two", path=gone), track(3, "Other")]
+        lists = self.lists(library_xml(tracks, [("A", [1, 2, 3])]))
+        lists.tick("A")
+        self.assertEqual(lists.state["tracks"]["missing"], 2)
 
     def test_a_missing_file_in_two_playlists_counts_once(self) -> None:
         lists = self.lists(library_xml([track(1, "Gone")], [("A", [1]), ("B", [1, 1])]))

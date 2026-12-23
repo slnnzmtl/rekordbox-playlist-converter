@@ -6,6 +6,8 @@
 .convert .setup { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
 .convert .setup > * { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .convert .setup .muted { flex: none; }
+.convert .quality { flex-wrap: wrap; }
+.quality .choice { flex: none; }
 .convert .target { flex: 1 1 200px; }
 .convert .target .choice svg { flex: none; }
 .convert .go { flex: none; }
@@ -53,12 +55,9 @@
 .todo li { display: flex; align-items: center; gap: 12px; min-height: 32px; }
 
 /* --- small windows --- */
-@media (max-width: 900px) {
-  .convert .upto { display: none; }
-  .convert .setup { gap: 8px; }
-  .convert .go { padding: 0 16px; }
-  .convert .target { flex-basis: 220px; }
-}
+.narrow .upto { display: none; }
+.narrow .setup { gap: 8px; }
+.narrow .go { padding: 0 16px; }
 @media (max-height: 640px) {
   .dialog { gap: 12px; --pad: 20px; padding: var(--pad) 24px; }
   .order { display: none; }

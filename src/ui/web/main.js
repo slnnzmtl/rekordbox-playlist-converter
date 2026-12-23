@@ -34,11 +34,17 @@ screens.main = (() => {
       icon("down", 14));
   }
 
+  /** There is one as soon as the output folder holds a converted library. */
+  const manageButton = (s, look) => s.convert && s.convert.hasConverted && h("button", {
+    type: "button", class: look, disabled: !s.convert.canManage, onClick: () => ui.send("openManage"),
+  }, look === "manage" && icon("sliders"), h("span", { class: "clip" }, "Manage converted library…"));
+
   function failed(s) {
     return h("div", { key: "failed", class: "center" }, h("div", { class: "message" },
       h("h1", { class: "title" }, "This library did not load"),
       h("p", { class: "soft path selectable", role: "alert" }, s.library.error),
-      h("div", { class: "row" }, reload(s, { class: "primary" }), openAnother(s))));
+      h("div", { class: "row" }, reload(s, { class: "primary" }), openAnother(s)),
+      manageButton(s, "button")));
   }
 
   // A box that holds no search is in the way while nothing can be ticked.
@@ -60,9 +66,7 @@ screens.main = (() => {
         !converting && h("div", { key: "links", class: "links" },
           link("Select all", () => ui.send("tickAllPlaylists"), { disabled: isLocked(s) }),
           link("Clear", () => ui.send("clearPlaylists"), { disabled: isLocked(s), "aria-label": "Clear selection", title: "Clear selection" })),
-        s.convert && s.convert.hasConverted && h("div", { key: "foot", class: "foot" },
-          h("button", { type: "button", class: "manage", disabled: !s.convert.canManage, onClick: () => ui.send("openManage") },
-            icon("sliders"), h("span", { class: "clip" }, "Manage converted library…"))),
+        s.convert && s.convert.hasConverted && h("div", { key: "foot", class: "foot" }, manageButton(s, "manage")),
       ],
       [
         h("div", { key: "heading", class: "heading" },
@@ -83,7 +87,7 @@ screens.main = (() => {
   const boxes = tick("Include");
   const columns = (s, width) => (
     lists.hasStatuses(s) ? [gap(width < 600 ? "16px" : "44px"), number, track, width < 600 ? { ...source, width: "140px" } : source, status]
-    : [boxes, number, track, source, width >= 600 && rating].filter(Boolean));
+    : [boxes, number, track, source, (width >= 600 || s.tracks.sort === "rating") && rating].filter(Boolean));
 
   return { top, middle };
 })();

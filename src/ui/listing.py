@@ -501,14 +501,17 @@ class Listing:
         if not self._chosen():
             return {"summary": "", "hidden": "", "missing": 0}
         keys: set[str] = set()
-        rows = missing = 0
+        gone: set[str] = set()
+        rows = 0
         for node in self._chosen():
             if node.virtual:
                 continue
             ticked = self.ticks.keys(node)
             rows += len(ticked)
             for key in set(ticked) - keys:
-                missing += self._rows[node.ids[key]]["missing"]
+                row = self._rows[node.ids[key]]
+                if row["missing"] and row["path"]:  # else there is no file to look for
+                    gone.add(row["path"])
             keys.update(ticked)
         if not keys:
             return {"summary": "No tracks selected", "hidden": "", "missing": 0}
@@ -521,7 +524,7 @@ class Listing:
         return {
             "summary": f"{len(keys):,}{tracks} selected",
             "hidden": f"{hidden:,} hidden by the search" if hidden else "",
-            "missing": missing,
+            "missing": len(gone),
         }
 
     def _groups_section(self) -> dict[str, TrackGroup]:

@@ -287,7 +287,11 @@ const ui = (() => {
     const button = under || over;
     menuFrom = button || document.activeElement;
     const slot = document.getElementById("menu");
-    draw(slot, h("div", { class: "veil", style: { background: "none" }, onMousedown: (e) => e.target === e.currentTarget && closeMenu() },
+    draw(slot, h("div", { class: "veil", style: { background: "none" }, onMousedown: (e) => {
+      if (e.target !== e.currentTarget) return;
+      e.preventDefault();  // it would take the focus away again
+      closeMenu();
+    } },
       h("div", { class: "menu", role: "menu", tabindex: -1, "aria-label": button && button.getAttribute("aria-label"), onKeydown: menuKey },
         about && h("div", { class: "about muted path" }, about), about && h("hr", {}),
         items.map((item) => (!item ? h("hr", {}) : h("button", {

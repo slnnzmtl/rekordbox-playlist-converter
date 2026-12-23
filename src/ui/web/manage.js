@@ -67,10 +67,8 @@ screens.manage = (() => {
     id: "source", width: "104px", label: "File", sort: "source",
     cell: (row) => h("span", { class: "clip " + (row.missing ? "tone-error" : "soft") }, row.missing ? row.note : row.format),
   };
-  const narrow = matchMedia("(max-width: 900px)");
-  const columns = () => (narrow.matches ? [tick, number, track, file, { ...change, width: "124px" }]
+  const columns = (_state, width) => (width < 760 ? [tick, number, track, file, { ...change, id: "change stacked", width: "124px" }]
     : [tick, number, track, { ...source, label: "Converted file" }, rating, change]);
-  narrow.addEventListener("change", () => state.app && state.app.screen === "manage" && lists.shown.tracks.paint());
 
   const undoPlaylist = (id) => state.marks[id] && undo(state.marks[id]);
   const groupEnd = (id) => {
