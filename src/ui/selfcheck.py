@@ -66,7 +66,8 @@ class SelfCheck:
                 ):
                     seen.clear()
                     done = subprocess.run(
-                        ["/usr/bin/hdiutil", *command], check=False, capture_output=True, text=True
+                        ["/usr/bin/hdiutil", *command],
+                        check=False, capture_output=True, text=True, timeout=TIMEOUT_S,
                     )
                     if done.returncode:
                         self.problems.append(f"hdiutil {command[0]}: {done.stderr.strip()}")

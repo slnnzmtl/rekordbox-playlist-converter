@@ -590,16 +590,17 @@ class LookAgainTests(TickingCase):
         self.assertEqual(self.missing(lists), ["Song 2"])
 
     def test_only_what_changed_is_read_and_sent(self) -> None:
-        self.file(1).touch()
+        self.file(1).write_bytes(_flac_with_bit_depth(24))
         lists = self.crate()
         self.file(2).touch()
         app = lists.app
         with unittest.mock.patch("ui.listing.look_at", wraps=look_at) as look:
             app.app.send("lookAgain")
             patches = []
-            while app.loop.run_pending() or app.app.jobs:
-                patches += app.host.patches
-                app.host.patches.clear()
+            with unittest.mock.patch("ui.listing.PORTION_SECONDS", 0):  # a round for each file
+                while app.loop.run_pending() or app.app.jobs:
+                    patches += app.host.patches
+                    app.host.patches.clear()
         self.assertEqual([c.args[0] for c in look.call_args_list], [self.file(2), self.file(3)])
         rows = [row for patch in patches for row in patch.get("merge", {}).get("trackRows", {})]
         self.assertEqual(rows, [lists.track("A", "Song 2")])
@@ -641,6 +642,31 @@ class LookAgainTests(TickingCase):
             app.app.send("lookAgain")
             app.step()
             self.assertEqual(app.app.jobs, 1, "one round at a time")
+            go.set()
+            app.settle()
+        self.assertEqual(self.missing(lists), [])
+
+    def test_a_late_answer_from_before_the_library_was_shown_anew_is_dropped(self) -> None:
+        """As after a save that failed: the same library, but files are back."""
+        lists = self.crate()
+        app, listing = lists.app, lists.app.app.library.listing
+        looked, go = threading.Event(), threading.Event()
+        self.addCleanup(go.set)
+
+        def slowly(path: Path) -> FileFacts:
+            facts = look_at(path)
+            if path == self.file(3) and facts.missing:
+                looked.set()
+                go.wait(20)
+            return facts
+
+        with unittest.mock.patch("ui.listing.look_at", slowly):
+            app.app.send("lookAgain")
+            until(app, looked.is_set)
+            for n in (1, 2, 3):
+                self.file(n).touch()
+            listing.set_catalog(listing.catalog)
+            until(app, lambda: app.app.jobs == 1)  # the new round is over
             go.set()
             app.settle()
         self.assertEqual(self.missing(lists), [])

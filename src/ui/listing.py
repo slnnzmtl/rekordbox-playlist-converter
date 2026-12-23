@@ -404,9 +404,10 @@ class Listing:
     def _look_at_files(self) -> None:
         """Look at the files of ticked playlists: at new ones, then once more at
         those that may have changed."""
-        catalog = self.catalog
-        if self._looking or catalog is None:
+        if self._looking or self.catalog is None:
             return
+        # A new dict whenever the library is shown anew, even the same one.
+        known_now = self._facts
         outdated = self._outdated
         paths = {
             t.song.path: self._facts.get(t.song.path)
@@ -420,8 +421,8 @@ class Listing:
         self._looking = True
 
         def done(found: dict[Path, FileFacts]) -> None:
-            if catalog is not self.catalog:
-                return  # read again meanwhile, and that started its own
+            if known_now is not self._facts:
+                return  # shown anew meanwhile, and that started its own
             self._looking = False
             # Not self._outdated: what was asked for meanwhile is still to do.
             outdated.difference_update(found)
@@ -592,7 +593,7 @@ def _look_at_some(paths: Mapping[Path, FileFacts | None]) -> dict[Path, FileFact
     found: dict[Path, FileFacts] = {}
     end = time.monotonic() + PORTION_SECONDS
     for path, known in paths.items():
-        found[path] = look_at(path) if known is None or known.missing else look_again_at(path, known)
+        found[path] = look_at(path) if known is None or known.bits is None else look_again_at(path, known)
         if time.monotonic() > end:
             break
     return found
