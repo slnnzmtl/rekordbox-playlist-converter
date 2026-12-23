@@ -304,7 +304,14 @@ class SearchTests(PageCase):
         lists, app = self.show()
         app.page.locator("#playlists-search").focus()
         with unittest.mock.patch.object(app.app, "send", wraps=app.app.send) as send:
-            app.page.keyboard.type("radio", delay=10)
+            # All in one go: a slow machine would make pauses of its own.
+            app.page.evaluate(
+                """() => { const box = document.activeElement;
+                  for (const letter of "radio") {
+                    box.value += letter;
+                    box.dispatchEvent(new Event("input", {bubbles: true}));
+                  } }"""
+            )
             self.pause(app)
         self.assertEqual([c.args for c in send.call_args_list], [("searchPlaylists", {"query": "radio"})])
         self.assertEqual(self.shown(app, PLAYLISTS), ["Radio 2"])
@@ -606,7 +613,8 @@ class TitleBarTests(PageCase):
         self.assertEqual(app.host.title_bar_uses, [])
 
     def test_other_systems_have_a_title_bar_of_their_own(self) -> None:
-        _lists, app = self.show()
+        with unittest.mock.patch("sys.platform", "linux"):
+            _lists, app = self.show()
         app.page.mouse.click(120, 10)
         app.settle()
         self.assertEqual(app.host.title_bar_uses, [])
