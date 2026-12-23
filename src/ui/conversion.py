@@ -126,6 +126,7 @@ class Conversion(Part):
         )
         self._run = run
         self._statuses = {}
+        library.look_again()  # the preview does, and the lists should agree
         self._changed()
         app.work(
             lambda: _prepare(run.order, run.progress, run.feed, run.stop),
@@ -276,6 +277,7 @@ class Conversion(Part):
             self._statuses = {}
         if run.stage == "writing":
             self.app.settings.recheck()
+        self.app.library.look_again()
         self._changed()
         if run.then is not None:
             run.then()

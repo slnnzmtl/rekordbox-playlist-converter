@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import subprocess
+import tempfile
 import threading
 import time
 from collections.abc import Callable
@@ -44,6 +45,36 @@ class SelfCheck:
             json.dumps({"problems": self.problems, "facts": self.facts}, indent=1)
         )
         self._leave()
+
+    def _drives(self) -> None:
+        """macOS says when a drive comes and goes, and when the app is in front
+        again, and that reaches the lists."""
+        from ui import mac
+
+        seen: list[str] = []
+        look_again = self.app._actions["lookAgain"]
+        self.app._actions["lookAgain"] = lambda: seen.append("looked")
+        try:
+            mac.on_main(mac.say_active)
+            self._wait("coming back to the app went unnoticed", lambda: seen, 15)
+            with tempfile.TemporaryDirectory() as folder:
+                image, place = f"{folder}/drive.dmg", f"{folder}/drive"
+                for step, command in (
+                    ("", ["create", "-size", "2m", "-fs", "HFS+", "-volname", "Self check", image]),
+                    ("connected", ["attach", image, "-nobrowse", "-mountpoint", place]),
+                    ("removed", ["detach", place, "-force"]),
+                ):
+                    seen.clear()
+                    done = subprocess.run(
+                        ["/usr/bin/hdiutil", *command], check=False, capture_output=True, text=True
+                    )
+                    if done.returncode:
+                        self.problems.append(f"hdiutil {command[0]}: {done.stderr.strip()}")
+                        return
+                    if step:
+                        self._wait(f"a drive that was {step} went unnoticed", lambda: seen, 15)
+        finally:
+            self.app._actions["lookAgain"] = look_again
 
     def _leave(self) -> None:
         """Through the page, as a user does; the process must end after that."""
@@ -164,6 +195,8 @@ class SelfCheck:
         want = ["find", "openGuide", "openLibrary", "reloadLibrary", "selectAll"]
         if sorted(seen) != want:
             self.problems.append(f"shortcuts did {sorted(seen)}, not {want}")
+
+        self._drives()
 
         # Quitting and closing while it is busy must ask first, every way.
         question = "document.querySelectorAll('[role=dialog]').length"

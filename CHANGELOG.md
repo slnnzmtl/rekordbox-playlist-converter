@@ -21,6 +21,8 @@ macOS 12 or later.
 - A track's format and quality are in one column, with an arrow when it will be
   reduced to your limit (“96 kHz → 48 kHz”). Files that were not found are
   counted beside the heading.
+- Files on a drive that you connect or remove while the app is open are looked
+  for again by themselves. Before, they stayed “File not found” until a reload.
 - Everything works from the keyboard: arrows, Space, Command-A, Command-O
   (open), Command-R (reload), Command-F (search playlists, then tracks).
 - File menu with Open…, Open Recent and Reload.

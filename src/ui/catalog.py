@@ -240,6 +240,14 @@ def look_at(path: Path) -> FileFacts:
         return FileFacts(None, False)
 
 
+def look_again_at(path: Path, known: FileFacts) -> FileFacts:
+    """The same for a file that was there before, without reading it again."""
+    try:
+        return known if path.is_file() else FileFacts(None, True)
+    except OSError:
+        return known
+
+
 def rate_text(rate: int) -> str:
     return f"{rate / 1000:g} kHz"
 

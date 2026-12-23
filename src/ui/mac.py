@@ -32,6 +32,19 @@ def on_main(task: Callable[[], object]) -> None:
     AppHelper.callAfter(run)
 
 
+def watch_files(changed: Callable[[], object]) -> None:
+    """Call *changed* when files may have come or gone: a drive was connected or
+    removed, or the user comes back from another app."""
+    space = AppKit.NSWorkspace.sharedWorkspace().notificationCenter()
+    own = Foundation.NSNotificationCenter.defaultCenter()
+    for center, name in (
+        (space, AppKit.NSWorkspaceDidMountNotification),
+        (space, AppKit.NSWorkspaceDidUnmountNotification),
+        (own, AppKit.NSApplicationDidBecomeActiveNotification),
+    ):
+        center.addObserverForName_object_queue_usingBlock_(name, None, None, lambda _note: changed())
+
+
 # --- the window ---------------------------------------------------------------
 
 
@@ -295,6 +308,13 @@ def click(window: Any, x: float, y: float) -> None:
         AppKit.NSApp.postEvent_atStart_(
             make(kind, place, 0, now, window.windowNumber(), None, 0, 1, 1.0), False
         )
+
+
+def say_active() -> None:
+    """What macOS posts when the user comes back to the app."""
+    Foundation.NSNotificationCenter.defaultCenter().postNotificationName_object_(
+        AppKit.NSApplicationDidBecomeActiveNotification, AppKit.NSApp
+    )
 
 
 def quit_app() -> None:

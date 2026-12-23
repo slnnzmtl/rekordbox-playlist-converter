@@ -161,6 +161,35 @@ class WholeRunTests(DemoCase):
         self.assertEqual(len(self.app.state["dialogs"]), 1)
 
 
+class DriveTests(DemoCase):
+    """The music is on a drive that was not connected when the library opened."""
+
+    def missing(self) -> int:
+        return self.app.state["tracks"]["missing"]
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.away = self.music.rename(self.folder / "away")
+        self.app.do("lookAgain")
+        self.assertGreater(self.missing(), 1)
+
+    def test_the_lists_agree_with_the_preview(self) -> None:
+        self.away.rename(self.music)
+        self.app.do("startConvert")
+        self.assertEqual(self.app.dialog["kind"], "preview")
+        self.assertEqual(self.missing(), 1)  # the demo has one that is nowhere
+
+    def test_and_with_what_was_converted(self) -> None:
+        self.away.rename(self.music)
+        self.app.do("startConvert")
+        self.music.rename(self.away)
+        self.app.do("lookAgain")
+        self.away.rename(self.music)
+        self.app.answer("convert")
+        self.assertEqual(self.app.dialog["kind"], "done")
+        self.assertEqual(self.missing(), 1)
+
+
 class PreviewTests(DemoCase):
     def test_problems_come_first(self) -> None:
         self.app.do("startConvert")

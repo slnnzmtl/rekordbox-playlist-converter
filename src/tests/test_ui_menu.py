@@ -130,7 +130,7 @@ class FileDialogTests(unittest.TestCase):
         import sys
         import types
 
-        host, answers = DesktopHost(lambda _item: None), []
+        host, answers = DesktopHost(lambda _item: None, lambda: None), []
 
         def choose(title, _folder, *, directory):
             if title == "first":

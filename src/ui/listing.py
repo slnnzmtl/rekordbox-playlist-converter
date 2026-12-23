@@ -9,7 +9,7 @@ Library.show() decides which of them is on screen.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, TypedDict
 
@@ -21,6 +21,7 @@ from ui.catalog import (
     Node,
     Pair,
     Track,
+    look_again_at,
     look_at,
     note_text,
     source_text,
@@ -91,6 +92,9 @@ class Listing:
     def _forget_library(self) -> None:
         self._facts: dict[Path, FileFacts] = {}
         self._looking = False
+        self._scanning = False  # looking at files for the first time
+        # Files to look at once more; a new set for each look_again().
+        self._outdated: set[Path] = set()
         self._drawn: set[Node] = set()  # playlists whose rows exist
         self._rows: dict[str, TrackRow] = {}
         self._rows_of_file: dict[Path, list[tuple[Node, Track]]] = {}
@@ -391,15 +395,26 @@ class Listing:
                 "twin": "" if first == track.id else first,
             }
 
+    def look_again(self) -> None:
+        """Files may have come or gone, as with a drive. What was known stays on
+        screen until something else is found."""
+        self._outdated = set(self._rows_of_file)
+        self._look_at_files()
+
     def _look_at_files(self) -> None:
-        """Look at the files of ticked playlists that were not looked at yet."""
+        """Look at the files of ticked playlists: at new ones, then once more at
+        those that may have changed."""
         catalog = self.catalog
         if self._looking or catalog is None:
             return
-        todo = dict.fromkeys(
-            t.song.path for node in self._chosen() for t in node.tracks
-            if t.song and t.song.path and t.song.path not in self._facts
-        )
+        outdated = self._outdated
+        paths = {
+            t.song.path: self._facts.get(t.song.path)
+            for node in self._chosen() for t in node.tracks if t.song and t.song.path
+        }
+        new = {path: known for path, known in paths.items() if known is None}
+        todo = new | {path: known for path, known in paths.items() if path in outdated}
+        self._scanning = bool(new)
         if not todo:
             return
         self._looking = True
@@ -408,13 +423,18 @@ class Listing:
             if catalog is not self.catalog:
                 return  # read again meanwhile, and that started its own
             self._looking = False
+            # Not self._outdated: what was asked for meanwhile is still to do.
+            outdated.difference_update(found)
+            changed = [path for path, facts in found.items() if facts != self._facts.get(path)]
             self._facts.update(found)
-            for path in found:
+            for path in changed:
                 self._draw_rows(self._rows_of_file[path])
-            if self.sort == "source":
+            if changed and self.sort == "source":
                 self._groups = None
             self._look_at_files()
-            self.app.touch("tracks", "groups", "trackRows")
+            self.app.touch("tracks")
+            if changed:
+                self.app.touch("groups", "trackRows")
 
         self.app.work(lambda: _look_at_some(todo), done)
 
@@ -481,7 +501,7 @@ class Listing:
             "reverse": self.reverse,
             "hint": self._tracks_hint(),
             **self._summary(),
-            "scanning": self._looking,
+            "scanning": self._scanning,
         }
 
     def _tracks_hint(self) -> str:
@@ -568,11 +588,11 @@ def _rating(track: Track) -> int:
     return track.song.rating if track.song else 0
 
 
-def _look_at_some(paths: Iterable[Path]) -> dict[Path, FileFacts]:
+def _look_at_some(paths: Mapping[Path, FileFacts | None]) -> dict[Path, FileFacts]:
     found: dict[Path, FileFacts] = {}
     end = time.monotonic() + PORTION_SECONDS
-    for path in paths:
-        found[path] = look_at(path)
+    for path, known in paths.items():
+        found[path] = look_at(path) if known is None or known.missing else look_again_at(path, known)
         if time.monotonic() > end:
             break
     return found

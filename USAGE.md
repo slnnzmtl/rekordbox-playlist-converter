@@ -157,6 +157,7 @@ When the output folder already holds a converted library, **Manage converted lib
 | --- | --- |
 | Gatekeeper blocks the app | Right-click → **Open** (ad-hoc signed build). |
 | Documents access denied | App still runs; default output is `~/rekordbox-converter`. **Save to → Change folder…** picks another. |
+| “File not found” | Connect the drive the music is on; the app looks again by itself. If it stays, the file was moved or renamed: relocate it in Rekordbox, export again, and choose **Reload**. |
 | Convert disabled | The reason is shown above the button. |
 | Blocked in preview | Choose **Keep my file** or **Overwrite** for files changed outside this app. Otherwise free disk space or fix missing sources, then convert again. |
 | Help → Check for Updates… | Contacts GitHub Releases; may say up to date vs the latest **published** tag. See [SECURITY.md](SECURITY.md). |
