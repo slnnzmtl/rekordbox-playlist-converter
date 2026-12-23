@@ -1,0 +1,12 @@
+# The app's window, needed on macOS only. The command line needs no packages.
+# Exact versions of everything, so that a build is always made of the same parts.
+pywebview==6.2.1
+bottle==0.13.5
+proxy_tools==0.1.0
+typing_extensions==4.16.0
+pyobjc-core==13.1; sys_platform == "darwin"
+pyobjc-framework-Cocoa==13.1; sys_platform == "darwin"
+pyobjc-framework-Quartz==13.1; sys_platform == "darwin"
+pyobjc-framework-Security==13.1; sys_platform == "darwin"
+pyobjc-framework-UniformTypeIdentifiers==13.1; sys_platform == "darwin"
+pyobjc-framework-WebKit==13.1; sys_platform == "darwin"

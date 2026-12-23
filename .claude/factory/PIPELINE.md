@@ -36,7 +36,7 @@ Done when: every criterion has its evidence.
 
 ## 4. Test
 
-Commit, then `.venv/bin/python F/check.py`: lint, types and all tests, about 30 seconds. CI on Linux skips the window tests, so for those this run and the macOS job are the only proof.
+Commit, then `.venv/bin/python F/check.py`: lint, types and all tests, about 30 seconds. Page tests run in Chromium here and on Linux; only the macOS job runs them in WebKit, the engine the app uses, and opens the packaged app.
 
 A red that looks unrelated: run it alone, then on master's code with `--red`. Red there too means master is broken: tell the user. Red only sometimes: name it in the pull request.
 

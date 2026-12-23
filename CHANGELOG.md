@@ -2,61 +2,57 @@
 
 ## Unreleased
 
-- Selecting many playlists is faster: the track list is rebuilt once instead
-  of once per selection change. In testing, 300 selection changes in a row
-  took 0.03 s instead of 0.9 s.
-- A line under the lists counts the selected tracks ("5 tracks in 2 playlists
-  selected"); the status line no longer doubles as the counter.
-- **All** and **None** buttons beside each search box, and Command-A
-  (Control-A on Windows and Linux) in a list selects everything listed.
-- Clicking a folder's name selects every playlist inside it; the arrow still
-  opens and closes it. Shift-click, or Command-click (Control-click on
-  Windows and Linux), adds the folder to the selection.
-- Clicks and keys in the lists do nothing while a conversion runs or the XML
-  loads, so the selection on screen always matches what is being converted;
-  **All**, **None** and **Manage converted library…** are greyed out or hidden meanwhile.
-- The XML is read in the background with a "Loading XML…" state, so the
-  window stays responsive with a large collection.
-- **Refresh** keeps both searches and the selection; playlists that are gone
-  are dropped, tracks added to a fully selected playlist are selected too,
-  and text typed into a search box while it loads is kept.
-- The counter leaves out the "Unknown" playlist, which Convert skips.
-- The search hint text is grey, and the empty track list explains the next
-  step: the three steps to get started, or "Select a playlist to see its
-  tracks."
-- Convert is greyed out while there is nothing it could convert, with the
-  reason beside it (no XML, no playlist or track, only "Unknown", two
-  selected playlists with one name, an unusable output folder) instead of a
-  pop-up after clicking.
-- One progress bar from preparing to the last file that never goes back,
-  held while the preview is open; the status line reads "Converting 12 of
-  80 — <file> — about 3 min left".
-- The preview opens with a plain summary ("2 files to convert, 1 missing;
-  about 144 MB needed, 192 GB free"), and missing or unreadable sources are
-  marked ⚠ in red.
-- The Done dialog puts the Rekordbox import steps first with a **Copy
-  Import XML path** button, and opens the playlists with a failed or
-  missing track.
-- Welcome and How to Use are short numbered steps in the system font
-  instead of a block of monospaced text.
-- File → Search for Rekordbox XML… says it is searching, then what it
-  found or that it found nothing.
-- **Copy path** and **Reveal** buttons beside Import XML, and a note that
-  Max. quality is a maximum.
-- Dialogs fit on small screens; the conversion preview needs 760 px
-  instead of 1100. Error text is a lighter red in dark mode.
-- The window's size and position, the divider and the track sort are kept
-  after a restart. A window that no longer fits the screen is moved or
-  shrunk, and a divider you dragged stays put when the window is resized.
-- File menu: Open… (Command-O), Open Recent, Refresh (Command-R) and Find
-  (Command-F: playlist search, again for track search). Control on Windows
-  and Linux.
-- **Edit** is now **Manage converted library…**, with a banner while it is
-  open, and buttons for Remove playlist, Remove from playlist and Move to
-  Trash beside the right-click menus.
-- Return no longer confirms moving files to Trash, discarding edits, or
-  cancelling a conversion by closing the window.
-- The Save dialog counts a file in several playlists once.
+The app has a new window, in light and dark. Output libraries and preferences
+from 2.x keep working, and the command line is unchanged. The app now needs
+macOS 12 or later.
+
+**New window**
+
+- Three steps in one window: open the library, choose playlists, convert. It
+  follows the Mac's light or dark setting.
+- Tick boxes for playlists and tracks. Clicking a playlist's name ticks it, a
+  folder ticks everything in it, Shift-click ticks a range, and **Only this
+  playlist** is in the right-click menu.
+- Ticks stay while you search. Ticked tracks that a search hides are now
+  converted too, and the window says how many are hidden.
+- A track's format and quality are in one column, with a note when it will be
+  reduced to your limit.
+- Everything works from the keyboard: arrows, Space, Command-A, Command-O
+  (open), Command-R (reload), Command-F (search playlists, then tracks).
+- File menu with Open…, Open Recent and Reload.
+- The window's size and position, the divider and the sorting are kept after a
+  restart.
+- The XML and the output folder are chosen in the file dialog; their paths can
+  no longer be typed.
+
+**Converting**
+
+- Every track shows Waiting, Converting or Done, and one progress bar runs
+  from start to finish with the time left.
+- The preview starts with a plain summary, lists problems first, and filters
+  by what will happen. Files changed outside the app ask for **Keep my file**
+  or **Overwrite** in the list itself, and nothing is preselected.
+- Convert is greyed out while it cannot run, with the reason under it.
+- The report says what to do about each track with a problem, then shows the
+  steps for Rekordbox with a **Copy path** button.
+
+**Managing the converted library** (was **Edit**)
+
+- What you remove stays visible, struck through, with **Undo** until you save.
+- Buttons for removing playlists and tracks beside the right-click menu.
+- Return no longer confirms moving files to the Trash, and a file in several
+  playlists is counted once.
+
+**Faster and safer**
+
+- The XML is read in the background and selecting stays instant with 10,000
+  tracks.
+- **Reload** keeps searches and ticks; tracks added to a fully ticked playlist
+  are ticked too.
+- Return no longer confirms closing the window during a conversion or with
+  unsaved changes.
+- On the first start, macOS asks about Documents before the app looks for your
+  XML, so the search no longer misses it.
 
 ## 2.1.0
 

@@ -62,8 +62,7 @@ Bugs that silently produce wrong audio, a wrong selection, or a blocked first ru
 - [x] Remove the committed `.cursor/debug-*.log` files and ignore them.
 - [x] Windows: decode `file://localhost/C:/…` and UNC Locations
       (`src/rekordbox_xml.py`). Unit-tested only.
-- [ ] Docs: retake `docs/images/macos-app-v2/01-welcome.png`; it still shows
-      the old privacy wording.
+- [x] Docs: new pictures for the guide, with the current privacy wording.
 - [ ] Windows: run the CLI once on a real Windows machine, or soften the
       README claim until 3.0.
 
@@ -133,6 +132,10 @@ Bugs that silently produce wrong audio, a wrong selection, or a blocked first ru
       found"; guard it in Edit mode (`src/gui/shell.py:378`).
 - [x] Inline "never upsamples" helper text beside Max. quality.
 - [x] Theme-aware error colour; text or icons alongside colour for status.
+- [x] New window: an HTML page in macOS's web engine instead of Tk, in light
+      and dark, with tick boxes, a status for every track, and Undo while
+      managing the converted library.
+- [ ] New window: try it on macOS 12 and with a second display.
 
 ## 3.0 — Reach
 

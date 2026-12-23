@@ -49,11 +49,21 @@ jobs:
       - name: Install ffmpeg (macOS)
         if: runner.os == 'macOS'
         run: brew install ffmpeg
-      - name: Check that windows can open
-        # Without a display the window tests skip; on macOS they must run.
+      - name: Install the browser for the page tests
+        # WebKit is the engine that macOS shows the window with.
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m playwright install --with-deps ${{ runner.os == 'macOS' && 'webkit' || 'chromium' }}
+      - name: Let the app check itself, not packaged yet
         if: runner.os == 'macOS'
-        run: python -c "import tkinter; print('Tk', tkinter.Tk().tk.call('info', 'patchlevel'))"
+        run: |
+          python -m pip install -r requirements.txt
+          HOME="$RUNNER_TEMP" python src/rb_converter_app.py --self-check "$RUNNER_TEMP/report.json"
+          cat "$RUNNER_TEMP/report.json"
+          grep -q '"problems": \[\]' "$RUNNER_TEMP/report.json"
       - name: Run tests
+        env:
+          RB_BROWSER: ${{ runner.os == 'macOS' && 'webkit' || 'chromium' }}
         run: python -m unittest discover -s src/tests -v
 
   build-macos:
@@ -82,5 +92,14 @@ jobs:
         run: ./scripts/build-macos-app.sh
       - name: Open the app
         run: .venv/bin/python scripts/smoke-macos-app.py
+      - name: Pack the app
+        run: |
+          du -sh "dist/Simple Rekordbox Converter.app"
+          ditto -c -k --keepParent "dist/Simple Rekordbox Converter.app" app.zip
+      - name: Attach the app to this run
+        uses: actions/upload-artifact@v7
+        with:
+          name: simple-rekordbox-converter-macos
+          path: app.zip
       - name: Run tests with the bundled ffmpeg
         run: PATH="$PWD/vendor/ffmpeg:$PATH" .venv/bin/python -m unittest discover -s src/tests

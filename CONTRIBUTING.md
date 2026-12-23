@@ -5,7 +5,10 @@ Thanks for helping improve this tool.
 ## Setup
 
 - **CLI / tests:** Python 3.10+, and `ffmpeg` on your `PATH` (needed for conversion tests that invoke ffmpeg when available).
-- **macOS `.app`:** python.org universal2 Python 3.12+ with Tk. See [README.md](README.md).
+- **Tests of the app's window:** `pip install -r requirements-dev.txt`, then
+  `python3 -m playwright install chromium`. They run on every system; without
+  Playwright the ones that need a browser are skipped.
+- **macOS `.app`:** python.org universal2 Python 3.12+. See [README.md](README.md).
 
 ```bash
 git clone https://github.com/slnnzmtl/rekordbox-playlist-converter.git
@@ -19,7 +22,7 @@ python3 -m unittest discover -s src/tests -v
 ./scripts/build-macos-app.sh
 ```
 
-Check that the result opens (CI does the same on every push to `master` and every PR):
+Check that the result opens and works (CI does the same on every push to `master` and every PR). The app opens, checks its own page, menu and close guard, and quits:
 
 ```bash
 python3 scripts/smoke-macos-app.py
@@ -27,13 +30,31 @@ python3 scripts/smoke-macos-app.py
 
 The version comes from `src/version.py`.
 
-The `.app` icon is `assets/app.icns`, built from `assets/rpc-logo-white.png`. The generator insets the mark to Apple's 824/1024 Dock grid, clips it to a macOS squircle, writes the 256px Tk window icon, and uses `iconutil` on macOS (or a handmade PNG+ARGB `.icns` elsewhere) so Finder list view still gets `ic04`/`ic05`:
+The `.app` icon is `assets/app.icns`, built from `assets/rpc-logo-white.png`. The generator insets the mark to Apple's 824/1024 Dock grid, clips it to a macOS squircle, and uses `iconutil` on macOS (or a handmade PNG+ARGB `.icns` elsewhere) so Finder list view still gets `ic04`/`ic05`:
 
 ```bash
 python3 scripts/make-app-icns.py
 ```
 
 Do not commit `dist/`, `build/`, `vendor/`, or `.venv/` (they are gitignored).
+
+## The app's window
+
+The window is an HTML page in macOS's web engine, through
+[pywebview](https://pywebview.flowrl.com/). Python holds all state; the page only
+draws it.
+
+| Where | What |
+| --- | --- |
+| `src/ui/controller.py`, `part.py`, `loop.py` | one thread that handles every click, answer and timer in turn |
+| `src/ui/messages.py` | what Python and the page tell each other |
+| `src/ui/library.py`, `conversion.py`, `manage.py`, … | one file for each area, without window code |
+| `src/ui/desktop.py`, `mac.py` | the only files that touch pywebview and AppKit |
+| `src/ui/web/` | the page: plain HTML, CSS and JavaScript, no build step |
+
+`src/tests/ui_app.py` has a pretend window for tests of the logic and a real
+browser for tests of the page. The command line needs none of this and has no
+Python dependencies.
 
 ## With Claude Code
 

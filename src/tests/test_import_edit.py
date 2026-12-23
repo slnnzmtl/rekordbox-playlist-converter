@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import isolated_home  # noqa: F401  (must come first)
 
+import contextlib
 import json
 import sys
 import tempfile
@@ -376,6 +377,20 @@ class RemoveTrackFromPlaylistTests(unittest.TestCase):
         self.assertIn("/source/a.flac", draft.manifest.tracks)
         self.assertEqual(draft.trash_relative_dests, set())
         self.assertTrue((library / "WAV" / "Artist - Track.wav").is_file())
+
+
+    def test_the_right_one_of_two_equal_lines_goes(self) -> None:
+        draft = import_edit.load_import_edit_draft(self._library_with_shared_track())
+        node = next(n for _k, _f, name, n in iter_playlist_nodes(draft.root) if name == "Alpha [WAV]")
+        first = node.find("TRACK")
+        second = ET.SubElement(node, "TRACK", {"Key": "1"})
+        for occurrence, left in ((2, [first, second]), (1, [first]), (0, [])):
+            missing = self.assertRaises(CliError) if occurrence == 2 else contextlib.nullcontext()
+            with missing:
+                import_edit.remove_track_from_playlist(
+                    draft, folder="", name="Alpha [WAV]", track_id="1", occurrence=occurrence
+                )
+            self.assertEqual(node.findall("TRACK"), left)
 
 
 class RemovePlaylistTests(unittest.TestCase):

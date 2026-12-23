@@ -14,9 +14,9 @@ plus an import XML. At runtime it may contact the network for two purposes
    date** versus then-published GitHub latest (**v1.2.0**); see the
    [import checklist](docs/rekordbox-xml-import-checklist.md).
 2. **Usage analytics (optional).** First-launch Welcome has a checkbox that is
-   **checked by default**; Continue with it checked opts in. Uncheck it, or close
-   the dialog, to stay off. Change it later with Help → Share anonymous usage
-   analytics or CLI `--analytics on|off`. When enabled,
+   **checked by default**; continuing with it checked opts in. Uncheck it, or close
+   the dialog, to stay off. Change it later with Help → Send Anonymous Usage
+   Statistics or CLI `--analytics on|off`. When enabled,
    a fire-and-forget `POST` to `https://analytics.slnnzmtl.xyz/v1/events` after
    first opt-in (`install`), after a successful conversion
    (`conversion_completed`), and after a failed conversion job
@@ -30,5 +30,12 @@ Neither endpoint receives track titles, artists, paths, playlist names, XML
 bodies, or accounts. Analytics events do carry a random install UUID, created
 on first opt-in and kept after opting out, so events from one installation can
 be linked to each other. See the Privacy section in
-[README.md](README.md). The macOS build script also downloads ffmpeg at
-**build** time.
+[README.md](README.md). The macOS build script also downloads ffmpeg and Python
+packages at **build** time.
+
+The app's window is a web page drawn by macOS's own web engine. The page is
+built into the app and handed over as text: there is no web server, not even a
+local one. A content policy (`default-src 'none'`) forbids it to load anything,
+so the page itself has no network access. Names from your library are always set
+as text, never as HTML or code. Links open in your browser, and only the ones
+the app itself defines.

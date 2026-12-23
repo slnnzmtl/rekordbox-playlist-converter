@@ -22,6 +22,6 @@ files = ["src"]
 exclude = ["src/tests/"]
 
 [[tool.mypy.overrides]]
-# ConverterApp is built from mixins that use each other's attributes.
-module = "gui.*"
-ignore_errors = true
+# Installed only on a Mac, with the app's requirements.txt.
+module = ["AppKit.*", "Foundation.*", "PyObjCTools.*", "objc", "webview.*"]
+ignore_missing_imports = true

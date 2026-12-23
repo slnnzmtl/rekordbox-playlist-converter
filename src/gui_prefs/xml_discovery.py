@@ -80,8 +80,8 @@ def iter_rekordbox_xml_files(root: Path) -> list[Path]:
 def _app_probe_command(flag: str, path: Path) -> list[str]:
     if getattr(sys, "frozen", False):
         return [sys.executable, flag, str(path)]
-    gui = Path(__file__).resolve().parent.parent / "rb_converter_gui.py"
-    return [sys.executable, str(gui), flag, str(path)]
+    app = Path(__file__).resolve().parent.parent / "rb_converter_app.py"
+    return [sys.executable, str(app), flag, str(path)]
 
 
 def find_rekordbox_xml_command(path: Path) -> list[str]:

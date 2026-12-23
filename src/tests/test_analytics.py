@@ -684,7 +684,7 @@ class EnableAnalyticsTests(unittest.TestCase):
 
     def test_report_failure_enqueues_when_consent_on(self) -> None:
         """Given analytics on with install_id: When report_failure runs:
-        Then conversion_failed is appended and flushed off the Tk thread."""
+        Then conversion_failed is appended and flushed off the calling thread."""
         import analytics
         from gui_prefs import save_preferences
 
@@ -892,26 +892,6 @@ class UnsavedChoiceTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 analytics.enable_analytics(surface="gui")
         enqueue.assert_not_called()
-
-    def test_gui_puts_the_menu_tick_back(self) -> None:
-        from types import SimpleNamespace
-
-        from gui.shell import ShellMixin
-
-        self._config()
-        for wanted in (True, False):
-            state = [wanted]
-            app = SimpleNamespace(
-                root=None,
-                analytics_var=SimpleNamespace(
-                    get=lambda s=state: s[0],
-                    set=lambda v, s=state: s.__setitem__(0, v),
-                ),
-            )
-            with patch("gui.runtime.show_centered_message") as message:
-                ShellMixin._on_analytics_toggle(app)
-            self.assertEqual(state, [not wanted])
-            self.assertIn("newer version", message.call_args.args[2])
 
 
 if __name__ == "__main__":

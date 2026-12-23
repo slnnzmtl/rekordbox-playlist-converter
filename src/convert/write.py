@@ -67,6 +67,11 @@ _MUTATING_ACTIONS = frozenset(
 # new version is in place, the file on disk is still the user's own.
 
 
+# Told that a track starts (no result yet) and then how it ended. Called on the
+# worker threads, so it must be quick and must not raise.
+OnItem = Callable[[PlannedTrack, "ItemResult | None"], None]
+
+
 class ManifestPersistError(CliError):
     """Durable manifest write failed; abort before Import XML."""
 
@@ -809,6 +814,7 @@ def convert_unique(
     persister: ManifestPersister | None = None,
     pending_assignments: set[tuple[str, str]] | None = None,
     decisions: dict[tuple[str, str], Decision] | None = None,
+    on_item: OnItem | None = None,
 ) -> ConvertStats:
     """Encode/copy/reuse unique planned tracks; wait in-flight on cancel."""
     stats = ConvertStats()
@@ -852,9 +858,13 @@ def convert_unique(
             fmt = coerce_output_format(item.output_format)
             key = (source_key(item.source_path), fmt)
             frozen = decisions.get(key) if decisions else None
+            if on_item is not None and not stop.is_set():
+                on_item(item, None)
             result = execute_item(item, frozen, ctx)
             with stats_lock:
                 stats.item_results.append(result)
+            if on_item is not None:
+                on_item(item, result)
             return result
         except ManifestPersistError:
             # Set before the worker returns so the next queued item sees halt.
@@ -917,6 +927,7 @@ def execute_prepared(
     workers: int | None = None,
     checkpoint_interval_s: float | None = 10.0,
     clock: Callable[[], float] | None = None,
+    on_item: OnItem | None = None,
 ) -> ConvertStats:
     """Save manifest, convert unique items, apply XML per plan, write import XML.
 
@@ -933,6 +944,7 @@ def execute_prepared(
             workers=workers,
             checkpoint_interval_s=checkpoint_interval_s,
             clock=clock,
+            on_item=on_item,
         )
 
 
@@ -946,6 +958,7 @@ def _execute_locked(
     workers: int | None,
     checkpoint_interval_s: float | None,
     clock: Callable[[], float] | None,
+    on_item: OnItem | None,
 ) -> ConvertStats:
     if (
         prepared.fingerprint is not None
@@ -987,6 +1000,7 @@ def _execute_locked(
             persister=persister,
             pending_assignments=pending,
             decisions=decisions,
+            on_item=on_item,
         )
         total = len(prepared.items)
         if on_progress is not None:

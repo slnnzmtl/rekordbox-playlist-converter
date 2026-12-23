@@ -1,4 +1,4 @@
-"""Provisional Import XML + converter-manifest edit draft (domain, no Tk)."""
+"""Provisional Import XML + converter-manifest edit draft (no window code)."""
 
 from __future__ import annotations
 
@@ -480,16 +480,17 @@ def remove_track_from_playlist(
     folder: str,
     name: str,
     track_id: str,
+    occurrence: int = 0,
 ) -> None:
-    """Remove one Key from one playlist; preserve collection and other refs."""
+    """Remove one Key from one playlist; preserve collection and other refs.
+
+    *occurrence* counts from 0, for a playlist that lists the same track twice.
+    """
     node = _find_playlist_node(draft, folder=folder, name=name)
-    removed = False
-    for entry in list(node.findall("TRACK")):
-        if entry.get("Key") == track_id:
-            node.remove(entry)
-            removed = True
-            break
-    if not removed:
+    entries = [e for e in node.findall("TRACK") if e.get("Key") == track_id]
+    if occurrence < len(entries):
+        node.remove(entries[occurrence])
+    else:
         raise CliError(
             f"track {track_id!r} not in playlist "
             f"{playlist_label(folder, name)}"

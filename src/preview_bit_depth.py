@@ -11,12 +11,6 @@ _FLAC_READ = 256
 _RIFF_READ = 4096
 _CONTAINER = {b"moov", b"trak", b"mdia", b"minf", b"stbl"}
 
-PREVIEW_CACHE_MAX = 4096
-# One probe worker; apply this many depths per UI callback so Tk can paint.
-PREVIEW_BIT_DEPTH_BATCH = 24
-PREVIEW_BIT_DEPTH_YIELD_S = 0.02
-
-
 def read_preview_bit_depth(path: Path) -> int | None:
     try:
         with path.open("rb") as fh:
@@ -40,80 +34,6 @@ def read_preview_bit_depth(path: Path) -> int | None:
     except OSError:
         return None
     return None
-
-
-def cached_preview_bit_depth(
-    path: Path,
-    cache: dict,
-    *,
-    read=read_preview_bit_depth,
-    lock=None,
-) -> int | None:
-    """Return bit depth, reading the header only once per path+mtime+size."""
-    key = _cache_lookup_key(path)
-    if lock is None:
-        if key in cache:
-            return _cache_touch(cache, key)
-        bits = read(path)
-        _cache_store(cache, key, bits)
-        return bits
-    with lock:
-        if key in cache:
-            return _cache_touch(cache, key)
-    bits = read(path)
-    with lock:
-        # Another worker may have filled it; prefer the first write.
-        if key not in cache:
-            _cache_store(cache, key, bits)
-        else:
-            bits = cache[key]
-        return bits
-
-
-def peek_cached_preview_bit_depth(
-    path: Path, cache: dict, *, lock=None
-) -> tuple[bool, int | None]:
-    """Return (hit, bits). Missing files and uncached paths are misses."""
-    key = _stat_cache_key(path)
-    if key is None:
-        return False, None
-    if lock is None:
-        if key not in cache:
-            return False, None
-        return True, _cache_touch(cache, key)
-    with lock:
-        if key not in cache:
-            return False, None
-        return True, _cache_touch(cache, key)
-
-
-def _stat_cache_key(path: Path) -> tuple[str, int, int] | None:
-    try:
-        st = path.stat()
-    except OSError:
-        return None
-    return (str(path.resolve()), st.st_mtime_ns, st.st_size)
-
-
-def _cache_lookup_key(path: Path):
-    key = _stat_cache_key(path)
-    if key is None:
-        return str(path)
-    return key
-
-
-def _cache_touch(cache: dict, key):
-    value = cache.pop(key)
-    cache[key] = value
-    return value
-
-
-def _cache_store(cache: dict, key, value) -> None:
-    if key in cache:
-        cache.pop(key)
-    while len(cache) >= PREVIEW_CACHE_MAX:
-        cache.pop(next(iter(cache)))
-    cache[key] = value
 
 
 def _flac_bit_depth(data: bytes) -> int | None:

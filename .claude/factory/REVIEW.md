@@ -13,7 +13,8 @@ Check, in this order:
    - missing, damaged, streaming-only, very short or over-4-GB tracks; mono; float; unusual sample rates
    - NFC and NFD names, long names, relative paths, exFAT and FAT32, a read-only folder
    - rerunning into an existing library; files the user changed; manifests and preferences of older versions
-   - Tk called from a worker thread; slow work on the UI thread; macOS and Linux event differences
+   - state touched outside the controller's own thread; slow work on that thread; a dialog or a late answer from the page after the state has changed; WebKit and Chromium differences (focus, Tab, keys)
+   - text from a library reaching the page as anything but text; the page loading anything
 3. **Promises.** Source files are never written to. Cues, grids and tags survive. Nothing is sent without consent. README.md, USAGE.md, SECURITY.md and the in-app guide are still true.
 4. **Tests.** Would each new test fail without the change? Can it pass or skip while the app is broken, for example by catching the error it should report? Which criterion has none?
 5. **Scope.** Anything the brief didn't ask for.

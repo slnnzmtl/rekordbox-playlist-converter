@@ -11,10 +11,7 @@ _REPO = Path(__file__).resolve().parents[2]
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-from update_check import UpdateCheckResult
 from version import __version__
-
-from gui_tk import app_patches
 
 
 class VersionDisplayTests(unittest.TestCase):
@@ -28,33 +25,6 @@ class VersionDisplayTests(unittest.TestCase):
         self.assertEqual(ns["app_version"], __version__)
         self.assertIn('"CFBundleShortVersionString": app_version', spec)
         self.assertIn('"CFBundleVersion": app_version', spec)
-
-    def test_gui_shows_version_in_window_title(self) -> None:
-        try:
-            import _tkinter  # noqa: F401
-        except ImportError:
-            self.skipTest("_tkinter not available")
-
-        import tkinter as tk
-        from rb_converter_gui import ConverterApp
-
-        root = None
-        try:
-            with app_patches(
-                check_for_update=UpdateCheckResult(kind="up_to_date"),
-                            ):
-                root = tk.Tk()
-                root.withdraw()
-                ConverterApp(root, documents_accessible=False)
-            self.assertEqual(
-                root.title(),
-                f"Simple Rekordbox Converter {__version__}",
-            )
-        except tk.TclError:
-            self.skipTest("tk.TclError: display not available")
-        finally:
-            if root is not None:
-                root.destroy()
 
 
 if __name__ == "__main__":

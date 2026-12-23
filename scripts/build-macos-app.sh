@@ -3,7 +3,7 @@
 #
 # Requires:
 #   - macOS
-#   - python.org macOS 64-bit universal2 installer (3.12+), with Tk
+#   - python.org macOS 64-bit universal2 installer (3.12+)
 #   - network (to fetch static ffmpeg/ffprobe release zips, unless already fat)
 #
 # Usage:
@@ -187,8 +187,6 @@ require_cmd codesign
 
 PY="$(find_universal_python)"
 require_universal2 "$PY"
-"$PY" -c 'import tkinter' >/dev/null 2>&1 \
-  || die "$PY cannot import tkinter (install the python.org package with Tcl/Tk)"
 
 printf 'Python: %s (%s)\n' "$PY" "$("$PY" -V)"
 ensure_vendor_ffmpeg
@@ -199,7 +197,7 @@ ensure_venv "$PY"
 # shellcheck disable=SC1091
 source "$VENV/bin/activate"
 python -m pip install --upgrade pip
-python -m pip install -r "$ROOT/requirements-build.txt"
+python -m pip install -r "$ROOT/requirements.txt" -r "$ROOT/requirements-build.txt"
 
 printf 'Running PyInstaller…\n'
 python -m PyInstaller --noconfirm "$ROOT/rb_converter.spec"

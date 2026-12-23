@@ -355,6 +355,7 @@ def build_plan(
         item.sample_rate = rate
         item.duration_seconds = parse_duration_seconds(probe)
         item.source_rate = _int_or_none(stream.get("sample_rate"))
+        item.source_bits = ffmpeg_tools.bits_from_raw_sample(stream)
         item.source_channels = _int_or_none(stream.get("channels"))
         size = estimated_pcm_bytes(item)
         if size is not None and size > MAX_PCM_BYTES:
