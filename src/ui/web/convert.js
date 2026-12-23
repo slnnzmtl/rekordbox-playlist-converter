@@ -23,7 +23,9 @@
 
   // By its own width: the sidebar can take much of the window.
   const bar = document.getElementById("bottom");
-  new ResizeObserver(() => bar.classList.toggle("narrow", bar.clientWidth < 640)).observe(bar);
+  const fit = () => bar.classList.toggle("narrow", bar.clientWidth < 640);
+  // In the next frame, as this may change sizes that are being measured now.
+  new ResizeObserver(() => requestAnimationFrame(fit)).observe(bar);
 
   const start = (c) => button(c.button, () => ui.send("startConvert"), {
     id: "start", class: "primary large go", disabled: !c.enabled,

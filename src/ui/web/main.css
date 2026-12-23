@@ -18,7 +18,7 @@
 .pane .heading { display: flex; flex: none; align-items: center; gap: 12px; min-height: 56px; padding: 8px 16px; }
 .heading .about { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
 .heading .about > * { max-width: 100%; }
-.heading .search { flex: 0 1 220px; min-width: 130px; }
+.heading .search { flex: 0 1 220px; min-width: 150px; }
 .heading .muted, .heading .tone-error, .heading .tone-warn { font-size: 13px; line-height: 18px; }
 .pane .scanning { flex: none; animation: appear .2s .5s both; }  /* not for a moment only */
 @media (max-width: 900px) { .heading .search { flex-basis: 158px; } }

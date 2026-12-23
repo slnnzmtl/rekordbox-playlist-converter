@@ -601,6 +601,21 @@ class LookTests(PageCase):
         send.assert_called_once_with("reloadLibrary", {})
         self.assertEqual(self.focus(app), "library")
 
+    def test_the_hint_of_a_search_box_is_not_cut(self) -> None:
+        _lists, app = self.show(self.XML, size=(720, 560))
+        app.click("text=Select all")
+        for divider in (200, 900):
+            app.do("movePlaylistDivider", width=divider)
+            room, needed = app.page.locator("#tracks-search").evaluate(
+                """(box) => {
+                  const s = getComputedStyle(box), c = document.createElement("canvas").getContext("2d");
+                  c.font = `${s.fontSize} ${s.fontFamily}`;
+                  return [box.getBoundingClientRect().width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight),
+                          c.measureText(box.placeholder).width];
+                }"""
+            )
+            self.assertGreaterEqual(room, needed + 12, "an engine may keep room for the cross")
+
     def test_a_menu_stays_in_a_small_window(self) -> None:
         _lists, app = self.show(size=(720, 560))
         for name in ("library", "folder"):
