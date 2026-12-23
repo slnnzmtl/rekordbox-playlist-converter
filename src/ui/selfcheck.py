@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import subprocess
 import threading
 import time
 from collections.abc import Callable
@@ -101,6 +102,32 @@ class SelfCheck:
             return False
         return app.startup.begun and not app.jobs
 
+    def _top_edge(self, native: Any) -> None:
+        """The page reaches the top of the window, and clicks there arrive."""
+        from ui import mac
+
+        frame = self.facts["frame"]
+        inside = json.loads(self._js("JSON.stringify([innerWidth, innerHeight])"))
+        self.facts["page"] = inside
+        if frame and inside != [frame[0], frame[1]]:
+            self.problems.append(f"the page has {inside} in a window of {frame[:2]}")
+        self._js(
+            "window.$hits = []; for (const y of [3, 14, 34]) { const b = document.createElement('button');"
+            "b.className = '$probe'; b.style.cssText = `position:fixed;z-index:9;left:300px;top:${y - 3}px;width:60px;height:6px`;"
+            "b.addEventListener('click', () => $hits.push(y)); document.body.append(b); }"
+        )
+        for y in (3, 14, 34):
+            self._on_main(partial(mac.click, native, 330, y))
+            time.sleep(0.3)
+        hits = json.loads(self._js("JSON.stringify($hits)"))
+        self._js("document.querySelectorAll('[class=\"$probe\"]').forEach((b) => b.remove())")
+        self.facts["clicked"] = hits
+        if hits[-2:] != [14, 34]:  # the first pixels may belong to resizing
+            self.problems.append(f"of clicks near the top edge only {hits} arrived")
+        picture = self.report.with_suffix(".png")
+        number = self._on_main(native.windowNumber)
+        subprocess.run(["/usr/sbin/screencapture", "-x", "-o", f"-l{number}", str(picture)], check=False)
+
     def _run(self) -> None:
         from ui import mac
 
@@ -117,6 +144,8 @@ class SelfCheck:
         self.facts["dark"] = self._js("String(matchMedia('(prefers-color-scheme: dark)').matches)")
         native = self.host.window.native
         self.facts["frame"] = self._on_main(lambda: mac.get_frame(native))
+
+        self._top_edge(native)
 
         # Menu shortcuts: count what each press starts instead of doing it.
         self._wait("no menu", lambda: "Open…" in self._on_main(mac.shortcuts))

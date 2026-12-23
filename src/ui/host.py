@@ -38,6 +38,10 @@ class Host(Protocol):
 
     def set_title(self, title: str) -> None: ...
 
+    def title_bar(self, double: bool) -> None:
+        """The mouse went down on an empty place at the top of the window: move
+        the window along, or do what a double click on a title bar does."""
+
     def set_menu(self, menus: tuple[Menu, ...]) -> None: ...
 
     # These three wait for an answer, so call them in Controller.work().

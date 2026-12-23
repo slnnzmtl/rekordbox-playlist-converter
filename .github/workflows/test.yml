@@ -65,6 +65,19 @@ jobs:
         env:
           RB_BROWSER: ${{ runner.os == 'macOS' && 'webkit' || 'chromium' }}
         run: python -m unittest discover -s src/tests -v
+      - name: Take pictures of every screen
+        if: runner.os == 'macOS' && !cancelled()
+        env:
+          RB_BROWSER: webkit
+        run: python .claude/factory/shots.py "$RUNNER_TEMP/screens" .claude/factory/screens.py
+      - name: Attach the pictures to this run
+        if: runner.os == 'macOS' && !cancelled()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screens-macos
+          path: |
+            ${{ runner.temp }}/screens
+            ${{ runner.temp }}/report.png
 
   build-macos:
     runs-on: macos-15

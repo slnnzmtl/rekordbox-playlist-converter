@@ -127,6 +127,12 @@ class DesktopHost:
     def set_title(self, title: str) -> None:
         self.window.set_title(title)
 
+    def title_bar(self, double: bool) -> None:
+        from ui import mac
+
+        act = mac.double_click_title if double else mac.drag
+        self._main(lambda: act(self.window.native))
+
     def set_menu(self, menus: tuple[Menu, ...]) -> None:
         def show() -> None:
             from ui import mac
@@ -163,6 +169,7 @@ class DesktopHost:
         from ui import mac
 
         self._remember = remember
+        mac.join_title_bar(self.window.native)
         mac.set_frame(self.window.native, restored(saved, mac.screens()))
         mac.match_ground(self.window.native)
 

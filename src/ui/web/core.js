@@ -375,6 +375,17 @@ const ui = (() => {
     if (button && button.tabIndex >= 0) button.focus();
   }
 
+  const TITLE_BAR = 52;  // px at the top of the window that move it, as a title bar would
+
+  /** The page fills the window up to its top edge, so an empty place there has
+   * to do what a title bar does. */
+  function useTitleBar(e) {
+    if (!state.app.mac || e.button !== 0 || e.ctrlKey || e.clientY > TITLE_BAR) return;
+    if (e.target.closest("button, input, select, [tabindex], .veil, .selectable")) return;
+    e.preventDefault();
+    if (e.detail <= 2) send("titleBar", { double: e.detail === 2 });
+  }
+
   /** A held key ticks and presses once: what it opened is not answered by it. */
   function ignoreHeldKey(e) {
     if (!e.repeat || (e.key !== "Enter" && e.key !== " ") || e.target.localName === "input") return;
@@ -407,6 +418,7 @@ const ui = (() => {
     view("notice", ["notice"], (s) => s.notice && h("span", { class: "tone-" + s.notice.tone }, s.notice.text));
     addEventListener("keydown", ignoreHeldKey, true);
     addEventListener("keydown", moveFocus);
+    addEventListener("mousedown", useTitleBar);
     addEventListener("dragover", refuseFiles);
     addEventListener("drop", refuseFiles);
     addEventListener("click", focusClicked, true);
