@@ -109,7 +109,8 @@ class Convert(TypedDict):
     outputError: str  # details may follow on a second line, for the tooltip
     importFile: str  # shown with ~
     canReveal: bool
-    canManage: bool
+    hasConverted: bool  # there is a converted library in it
+    canManage: bool  # and it can be opened now
     button: str  # "Convert 159 tracks"
     enabled: bool
     reason: Reason

@@ -81,7 +81,8 @@ class BarTests(ConvertPageCase):
         )
         self.assertEqual(self.button("AIFF").get_attribute("aria-pressed"), "true")
         self.assertEqual(self.button("WAV").get_attribute("aria-pressed"), "false")
-        self.assertIn("Files above this limit are reduced.", self.app.text("#bottom"))
+        for name in ("Maximum bit depth", "Maximum sample rate"):
+            self.assertIn("Files above this limit are reduced.", page.get_by_label(name).get_attribute("title"))
 
     def test_a_reason_comes_with_its_way_out(self) -> None:
         asked = []
@@ -109,8 +110,9 @@ class BarTests(ConvertPageCase):
     def test_links(self) -> None:
         self.app.app.settings.set_output_dir(self.music)
         self.app.settle()
-        self.press_button("Copy path")
-        self.press_button("Show in Finder")
+        for item in ("Copy path of the import file", "Show in Finder"):
+            self.app.click("#folder")
+            self.app.click(f"[role=menuitem]:has-text('{item}')")
         self.assertEqual(self.host.copied, [str(self.music / "rekordbox-import.xml")])
         self.assertEqual(len(self.host.revealed), 1)
 

@@ -2,7 +2,7 @@
 /* The converted library: removing playlists and tracks */
 screens.manage = (() => {
   const { state, send, parts } = ui;
-  const { button, link, box, step } = parts;
+  const { button, link, box } = parts;
 
   const locked = () => state.app.locked !== "";
   const undo = (mark) => link("Undo", (e) => { e.stopPropagation(); send("undoChange", { id: mark.undo }); }, { disabled: locked() });
@@ -22,6 +22,8 @@ screens.manage = (() => {
   // --- the lists -------------------------------------------------------------------
 
   const rowClass = (id) => (state.marks[id] ? "struck" : "");
+
+  const trackClass = (id) => rowClass(id) || (state.trackTicks[id] ? "picked-row" : "");
 
   function playlistMenu({ id, kind }) {
     if (locked() || kind === "folder" || id === state.manage.unknown) return [];
@@ -50,19 +52,23 @@ screens.manage = (() => {
 
   const { number, track, source, rating } = lists.columns;
   const tick = {
-    id: "tick", width: "34px", label: "",
+    id: "tick", width: "44px", label: "",
     cell: (row, id) => box(state.trackTicks[id], `Select ${row.title}`, undefined, { tabindex: -1, "aria-disabled": state.marks[id] ? "true" : undefined }),
   };
   const change = {
-    id: "change", width: "minmax(180px, 22fr)", label: "Change",
+    id: "change", width: "190px", label: "Change",
     cell(_row, id) {
       const mark = state.marks[id];
       return mark && h("span", { class: "change" },
         h("span", { class: "clip " + (mark.trash ? "tone-error" : "soft") }, mark.text), mark.undo && undo(mark));
     },
   };
+  const file = {
+    id: "source", width: "104px", label: "File", sort: "source",
+    cell: (row) => h("span", { class: "clip " + (row.missing ? "tone-error" : "soft") }, row.missing ? row.note : row.format),
+  };
   const narrow = matchMedia("(max-width: 900px)");
-  const columns = () => (narrow.matches ? [tick, track, { ...source, label: "File", width: "minmax(120px, 24fr)" }, { ...change, width: "124px" }]
+  const columns = () => (narrow.matches ? [tick, number, track, file, { ...change, width: "124px" }]
     : [tick, number, track, { ...source, label: "Converted file" }, rating, change]);
   narrow.addEventListener("change", () => state.app && state.app.screen === "manage" && lists.shown.tracks.paint());
 
@@ -76,21 +82,21 @@ screens.manage = (() => {
     const m = s.manage;
     return lists.panes(s,
       [
-        h("div", { class: "titles" }, step(null, "Converted playlists")),
-        lists.search("playlists"),
+        lists.search("playlists", { class: "first" }),
+        h("div", { key: "titles", class: "titles" }, h("h2", { class: "small strong muted" }, "Converted playlists")),
         lists.framed(lists.playlists({ key: "manage", stays: false, single: true, rowClass, end: undoPlaylist, menu: playlistMenu }), s.playlists.hint, { key: "list" }),
         h("div", { key: "remove", class: "stack remove" },
-          button(m.removePlaylist, () => send("removePlaylists"), { class: "danger", disabled: !m.canRemovePlaylist || locked() }),
-          h("p", { class: "muted" }, "Tracks that no other playlist has go to the Trash too.")),
+          h("p", { class: "muted" }, "Tracks that no other playlist has go to the Trash too."),
+          button(m.removePlaylist, () => send("removePlaylists"), { class: "danger", disabled: !m.canRemovePlaylist || locked() })),
       ],
       [
-        h("div", { class: "row picked-title" },
-          h("h2", { class: "big grow clip", role: "status", title: m.selected || undefined }, m.selected || "Tracks"),
+        h("div", { key: "heading", class: "heading picked-title" },
+          h("h1", { class: "title clip", role: "status", title: m.selected || undefined }, m.selected || "Tracks"),
           lists.search("tracks"),
           h("div", { class: "row actions" },
             button("Remove from playlist", () => send("removeTracks"), { disabled: !m.canRemoveTracks || locked() }),
             button("Move to Trash…", () => send("trashTracks"), { class: "danger", disabled: !m.canTrash || locked() }))),
-        lists.framed(lists.tracks({ key: "manage", stays: false, verb: "Select", columns, rowClass, end: groupEnd, menu: trackMenu }), s.tracks.hint, { key: "list", class: "framed" }),
+        lists.framed(lists.tracks({ key: "manage", stays: false, verb: "Select", columns, rowClass: trackClass, end: groupEnd, menu: trackMenu }), s.tracks.hint, { key: "list" }),
         h("div", { key: "meaning", class: "meaning muted" },
           h("p", {}, h("span", { class: "strong" }, "Remove from playlist"), " takes the track out of this playlist. The converted file stays in the folder."),
           h("p", {}, h("span", { class: "strong" }, "Move to Trash"), " also puts the converted file in the Trash. Your original files are never touched.")),
@@ -114,7 +120,7 @@ screens.manage = (() => {
 
   // --- before saving ----------------------------------------------------------------------
 
-  const ROW = 34;
+  const ROW = 36;
   ui.dialog("confirmSave", {
     width: 720,
     heading: (d) => h("div", { class: "stack confirm-title" },

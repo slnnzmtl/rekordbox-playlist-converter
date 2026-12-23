@@ -133,10 +133,17 @@ const ui = (() => {
 
   // --- shared pieces -----------------------------------------------------------
 
-  const icon = (d, props) => h("svg", { viewBox: "0 0 12 12", width: 12, height: 12, "aria-hidden": "true", ...props },
-    h("path", { d, fill: "none", stroke: "currentColor", "stroke-width": "1.6" }));
+  const SIGNS = {
+    down: "M4 6l4 4 4-4", right: "M6 4l4 4-4 4", folder: "M2 12.5v-9h4l1.5 2H14v7z",
+    lens: "M7 11.5a4.5 4.5 0 100-9 4.5 4.5 0 000 9zM10.4 10.4L13.5 13.5",
+    sliders: "M2.5 4.5h7M12.5 4.5h1M2.5 11.5h1M6.5 11.5h7M11 3v3M5 10v3",
+    check: "M3 8.5l3 3 7-7", turning: "M8 2a6 6 0 106 6",
+  };
+  const icon = (name, size = 16, props) => h("svg", { viewBox: "0 0 16 16", width: size, height: size, "aria-hidden": "true", ...props },
+    h("path", { d: SIGNS[name], fill: "none", stroke: "currentColor", "stroke-width": 16 / size * 1.4, "stroke-linecap": "round", "stroke-linejoin": "round" }));
 
   const parts = {
+    icon,
     step: (number, text) => h("h2", { class: "step" }, number && h("span", { class: "number" }, number), text),
     button: (text, onClick, props) => h("button", { type: "button", ...props, class: "button " + ((props || {}).class || ""), onClick }, text),
     link: (text, onClick, props) => h("button", { type: "button", ...props, class: "link", onClick }, text),
@@ -145,7 +152,7 @@ const ui = (() => {
       type: "button", class: "box", role: "checkbox", "aria-label": label,
       "aria-checked": tick === "on" ? "true" : tick === "some" ? "mixed" : "false", onClick, ...props,
     }),
-    arrow: (open) => icon(open ? "M2.5 4.5L6 8l3.5-3.5" : "M4.5 2.5L8 6 4.5 9.5", { style: { flex: "none", color: "var(--muted)" } }),
+    arrow: (open) => icon(open ? "down" : "right", 12, { style: { flex: "none", color: "var(--muted)" } }),
     badge: (kind) => {  // the round sign of a finish: "good" or "warn"
       const d = kind === "good" ? "M12 20.5l5.5 5.5L28.5 14" : "M20 11v11M20 28.5v.5";
       return h("svg", { viewBox: "0 0 40 40", width: 40, height: 40, "aria-hidden": "true", style: { flex: "none" } },
@@ -252,7 +259,7 @@ const ui = (() => {
     key(e) {
       if (e.target !== this.spec.el) return;  // a button in the heads has its own keys
       if (e.metaKey || e.ctrlKey || e.altKey || !this.items.length) return;
-      const page = Math.max(1, Math.floor(this.spec.el.clientHeight / 34) - 1);
+      const page = Math.max(1, Math.floor(this.spec.el.clientHeight / 36) - 1);
       const steps = { ArrowUp: -1, ArrowDown: 1, PageUp: -page, PageDown: page };
       if (this.spec.onKey && this.spec.onKey(e, this.items[this.cursor], this.cursor)) e.preventDefault();
       else if (e.key in steps) { this.move(this.cursor + steps[e.key]); e.preventDefault(); }
@@ -261,7 +268,7 @@ const ui = (() => {
     }
   }
 
-  // --- right-click menu -------------------------------------------------------------
+  // --- menus -------------------------------------------------------------
 
   let menuFrom = null;
 
@@ -271,29 +278,44 @@ const ui = (() => {
     menuFrom = null;
   }
 
-  /** items: [text, onClick, disabled] */
-  function openMenu(event, items) {
+  /** items: [text, onClick, disabled, key], where key is what a Mac's menu bar
+   * shows for it; null draws a line. From a right-click the menu opens at the
+   * mouse. From a button, {under} or {over} is that button, and *about* stands on top. */
+  function openMenu(event, items, { under, over, about } = {}) {
     event.preventDefault();
     if (!items.length) return;
-    menuFrom = document.activeElement;
+    const button = under || over;
+    menuFrom = button || document.activeElement;
     const slot = document.getElementById("menu");
     draw(slot, h("div", { class: "veil", style: { background: "none" }, onMousedown: (e) => e.target === e.currentTarget && closeMenu() },
-      h("div", { class: "menu", role: "menu", onKeydown: menuKey },
-        items.map(([text, onClick, disabled]) => h("button", { type: "button", role: "menuitem", disabled, onClick: () => { closeMenu(); onClick(); } }, text)))));
+      h("div", { class: "menu", role: "menu", tabindex: -1, "aria-label": button && button.getAttribute("aria-label"), onKeydown: menuKey },
+        about && h("div", { class: "about muted path" }, about), about && h("hr", {}),
+        items.map((item) => (!item ? h("hr", {}) : h("button", {
+          type: "button", role: "menuitem", disabled: item[2], onClick: () => { closeMenu(); item[1](); },
+        }, item[0], item[3] && state.app.mac && h("span", { class: "muted", "aria-hidden": "true" }, item[3])))))));
     const menu = slot.querySelector(".menu");
-    menu.style.left = Math.min(event.clientX, innerWidth - menu.offsetWidth - 8) + "px";
-    menu.style.top = Math.min(event.clientY, innerHeight - menu.offsetHeight - 8) + "px";
-    const first = menu.querySelector("button:not(:disabled)");
-    if (first) first.focus();
+    let [left, top] = [event.clientX, event.clientY];
+    if (button) {
+      const place = button.getBoundingClientRect();
+      menu.style.minWidth = Math.min(320, place.width) + "px";
+      left = place.left;
+      top = under ? place.bottom + 4 : place.top - menu.offsetHeight - 4;
+    }
+    menu.style.left = Math.max(8, Math.min(left, innerWidth - menu.offsetWidth - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(top, innerHeight - menu.offsetHeight - 8)) + "px";
+    (menu.querySelector("button:not(:disabled)") || menu).focus();
   }
 
   function menuKey(e) {
     const all = [...e.currentTarget.querySelectorAll("button:not(:disabled)")];
     const at = all.indexOf(document.activeElement);
     if (e.key === "Escape" || e.key === "Tab") closeMenu();
-    else if (e.key === "ArrowDown") all[(at + 1) % all.length].focus();
-    else if (e.key === "ArrowUp") all[(at - 1 + all.length) % all.length].focus();
-    else return;
+    else {
+      const last = all.length - 1;
+      const to = { ArrowDown: at < last ? at + 1 : 0, ArrowUp: at > 0 ? at - 1 : last, Home: 0, End: last }[e.key];
+      if (to === undefined) return;
+      if (all[to]) all[to].focus();
+    }
     e.preventDefault();
     e.stopPropagation();
   }
@@ -381,7 +403,7 @@ const ui = (() => {
    * to do what a title bar does. */
   function useTitleBar(e) {
     if (!state.app.mac || e.button !== 0 || e.ctrlKey || e.clientY > TITLE_BAR) return;
-    if (e.target.closest("button, input, select, [tabindex], .veil, .selectable")) return;
+    if (e.target.closest("button, input, select, [tabindex], .selectable")) return;
     e.preventDefault();
     if (e.detail <= 2) send("titleBar", { double: e.detail === 2 });
   }

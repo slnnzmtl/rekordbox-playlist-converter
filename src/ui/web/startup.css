@@ -1,33 +1,31 @@
 /* Welcome, usage guide, update notice, XML chooser */
 .dialog .welcome { gap: 8px; }
-.welcome h1 { font-size: 22px; }
-.welcome p, .welcome-steps .strong { font-size: 14px; }
-.welcome-steps { gap: 14px; }
+.welcome-steps { gap: 12px; }
 .welcome-steps > div { display: flex; gap: 12px; }
-.welcome-steps .number { margin-top: 1px; background: var(--line); }
+.welcome-steps .number { margin-top: 1px; }
 .welcome-steps .soft, .welcome-offer .muted { margin-top: 2px; }
-.welcome-offer { display: flex; gap: 10px; }
-.welcome-offer .box { margin-top: 2px; }
+.welcome-offer { display: flex; gap: 12px; }
+.welcome-offer .box { margin-top: 1px; }
 .welcome-footer { flex: 1 1 160px; }
 
-.guide, .found { display: flex; flex-direction: column; gap: 18px; min-height: 0; }
-.guide-columns { display: flex; gap: 20px; min-height: 0; }
+.guide, .found { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+.guide-columns { display: flex; gap: 16px; min-height: 0; }
 .guide nav { display: flex; flex-direction: column; flex: 0 0 170px; gap: 2px; overflow-y: auto; }
-.guide nav button { flex: none; padding: 7px 10px; border: 0; border-radius: 6px; background: none; color: var(--link); text-align: left; }
+.guide nav button { flex: none; padding: 7px 12px; border: 0; border-radius: 8px; background: none; text-align: left; }
 .guide nav button:hover { background: var(--hover); }
 .guide nav button:focus-visible { outline-offset: -2px; }
-.guide-text { position: relative; flex: 1 1 0; min-width: 0; overflow-y: auto; padding: 16px 20px; border: 1px solid var(--line); border-radius: 9px; background: var(--well); word-break: break-word; }
+.guide-text { position: relative; flex: 1 1 0; min-width: 0; overflow-y: auto; padding: 16px; border-radius: 10px; background: var(--card); word-break: break-word; }
 .guide-text section { padding-top: 20px; }
 .guide-text h2 { font-size: 15px; }
 .guide-steps { margin: 0; padding-left: 22px; }
-.guide-steps li { margin-top: 10px; }
+.guide-steps li { margin-top: 12px; }
 .guide-steps li::marker { color: var(--muted); }
 .guide-steps .soft { margin-top: 2px; }
 
 .update-notes { display: block; max-height: 260px; white-space: pre-wrap; word-break: break-word; }
 
 .found .framed { display: block; overflow-y: auto; }
-.found label { display: flex; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--line-soft); }
+.found label { display: flex; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
 .found label:last-child { border-bottom: 0; }
 .found label:hover { background: var(--hover); }
-.found input { flex: none; margin: 2px 0 0; }
+.found input { flex: none; margin: 3px 0 0; }

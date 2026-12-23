@@ -36,9 +36,9 @@ Quality flags are a **ceiling**, not a target: 16-bit tracks stay 16-bit; 44.1 k
 
 **Simple Rekordbox Converter.app** is a **universal** binary (Intel and Apple Silicon) for **2.1.0**. Download from [Releases](https://github.com/slnnzmtl/rekordbox-playlist-converter/releases/tag/v2.1.0), or [build this tree](#build-the-app) below.
 
-![Main window](docs/images/macos-app-v3/main.png)
+![Main window](docs/images/macos-app-v4/main.png)
 
-![Converting](docs/images/macos-app-v3/converting.png)
+![Converting](docs/images/macos-app-v4/converting.png)
 
 Needs macOS 12 or later. It follows your light or dark setting.
 

@@ -15,7 +15,7 @@ The pictures show made-up tracks. The app follows your Mac’s light or dark set
 3. **Documents access.** macOS may ask for Documents access. If you decline, the app still opens and defaults to `~/rekordbox-converter` (choosing a folder in Documents yourself still works). With Documents allowed, the default output folder is `~/Documents/rekordbox-converter`.
 4. **Welcome.** On first launch, read the short guide and choose whether to share anonymous usage analytics (the checkbox is **checked by default**; uncheck it to stay off; closing the dialog with Escape also leaves it off). **Get started**, or open the full in-app guide.
 
-![Welcome on first launch](docs/images/macos-app-v3/welcome.png)
+![Welcome on first launch](docs/images/macos-app-v4/welcome.png)
 
 5. **Updates.** On launch the GUI may contact GitHub Releases. You can also use Help → **Check for Updates…**. That network call is separate from analytics. See [SECURITY.md](SECURITY.md).
 
@@ -32,26 +32,26 @@ This app does not open Rekordbox’s internal database. It only reads an XML exp
 3. **File → Export Collection in xml format**.
 4. Save locally (for example `Documents/rekordbox/rekordbox.xml`). Avoid iCloud or Dropbox for a large export if you can.
 
-**Reload:** after you change cues, grids, or playlists in Rekordbox, export again and click **Reload** in the app. Your ticks and searches stay.
+**Reload:** after you change cues, grids, or playlists in Rekordbox, export again and choose **Reload** in the app (in the menu of the library’s name, or Command-R). Your ticks and searches stay.
 
 ---
 
 ## 3. Convert in the app
 
-![Main window: library, playlists, tracks, format and folder](docs/images/macos-app-v3/main.png)
+![Main window: library, playlists, tracks, format and folder](docs/images/macos-app-v4/main.png)
 
-1. **Open the XML export:** **Open XML…** (later **Open another…**), or let **Find it for me** look in Documents and your home folder. The app remembers the last XML and output folder, and **File → Open Recent** lists the last eight.
-2. **Tick playlists** on the left. Clicking the box or the name ticks or unticks it; a folder ticks every playlist in it; Shift-click ticks everything in between. **Only this playlist** is in the right-click menu. **Select all** and **Clear selection** are below the list.
-3. **Untick tracks** you want to leave out. Ticks stay while you search, and ticked tracks that a search hides are converted too; the line above the list says how many. **Source file** shows each file’s format and quality, and what will be reduced.
-4. **Convert to:** WAV or AIFF, **up to** 16 or 24-bit and 44.1 or 48 kHz. These are limits, not targets: files above them are reduced, files below stay as they are.
-5. **Save to:** the output folder. The import file is always `<output folder>/rekordbox-import.xml`; **Copy path** and **Show in Finder** sit under it.
-6. Click **Convert**. If it is greyed out, the reason is shown under it (no XML, nothing ticked, two ticked playlists with one name, or an output folder that cannot be used).
+1. **Open the XML export:** **Open XML…** (later **Open another…** in the menu of the library’s name), or let **Find it for me** look in Documents and your home folder. The app remembers the last XML and output folder, and **File → Open Recent** lists the last eight.
+2. **Tick playlists** on the left. Clicking the box or the name ticks or unticks it; a folder ticks every playlist in it; Shift-click ticks everything in between. **Only this playlist** is in the right-click menu. **Select all** and **Clear** are below the list.
+3. **Untick tracks** you want to leave out. Ticks stay while you search, and ticked tracks that a search hides are converted too; the line beside **Tracks** says how many, and how many files were not found. **Source file** shows each file’s format and quality; “96 kHz → 48 kHz” means it will be reduced.
+4. **Format and quality** at the bottom: WAV or AIFF, **up to** 16 or 24-bit and 44.1 or 48 kHz. These are limits, not targets: files above them are reduced, files below stay as they are.
+5. **Save to:** the output folder. The import file is always `<output folder>/rekordbox-import.xml`; the menu of the folder’s name has **Change folder…**, **Show in Finder** and **Copy path of the import file**.
+6. Click **Convert**. If it is greyed out, the reason is shown above it (no XML, nothing ticked, two ticked playlists with one name, or an output folder that cannot be used).
 
 Shortcuts: Command-O opens a file, Command-R reloads, Command-F goes to the playlist search and then to the track search, Command-A ticks everything in the list you are in. In a list, the arrow keys move, Space ticks, and Left and Right close and open folders.
 
 **Check before converting** then lists what would happen to every file. Nothing is written yet.
 
-![Check before converting: actions, reasons, a missing file](docs/images/macos-app-v3/preview.png)
+![Check before converting: actions, reasons, a missing file](docs/images/macos-app-v4/preview.png)
 
 The first line sums it up, for example “157 files to convert, 1 missing. About 7.9 GB needed, 192 GB free.” What needs attention is listed first, and the buttons above the list show only one kind of row.
 
@@ -83,11 +83,11 @@ Originals stay where they are. Re-run with the same output folder to refresh or 
 
 The track list shows **Waiting**, **Converting…** or **Done** for every track and follows along until you scroll; **Follow the conversion** brings it back. The bar at the bottom reads like “Converting 12 of 80 — <track> — about 3 min left”. **Cancel** keeps the files that are already written, and they are still added to the import file.
 
-![Converting: a status for every track](docs/images/macos-app-v3/converting.png)
+![Converting: a status for every track](docs/images/macos-app-v4/converting.png)
 
 At the end the app says how many tracks were converted, lists each track with a problem and what to do about it, and shows the steps for Rekordbox with a **Copy path** button. **Show in Finder** opens the output folder.
 
-![Finished, with one track that needs attention](docs/images/macos-app-v3/partial.png)
+![Finished, with one track that needs attention](docs/images/macos-app-v4/partial.png)
 
 | Title | Meaning |
 | --- | --- |
@@ -138,9 +138,9 @@ Play one track. Confirm it is on a disk Rekordbox can read.
 
 ## 6. Manage the converted library (safe removal)
 
-When the output folder already holds a converted library, **Manage converted library…** appears under **Save to**. It shows that **generated** library; your Rekordbox source XML stays read-only. A bar across the top says so while you are in it.
+When the output folder already holds a converted library, **Manage converted library…** appears at the bottom of the sidebar. It shows that **generated** library; your Rekordbox source XML stays read-only. A bar across the top says so while you are in it.
 
-![Managing the converted library](docs/images/macos-app-v3/manage.png)
+![Managing the converted library](docs/images/macos-app-v4/manage.png)
 
 - Select tracks or playlists and click **Remove from playlist**, **Move to Trash…** or **Remove this playlist…**. Right-click has the same actions, and **Show in Finder** for a track file.
 - What you remove stays in the list, struck through, with **Undo** beside it.
@@ -156,8 +156,8 @@ When the output folder already holds a converted library, **Manage converted lib
 | Symptom | What to do |
 | --- | --- |
 | Gatekeeper blocks the app | Right-click → **Open** (ad-hoc signed build). |
-| Documents access denied | App still runs; default output is `~/rekordbox-converter`. **Change…** picks another folder. |
-| Convert disabled | The reason is shown under the button. |
+| Documents access denied | App still runs; default output is `~/rekordbox-converter`. **Save to → Change folder…** picks another. |
+| Convert disabled | The reason is shown above the button. |
 | Blocked in preview | Choose **Keep my file** or **Overwrite** for files changed outside this app. Otherwise free disk space or fix missing sources, then convert again. |
 | Help → Check for Updates… | Contacts GitHub Releases; may say up to date vs the latest **published** tag. See [SECURITY.md](SECURITY.md). |
 | Folder refused / “unmanaged” | Do **not** delete only `.rekordbox-converter-manifest.json`. Back up or recreate the **whole** output library, or choose a new empty folder. |

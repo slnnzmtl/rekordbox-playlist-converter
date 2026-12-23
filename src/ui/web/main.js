@@ -5,32 +5,38 @@
 const screens = {};
 
 ui.view("top", ["app", "library", "manage"], (s) => screens[s.app.screen] && screens[s.app.screen].top(s));
-ui.view("middle", ["app", "library", "playlists", "tracks", "statuses", "manage"],
+ui.view("middle", ["app", "library", "playlists", "tracks", "statuses", "manage", "convert"],
   (s) => screens[s.app.screen] && screens[s.app.screen].middle(s));
 
 screens.main = (() => {
-  const { button, link, step } = ui.parts;
+  const { button, link, icon } = ui.parts;
 
   const isLocked = (s) => s.app.locked !== "";
   const openAnother = (s, props) => button("Open another…", () => ui.send("openLibrary"), { disabled: isLocked(s), ...props });
   const reload = (s, props) => button("Reload", () => ui.send("reloadLibrary"), { disabled: isLocked(s), ...props });
 
-  function top(s) {
-    const { name, folder, playlists, loading, error } = s.library;
-    const about = loading ? "Loading…" : error ? "Did not load"
-      : `${folder} · ${playlists.toLocaleString("en")} ${playlists === 1 ? "playlist" : "playlists"}`;
-    return h("div", { class: "bar" },
-      h("div", { class: "grow stack library" },
-        step(1, "Rekordbox library"),
-        h("div", { class: "row names" },
-          h("span", { class: "big path" }, name),
-          h("span", { class: "muted path" + (error && !loading ? " tone-error" : "") }, about))),
-      h("div", { class: "row" }, reload(s), openAnother(s)));
+  const top = (s) => (s.library.error && !s.library.loading) && h("div", { key: "failed", class: "bar plain" },
+    h("span", { class: "strong clip" }, s.library.name), h("span", { class: "small tone-error" }, "Did not load"));
+
+  /** The library's name; its menu has the rest. */
+  function library(s) {
+    const { name, folder, playlists, loading } = s.library;
+    const about = loading ? "Loading…" : `${playlists.toLocaleString("en")} ${playlists === 1 ? "playlist" : "playlists"} · ${folder}`;
+    return h("button", {
+      type: "button", key: "library", id: "library", class: "library", title: `${folder}/${name}`,
+      "aria-haspopup": "menu", "aria-label": `Library ${name}, ${about}`,
+      onClick: (e) => ui.openMenu(e, [
+        ["Open another…", () => ui.send("openLibrary"), isLocked(ui.state), "⌘O"],
+        ["Reload", () => ui.send("reloadLibrary"), isLocked(ui.state), "⌘R"],
+      ], { under: e.currentTarget, about: `${folder}/${name}` }),
+    },
+      h("span", { class: "grow stack" }, h("span", { class: "big clip" }, name), h("span", { class: "muted clip" }, about)),
+      icon("down", 14));
   }
 
   function failed(s) {
     return h("div", { key: "failed", class: "center" }, h("div", { class: "message" },
-      h("h1", {}, "This library did not load"),
+      h("h1", { class: "title" }, "This library did not load"),
       h("p", { class: "soft path selectable", role: "alert" }, s.library.error),
       h("div", { class: "row" }, reload(s, { class: "primary" }), openAnother(s))));
   }
@@ -40,51 +46,58 @@ screens.main = (() => {
 
   function middle(s) {
     if (s.library.error && !s.library.loading) return failed(s);
-    const converting = lists.hasStatuses(s);
+    const following = lists.hasStatuses(s);
+    const converting = s.app.locked === "converting";
+    const { summary, hidden, missing, scanning } = s.tracks;
     return lists.panes(s,
       [
-        h("div", { class: "row spread titles" },
-          step(2, s.app.locked === "converting" ? "Playlists" : "Choose playlists"),
-          h("span", { class: "muted figures", title: s.app.locked === "converting" ? "Locked while converting" : undefined },
-            s.app.locked === "converting" ? "Locked while converting" : s.playlists.summary)),
+        library(s),
         searchBox(s, "playlists"),
+        h("div", { key: "titles", class: "titles" },
+          h("h2", { class: "small strong muted" }, "Playlists"),
+          h("span", { class: "muted figures" }, converting ? "Locked while converting" : s.playlists.summary)),
         lists.framed(lists.playlists({ key: "main" }), s.playlists.hint, { key: "list" }),
-        s.app.locked !== "converting" && h("div", { key: "links", class: "links" },
+        !converting && h("div", { key: "links", class: "links" },
           link("Select all", () => ui.send("tickAllPlaylists"), { disabled: isLocked(s) }),
-          link("Clear selection", () => ui.send("clearPlaylists"), { disabled: isLocked(s) })),
+          link("Clear", () => ui.send("clearPlaylists"), { disabled: isLocked(s), "aria-label": "Clear selection", title: "Clear selection" })),
+        s.convert && s.convert.hasConverted && h("div", { key: "foot", class: "foot" },
+          h("button", { type: "button", class: "manage", disabled: !s.convert.canManage, onClick: () => ui.send("openManage") },
+            icon("sliders"), h("span", { class: "clip" }, "Manage converted library…"))),
       ],
       [
-        h("div", { class: "row spread titles tracks-title" },
+        h("div", { key: "heading", class: "heading" },
           h("div", { class: "about" },
-            h("h2", { class: "big" }, "Tracks"),
-            converting
-              ? lists.following()
-              : h("span", { key: "summary", class: "muted clip", title: s.tracks.summary, role: "status" }, s.tracks.summary),
-            s.tracks.scanning && !converting && h("span", { key: "scanning", class: "muted scanning" }, "Reading files…")),
+            h("h1", { class: "title" }, "Tracks"),
+            following ? lists.following() : [
+              h("span", { key: "summary", class: "muted", role: "status" }, summary),
+              hidden && h("span", { key: "hidden", class: "tone-warn" }, hidden),
+              missing > 0 && h("span", { key: "missing", class: "tone-error" }, `${missing.toLocaleString("en")} ${missing === 1 ? "file" : "files"} not found`),
+              scanning && h("span", { key: "scanning", class: "muted scanning" }, "Reading files…"),
+            ]),
           searchBox(s, "tracks")),
-        lists.framed(lists.tracks({ key: "main", columns }), s.tracks.hint, { key: "list", class: "framed" }),
+        lists.framed(lists.tracks({ key: "main", columns }), s.tracks.hint, { key: "list" }),
       ]);
   }
 
-  const { tick, number, track, source, rating, status } = lists.columns;
+  const { tick, gap, number, track, source, rating, status } = lists.columns;
   const boxes = tick("Include");
-  const columns = (s) => (lists.hasStatuses(s) ? [number, track, source, status] : [boxes, number, track, source, rating]);
+  const columns = (s, width) => (
+    lists.hasStatuses(s) ? [gap(width < 600 ? "16px" : "44px"), number, track, width < 600 ? { ...source, width: "140px" } : source, status]
+    : [boxes, number, track, source, width >= 600 && rating].filter(Boolean));
 
   return { top, middle };
 })();
 
 screens.empty = (() => {
   const { button, link, step } = ui.parts;
-  const top = () => h("div", { class: "bar" },
-    h("div", { class: "grow stack library" },
-      step(1, "Rekordbox library"),
-      h("span", { class: "big muted" }, "No library open yet")));
+  const top = () => h("div", { key: "empty", class: "bar plain" },
+    step(1, "Rekordbox library"), h("span", { class: "muted" }, "No library open yet"));
 
   const middle = (s) => h("div", { key: "empty", class: "center" }, h("div", { class: "message" },
     h("svg", { viewBox: "0 0 48 48", width: 48, height: 48, "aria-hidden": "true", class: "sheet" },
       h("path", { d: "M12 5h16l10 10v28H12z", "stroke-linejoin": "round" }),
       h("path", { d: "M28 5v10h10M19 27h12M19 34h8", "stroke-linecap": "round" })),
-    h("h1", {}, "Open your Rekordbox library"),
+    h("h1", { class: "title" }, "Open your Rekordbox library"),
     h("p", { class: "soft" }, "Export it from Rekordbox first: File → Export Collection in xml format. Then open that file here."),
     h("div", { class: "row" },
       button("Open XML…", () => ui.send("openLibrary"), { class: "primary large" }),

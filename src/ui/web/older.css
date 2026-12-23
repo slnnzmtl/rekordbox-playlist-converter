@@ -9,5 +9,6 @@
   .list.by-mouse:focus .cursor { box-shadow: none; }
   .divider:focus { background: var(--focus); box-shadow: 0 0 0 1px var(--focus); outline: none; }
   .menu button:focus { background: var(--primary); color: var(--on-primary); outline: none; }
+  .menu button:focus .muted { color: inherit; }
   .guide nav button:focus { outline-offset: -2px; }
 }

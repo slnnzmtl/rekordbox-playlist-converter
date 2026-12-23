@@ -108,7 +108,7 @@ class Conversion(Part):
     def start_convert(self) -> None:
         app = self.app
         chosen = app.settings.chosen()
-        # The button is off with the reason under it; this is for a late click.
+        # The button is off with the reason above it; this is for a late click.
         if app.locked or app.manage.active or app.dialogs.any_open or not isinstance(chosen, Selection):
             return
         library, settings = app.library, app.settings
