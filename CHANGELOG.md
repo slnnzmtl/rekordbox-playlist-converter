@@ -1,10 +1,12 @@
 # Changelog
 
-## Unreleased
+## 2.2.0
 
-The app has a new window, in light and dark. Output libraries and preferences
-from 2.x keep working, and the command line is unchanged. The app now needs
-macOS 12 or later.
+The app has a completely new window, in light and dark. It now needs **macOS 12
+or later**; on an older Mac, stay on 2.1.0. Output libraries and preferences
+from 2.x keep working, files are converted exactly as in 2.1.0, and the command
+line is unchanged. One thing to know before converting: ticked tracks that a
+search hides are now converted too.
 
 **New window**
 
@@ -30,6 +32,8 @@ macOS 12 or later.
   restart.
 - The XML and the output folder are chosen in the file dialog; their paths can
   no longer be typed.
+- Welcome and **How to Use…** are a short guide in steps.
+- **Search for Rekordbox XML…** says so when it finds nothing.
 
 **Converting**
 
@@ -46,6 +50,8 @@ macOS 12 or later.
 
 - What you remove stays visible, struck through, with **Undo** until you save.
 - Buttons for removing playlists and tracks beside the right-click menu.
+- When a playlist lists the same track twice, the line you remove is the one
+  that goes. Before, it was always the first.
 - Return no longer confirms moving files to the Trash, and a file in several
   playlists is counted once.
 

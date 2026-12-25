@@ -11,9 +11,9 @@ Turn a Rekordbox playlist of lossless tracks into **WAV** or **AIFF** files, **w
 
 Supports the Rekordbox **6** and **7** XML export → convert → **rekordbox xml** import **workflow**. Live import is **verified on macOS** with Rekordbox **6.8.5** and **7.2.18** (cues, grids, ratings, playlist order, repeated Keys, shared tracks, and playback from the converter Location). Other Rekordbox builds, Windows live import, and empty checklist cells are **untested**, not a claim of support. Evidence: [docs/rekordbox-xml-import-checklist.md](docs/rekordbox-xml-import-checklist.md).
 
-**Not File → Import.** Rekordbox loads this XML from the **rekordbox xml** pane. The full click-path with screenshots is in **[USAGE.md](USAGE.md)** (macOS app **v2.1.0**).
+**Not File → Import.** Rekordbox loads this XML from the **rekordbox xml** pane. The full click-path with screenshots is in **[USAGE.md](USAGE.md)** (macOS app **v2.2.0**).
 
-This tree is **2.1.0**. Download the macOS app from [Releases](https://github.com/slnnzmtl/rekordbox-playlist-converter/releases/tag/v2.1.0), or [build this tree](#build-the-app). Use [USAGE.md](USAGE.md) with **2.1.0**, not an older **v1.x** download. The **CLI** runs on macOS, Linux, and Windows (Python 3.10+ and `ffmpeg`).
+This tree is **2.2.0**. Download the macOS app from [Releases](https://github.com/slnnzmtl/rekordbox-playlist-converter/releases/tag/v2.2.0), or [build this tree](#build-the-app). Use [USAGE.md](USAGE.md) with **2.2.0**, not an older **v1.x** download. The **CLI** runs on macOS, Linux, and Windows (Python 3.10+ and `ffmpeg`).
 
 ## What gets converted
 
@@ -34,7 +34,7 @@ Quality flags are a **ceiling**, not a target: 16-bit tracks stay 16-bit; 44.1 k
 
 ## macOS app (no Terminal)
 
-**Simple Rekordbox Converter.app** is a **universal** binary (Intel and Apple Silicon) for **2.1.0**. Download from [Releases](https://github.com/slnnzmtl/rekordbox-playlist-converter/releases/tag/v2.1.0), or [build this tree](#build-the-app) below.
+**Simple Rekordbox Converter.app** is a **universal** binary (Intel and Apple Silicon) for **2.2.0**. Download from [Releases](https://github.com/slnnzmtl/rekordbox-playlist-converter/releases/tag/v2.2.0), or [build this tree](#build-the-app) below.
 
 ![Main window](docs/images/macos-app-v4/main.png)
 

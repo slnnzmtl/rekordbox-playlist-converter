@@ -1,16 +1,16 @@
-# How to use Simple Rekordbox Converter (macOS app v2.1.0)
+# How to use Simple Rekordbox Converter (macOS app v2.2.0)
 
 Goal: new **WAV** or **AIFF** copies of a playlist, with cues, loops, beatgrid, rating, BPM, key, comments, colour, and tags, **without touching your originals**. The import playlist is named `{your playlist} [WAV]` or `{your playlist} [AIFF]`.
 
-This guide is for the **packaged macOS app v2.1.0**. Menu names match **Rekordbox 7**; Rekordbox 6 is the same idea: export the collection, then use the **rekordbox xml** pane — never **File → Import**.
+This guide is for the **packaged macOS app v2.2.0**. Menu names match **Rekordbox 7**; Rekordbox 6 is the same idea: export the collection, then use the **rekordbox xml** pane — never **File → Import**.
 
-The pictures show made-up tracks. The app follows your Mac’s light or dark setting. Get the app from [GitHub Releases](https://github.com/slnnzmtl/rekordbox-playlist-converter/releases/tag/v2.1.0), or build this tree with `./scripts/build-macos-app.sh` (see [README.md](README.md)). Do not follow this guide against an older **v1.x** download.
+The pictures show made-up tracks. The app follows your Mac’s light or dark setting. Get the app from [GitHub Releases](https://github.com/slnnzmtl/rekordbox-playlist-converter/releases/tag/v2.2.0), or build this tree with `./scripts/build-macos-app.sh` (see [README.md](README.md)). Do not follow this guide against an older **v1.x** download.
 
 ---
 
 ## 1. Download, first launch, permissions, updates
 
-1. Get **Simple Rekordbox Converter.app** (universal2) for **2.1.0** from [GitHub Releases](https://github.com/slnnzmtl/rekordbox-playlist-converter/releases/tag/v2.1.0), or build this repository (README → Build the .app).
+1. Get **Simple Rekordbox Converter.app** (universal2) for **2.2.0** from [GitHub Releases](https://github.com/slnnzmtl/rekordbox-playlist-converter/releases/tag/v2.2.0), or build this repository (README → Build the .app).
 2. **First launch.** The app is ad-hoc signed. If Gatekeeper blocks it, right-click the `.app` → **Open**.
 3. **Documents access.** macOS may ask for Documents access. If you decline, the app still opens and defaults to `~/rekordbox-converter` (choosing a folder in Documents yourself still works). With Documents allowed, the default output folder is `~/Documents/rekordbox-converter`.
 4. **Welcome.** On first launch, read the short guide and choose whether to share anonymous usage analytics (the checkbox is **checked by default**; uncheck it to stay off; closing the dialog with Escape also leaves it off). **Get started**, or open the full in-app guide.
