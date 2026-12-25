@@ -11,7 +11,7 @@ The pictures show made-up tracks. The app follows your Mac’s light or dark set
 ## 1. Download, first launch, permissions, updates
 
 1. Get **Simple Rekordbox Converter.app** (universal2) for **2.2.0** from [GitHub Releases](https://github.com/slnnzmtl/rekordbox-playlist-converter/releases/tag/v2.2.0), or build this repository (README → Build the .app).
-2. **First launch.** The app is ad-hoc signed. If Gatekeeper blocks it, right-click the `.app` → **Open**.
+2. **First launch.** The app is ad-hoc signed, so macOS (Gatekeeper) blocks the first start. On **macOS 15 or later**, try to open it once, then go to System Settings → **Privacy & Security**, scroll down and click **Open Anyway**. On **macOS 12 to 14**, right-click the `.app` → **Open**.
 3. **Documents access.** macOS may ask for Documents access. If you decline, the app still opens and defaults to `~/rekordbox-converter` (choosing a folder in Documents yourself still works). With Documents allowed, the default output folder is `~/Documents/rekordbox-converter`.
 4. **Welcome.** On first launch, read the short guide and choose whether to share anonymous usage analytics (the checkbox is **checked by default**; uncheck it to stay off; closing the dialog with Escape also leaves it off). **Get started**, or open the full in-app guide.
 
@@ -155,7 +155,7 @@ When the output folder already holds a converted library, **Manage converted lib
 
 | Symptom | What to do |
 | --- | --- |
-| Gatekeeper blocks the app | Right-click → **Open** (ad-hoc signed build). |
+| Gatekeeper blocks the app | macOS 15 or later: try to open it, then System Settings → Privacy & Security → **Open Anyway**. macOS 12 to 14: right-click → **Open**. (Ad-hoc signed build.) |
 | Documents access denied | App still runs; default output is `~/rekordbox-converter`. **Save to → Change folder…** picks another. |
 | “File not found” | Connect the drive the music is on; the app looks again by itself. If it stays, the file was moved or renamed: relocate it in Rekordbox, export again, and choose **Reload**. |
 | Convert disabled | The reason is shown above the button. |

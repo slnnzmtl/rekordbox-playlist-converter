@@ -27,13 +27,17 @@ search hides are now converted too.
   for again by themselves. Before, they stayed “File not found” until a reload.
 - Everything works from the keyboard: arrows, Space, Command-A, Command-O
   (open), Command-R (reload), Command-F (search playlists, then tracks).
-- File menu with Open…, Open Recent and Reload.
+- File menu with Open…, Open Recent and Reload (was **Refresh**).
 - The window's size and position, the divider and the sorting are kept after a
   restart.
 - The XML and the output folder are chosen in the file dialog; their paths can
   no longer be typed.
 - Welcome and **How to Use…** are a short guide in steps.
 - **Search for Rekordbox XML…** says so when it finds nothing.
+- **Send Anonymous Usage Statistics** in the Help menu is the new name of
+  **Share anonymous usage analytics**. Your choice is kept.
+- The guides say how to open the app on macOS 15 or later, where right-click →
+  Open no longer works: **Open Anyway** in System Settings → Privacy & Security.
 
 **Converting**
 

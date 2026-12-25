@@ -42,7 +42,7 @@ Quality flags are a **ceiling**, not a target: 16-bit tracks stay 16-bit; 44.1 k
 
 Needs macOS 12 or later. It follows your light or dark setting.
 
-1. **Download / Open.** Ad-hoc signed: if Gatekeeper blocks it, right-click → **Open**. Documents access is optional (fallback `~/rekordbox-converter`).
+1. **Download / Open.** Ad-hoc signed, so macOS blocks the first start. On macOS 15 or later, try to open it once, then click **Open Anyway** in System Settings → Privacy & Security. On macOS 12 to 14, right-click → **Open**. Documents access is optional (fallback `~/rekordbox-converter`).
 2. **Welcome & updates.** The first-launch analytics checkbox is checked by default; uncheck it to stay off. Help → **Check for Updates…** may contact GitHub Releases (separate from analytics). See [SECURITY.md](SECURITY.md) and [Privacy](#privacy).
 3. **Export & convert.** Export the Rekordbox collection XML, tick playlists and tracks, choose WAV or AIFF and a quality limit, then **Convert**. A preview shows what happens to each file first; files you changed yourself are kept or overwritten as you choose.
 4. **Finish & import.** Cancel keeps written files; the report lists every track with a problem and what to do. Then in Rekordbox set **Imported Library** to `rekordbox-import.xml` and Import Playlist. **Manage converted library…** can safely remove playlists/tracks from a generated library.
