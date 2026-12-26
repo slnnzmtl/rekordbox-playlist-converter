@@ -485,6 +485,21 @@ class ConvertingTests(PageCase):
         self.assertTrue(any("Converting…" in line for line in self.shown(app, TRACK_LIST)))
         self.assertTrue(convert(390))
 
+    def test_a_page_loaded_during_a_conversion_follows_it(self) -> None:
+        lists, app = self.show(many(400, 20))
+        app.click("text=Select all")
+        statuses = self.start_converting(lists)
+        ids = list(statuses)
+        for row in ids[:300]:
+            statuses[row] = "done"
+        statuses[ids[300]] = "converting"
+        app.app.touch("statuses")
+        app.settle()
+        app.new_page()
+        app.settle()
+        self.assertIn("The list follows the conversion.", app.text("#middle"))
+        self.assertTrue(any("Converting…" in line for line in self.shown(app, TRACK_LIST)))
+
     def test_a_track_twice_in_a_playlist_has_one_status(self) -> None:
         lists, app = self.show(library_xml(TRACKS, [("A", [1, 2, 1])]))
         app.click("text=Select all")

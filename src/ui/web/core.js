@@ -126,8 +126,11 @@ const ui = (() => {
   /** Run *fn* itself when one of the sections changes; for lists. */
   const watch = (needs, fn) => views.push({ needs, run: () => state.app && fn(state) });
 
-  let sent = 0;  // numbered, as the bridge may swap two quick ones
-  const send = (action, data) => window.pywebview.api.send(++sent, action, data || {});
+  // Numbered, as the bridge may swap two quick ones. A page that is loaded again
+  // counts from 1, so it needs another name.
+  const page = String(Math.random());
+  let sent = 0;
+  const send = (action, data) => window.pywebview.api.send(page, ++sent, action, data || {});
   const command = (name, fn) => { commands[name] = fn; };
   const runCommand = (name) => { if (!state.dialogs.length && commands[name]) commands[name](); };
 

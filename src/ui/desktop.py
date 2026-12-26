@@ -79,6 +79,11 @@ class DesktopHost:
             except Exception:  # noqa: BLE001 - the window is closing
                 log.exception("the page could not be reached")
 
+    def new_page(self) -> None:
+        with self._news:  # meant for the page that is gone
+            self._patch, self._commands = None, []
+        self.window.load_html(build_page(), "")
+
     # --- the system ----------------------------------------------------------
 
     def _main(self, task: Callable[[], object]) -> None:
@@ -187,21 +192,46 @@ class Bridge:
     """All the page can call: one method.
 
     pywebview calls it on a new thread each time, so two quick clicks can arrive
-    swapped. The page numbers them, and one that is early waits here.
+    swapped. The page numbers them, and one that is early waits here. Each page
+    has an id of its own and counts from 1.
     """
 
     def __init__(self, send: Callable[[str, dict[str, Any]], object]) -> None:
         self._send = send
         self._lock = threading.Lock()
+        self._page = ""
+        self._gone: set[str] = set()  # pages before this one
         self._next = 1
         self._early: dict[int, tuple[str, dict[str, Any]]] = {}
 
-    def send(self, number: int, action: str, payload: dict[str, Any]) -> None:
+    def send(self, page: str, number: int, action: str, payload: dict[str, Any]) -> None:
         with self._lock:
+            if page in self._gone:
+                return
+            if page != self._page:
+                self._gone.add(self._page)
+                self._page, self._next, self._early = page, 1, {}
             self._early[number] = (action, payload)
             while self._next in self._early:
                 self._send(*self._early.pop(self._next))
                 self._next += 1
+
+
+def _watch_page(ended: Callable[[], object]) -> None:
+    """Call *ended* when the process that draws the page has ended, as macOS may
+    do when memory is short. Without this the window stays empty: pywebview does
+    not listen for it, and the most WebKit does by itself is load "about:blank".
+
+    Before the window is made, as WebKit asks its delegate only once what it
+    listens for.
+    """
+    from webview.platforms.cocoa import BrowserView
+
+    class PageDelegate(BrowserView.BrowserDelegate):
+        def webViewWebContentProcessDidTerminate_(self, _webview):
+            ended()
+
+    BrowserView.BrowserDelegate = PageDelegate  # type: ignore[misc]
 
 
 def run(check: Callable[[Controller, DesktopHost], object] | None = None) -> None:
@@ -228,6 +258,7 @@ def run(check: Callable[[Controller, DesktopHost], object] | None = None) -> Non
     )
 
     host.window = window
+    _watch_page(controller.page_ended)
 
     def closing() -> bool:
         # On the main thread; it must not wait for the page or the loop.

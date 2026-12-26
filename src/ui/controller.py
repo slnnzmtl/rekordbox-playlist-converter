@@ -24,10 +24,12 @@ from version import __version__
 
 T = TypeVar("T")
 NOTICE_SECONDS = 3.0
+NEW_PAGE_SECONDS = 0.5  # a page that ends again and again must not keep the Mac busy
 
 
 class Controller(Part):
-    """Everything here runs on ``loop``, except send() and may_close()."""
+    """Everything here runs on ``loop``, except send(), page_ended() and
+    may_close()."""
 
     def __init__(self, host: Host, loop: Loop) -> None:
         super().__init__(self)
@@ -139,6 +141,14 @@ class Controller(Part):
             self._started = True
             for part in self.parts:
                 part.start()
+
+    def page_ended(self) -> None:
+        """The page is gone, the app goes on. Callable from any thread."""
+        self.loop.post(self._replace_page)
+
+    def _replace_page(self) -> None:
+        self._page_ready = False  # what changes now waits for the next page
+        self.loop.later(NEW_PAGE_SECONDS, self.host.new_page)
 
     @action("titleBar")
     def title_bar(self, double: bool) -> None:

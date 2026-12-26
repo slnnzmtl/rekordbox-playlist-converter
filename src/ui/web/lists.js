@@ -274,6 +274,9 @@ const lists = (() => {
     const stopFollowing = () => { if (follower.on) setFollowing(false); };
 
     function follow() {
+      // A page loaded during a conversion paints once before the list is on it.
+      // It paints again when it is, and only then can it scroll.
+      if (!list.spec.el.isConnected) return;
       const running = hasStatuses(state);
       if (running !== follower.running) {
         follower.running = running;

@@ -228,6 +228,38 @@ class RunTests(ConvertPageCase):
             self.app.settle()
         self.assertIn("Cancelled. 2 of 7 tracks", self.app.text("#notice"))
 
+    def test_a_new_page_takes_over_while_converting(self) -> None:
+        """macOS can end the process that draws the page; another one follows."""
+        page = self.app.page
+        with Gate(after=2) as gate:
+            self.press_button("Convert 7 tracks")
+            self.button("Convert 6 tracks").click()
+            page.evaluate("() => 0")
+            until(self.app, lambda: (self.app.state["run"] or {}).get("title") == "Converting 3 of 6")
+
+            self.app.new_page()
+            page = self.app.page
+            for _ in range(5):
+                page.evaluate("() => 0")
+                self.app.step()
+            self.assertIn("Converting 3 of 6", self.app.text("#bottom"), "the new page is not heard")
+            self.assertIn("Radio show", self.app.text())
+
+            self.assertFalse(self.app.app.may_close())
+            self.app.step()
+            self.button("Keep converting").click()
+            page.evaluate("() => 0")
+            self.app.step()
+            self.assertIsNone(self.app.dialog)
+
+            self.assertFalse(self.app.app.may_close())
+            self.app.step()
+            self.button("Cancel and close").click()
+            page.evaluate("() => 0")
+            gate.open()
+            self.app.settle()
+        self.assertTrue(self.host.closed)
+
 
 class PreviewTests(ConvertPageCase):
     def rows(self) -> list[str]:
