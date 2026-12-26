@@ -96,11 +96,23 @@ class BridgeTests(unittest.TestCase):
     def test_actions_that_arrive_swapped_run_in_order(self) -> None:
         seen: list[str] = []
         bridge = Bridge(lambda action, _payload: seen.append(action))
-        bridge.send(2, "second", {})
-        bridge.send(3, "third", {})
+        bridge.send("a", 2, "second", {})
+        bridge.send("a", 3, "third", {})
         self.assertEqual(seen, [])
-        bridge.send(1, "first", {})
+        bridge.send("a", 1, "first", {})
         self.assertEqual(seen, ["first", "second", "third"])
+
+    def test_a_new_page_starts_over_and_late_calls_of_the_old_one_are_dropped(self) -> None:
+        seen: list[str] = []
+        bridge = Bridge(lambda action, _payload: seen.append(action))
+        for number, action in ((1, "ready"), (2, "click"), (4, "waits for the third")):
+            bridge.send("old", number, action, {})
+        seen.clear()
+        bridge.send("new", 2, "new click", {})
+        bridge.send("old", 3, "late", {})
+        bridge.send("old", 1, "late", {})
+        bridge.send("new", 1, "new ready", {})
+        self.assertEqual(seen, ["new ready", "new click"])
 
 
 class GeometryTests(unittest.TestCase):
@@ -134,6 +146,24 @@ class ControllerTests(unittest.TestCase):
         app.app.touch(*first["set"])
         app.loop.run_pending()
         self.assertEqual(app.host.patches, [], "nothing had changed")
+
+    def test_a_page_that_ended_is_loaded_again_and_gets_everything(self) -> None:
+        app = App().start()
+        app.app.say("Path copied", seconds=60)
+        app.settle()
+        app.app.page_ended()
+        app.settle()
+        app.app.touch("app")
+        app.app.unsay("Path copied")
+        app.app.say("Reloaded", seconds=60)
+        app.settle()
+        self.assertEqual(app.state["notice"]["text"], "Path copied", "nothing goes to a page that is gone")
+        app.wait(1)
+        self.assertEqual(app.host.new_pages, 1)
+        app.state = {name: {} for name in MAPS}
+        app.do("ready")
+        self.assertEqual(app.state["notice"]["text"], "Reloaded")
+        self.assertLessEqual(set(SECTIONS), set(app.state))
 
     def test_the_title_of_the_window_has_the_version(self) -> None:
         self.assertEqual(TITLE, f"Simple Rekordbox Converter {__version__}")

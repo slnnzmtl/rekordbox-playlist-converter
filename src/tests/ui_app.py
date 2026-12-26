@@ -18,6 +18,7 @@ from typing import Any
 
 import rb_playlist_to_wav  # noqa: F401  (first, because of an import cycle)
 from ui.controller import Controller
+from ui.desktop import Bridge
 from ui.loop import Loop
 from ui.menu import Item, Menu
 from ui.messages import MAPS, Patch, apply_patch
@@ -46,12 +47,16 @@ class FakeHost:
         self.title_bar_uses: list[bool] = []  # True: a double click
         self.menus: tuple[Menu, ...] = ()
         self.closed = False
+        self.new_pages = 0
 
     def push(self, patch: Patch) -> None:
         self.patches.append(patch)
 
     def command(self, name: str) -> None:
         self.commands.append(name)
+
+    def new_page(self) -> None:
+        self.new_pages += 1
 
     def choose_file(self, title, folder, done) -> None:
         self.asked.append((title, folder))
@@ -178,17 +183,26 @@ class PageApp(App):
         page.on("pageerror", lambda e: self.errors.append(str(e)))
         page.on("console", lambda m: m.type == "error" and self.errors.append(m.text))
         page.on("request", lambda r: self.requests.append(r.url))
-        page.expose_function("rbSend", lambda _n, action, data: self.app.send(action, data))
+        bridge = Bridge(self.app.send)
+        page.expose_function("rbSend", lambda *call: bridge.send(*call))
 
     def start(self) -> PageApp:
+        self._load()
+        self.settle()
+        return self
+
+    def new_page(self) -> None:
+        """The page is gone, with all it knew, and loads again. Does not wait for jobs."""
+        self.page.goto("about:blank")
+        self._load()
+
+    def _load(self) -> None:
         self.page.set_content(build_page())
         # Added after loading, as pywebview does.
         self.page.evaluate(
             "() => { window.pywebview = {api: {send: window.rbSend}};"
             " window.dispatchEvent(new Event('pywebviewready')); }"
         )
-        self.settle()
-        return self
 
     def settle(self) -> None:
         while True:

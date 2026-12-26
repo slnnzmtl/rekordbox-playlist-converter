@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- When macOS ends the process that draws the window, for example because memory
+  is short, the window draws itself again and a running conversion goes on.
+  Before, it stayed empty, and during a conversion the app could only be
+  force-quit.
+
+## Unreleased
+
 The app has a new window, in light and dark. Output libraries and preferences
 from 2.x keep working, and the command line is unchanged. The app now needs
 macOS 12 or later.

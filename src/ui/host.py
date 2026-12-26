@@ -24,6 +24,9 @@ class Host(Protocol):
         A page with an open dialog ignores it.
         """
 
+    def new_page(self) -> None:
+        """Load the page again, as the one before is gone. It says "ready"."""
+
     def choose_file(self, title: str, folder: str, done: Callable[[Path | None], None]) -> None:
         """Show an open dialog for an XML file; *done* may come on any thread."""
 

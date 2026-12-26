@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import signal
 import subprocess
 import tempfile
 import threading
@@ -76,6 +78,15 @@ class SelfCheck:
                         self._wait(f"a drive that was {step} went unnoticed", lambda: seen, 15)
         finally:
             self.app._actions["lookAgain"] = look_again
+
+    def _page_ends(self, native: Any, heading: str) -> None:
+        """macOS may end the process that draws the page. Another one follows;
+        what is checked after this is checked on the new page."""
+        self._js("window.$old = true")
+        pid = self._on_main(lambda: native.contentView()._webProcessIdentifier())
+        os.kill(pid, signal.SIGKILL)
+        drawn = f"String(!window.$old && !!({heading}))"
+        self._wait("the page did not come back", lambda: self._js(drawn) == "true", 20)
 
     def _leave(self) -> None:
         """Through the page, as a user does; the process must end after that."""
@@ -198,6 +209,7 @@ class SelfCheck:
             self.problems.append(f"shortcuts did {sorted(seen)}, not {want}")
 
         self._drives()
+        self._page_ends(native, heading)
 
         # Quitting and closing while it is busy must ask first, every way.
         question = "document.querySelectorAll('[role=dialog]').length"
