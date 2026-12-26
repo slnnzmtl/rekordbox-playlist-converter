@@ -33,7 +33,7 @@
 .preview .line-row { display: flex; gap: 16px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
 .preview .rows .line-row { align-items: flex-start; }
 .preview .head { align-items: center; flex: none; height: 32px; padding: 0 16px; color: var(--muted); font-size: 12px; }
-.preview .probe { position: absolute; left: 0; right: 0; visibility: hidden; }
+.preview .probe { position: absolute; height: 0; overflow: hidden; visibility: hidden; }  /* brings no scroll bar */
 .line-row .track, .line-row .what { flex: 1 1 0; min-width: 0; word-break: break-word; }
 .preview .rows .track { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .line-row .action, .line-row .reason { display: block; }

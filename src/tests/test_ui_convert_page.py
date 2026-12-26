@@ -48,11 +48,22 @@ ON_TOP = """() => {
   return bad;
 }"""
 
-# Reasons and results in the preview that are cut, or that reach out of their row.
+# Reasons and results in the preview that are cut, that reach out of their row, or
+# whose row has a line too many.
 CUT_REASONS = """() => [...document.querySelectorAll('#preview-list .reason, #preview-list .result > span')].filter((el) => {
   const r = el.getBoundingClientRect(), row = el.closest('[role=row]').getBoundingClientRect();
-  return el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight || r.top < row.top || r.bottom > row.bottom;
+  return el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight || r.top < row.top || r.bottom > row.bottom
+    || (el.matches('.reason') && row.height > Math.max(52, r.height + 36) + 1);
 }).map((el) => el.textContent)"""
+
+# The tracks whose row is in view from top to bottom.
+IN_VIEW = """() => {
+  const list = document.getElementById('preview-list').getBoundingClientRect();
+  return [...document.querySelectorAll('#preview-list [role=row]')].filter((el) => {
+    const r = el.getBoundingClientRect();
+    return r.top >= list.top - 1 && r.bottom <= list.bottom + 1;
+  }).map((el) => el.querySelector('.track').textContent);
+}"""
 
 # The rows are drawn, one below the other.
 ROWS_FIT = """() => {
@@ -381,6 +392,26 @@ class PreviewTests(ConvertPageCase):
             self.app.settle()
             self.app.page.wait_for_function(ROWS_FIT)
             self.assertEqual(self.app.page.evaluate(CUT_REASONS), [], size)
+
+    def test_a_page_down_or_up_skips_no_file(self) -> None:
+        self.press_button("Convert 7 tracks")
+        template = self.app.dialog["props"]["rows"][1]
+        long = "You kept your version, but the source or the settings changed. " * 3
+        rows = [{**template, "id": i, "track": f"Track {i}", "reason": long if i % 7 == 3 else "Not converted yet"}
+                for i in range(60)]
+        self.app.app.dialogs.update(self.app.dialog["id"], {"rows": rows})
+        for size in ((1120, 760), (720, 560)):
+            self.app.page.set_viewport_size({"width": size[0], "height": size[1]})
+            self.app.settle()
+            self.app.page.wait_for_function(ROWS_FIT)
+            self.app.page.locator("#preview-list").focus()
+            for start, key in (("Home", "PageDown"), ("End", "PageUp")):
+                self.app.press(start)
+                seen = set(self.app.page.evaluate(IN_VIEW))
+                for _ in range(30):
+                    self.app.press(key)
+                    seen.update(self.app.page.evaluate(IN_VIEW))
+                self.assertEqual({row["track"] for row in rows} - seen, set(), (size, key))
 
     def test_a_long_track_name_has_two_lines(self) -> None:
         self.press_button("Convert 7 tracks")

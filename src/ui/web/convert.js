@@ -121,6 +121,7 @@
     if (!fresh.size) return;
     const probe = document.createElement("div");
     probe.className = "probe";
+    probe.style.width = at.clientWidth + "px";
     at.append(probe);
     ui.draw(probe, [...fresh.values()].map((row) => previewRow(row)));
     for (const el of probe.querySelectorAll(".reason")) reasons.heights.set(el.textContent, el.offsetHeight);
