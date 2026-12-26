@@ -1,12 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- When macOS ends the process that draws the window, for example because memory
-  is short, the window draws itself again and a running conversion goes on.
-  Before, it stayed empty, and during a conversion the app could only be
-  force-quit.
-
 ## 2.2.0
 
 The app has a completely new window, in light and dark. It now needs **macOS 12
