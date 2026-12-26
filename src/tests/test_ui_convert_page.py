@@ -217,6 +217,7 @@ class RunTests(ConvertPageCase):
             until(self.app, lambda: (self.app.state["run"] or {}).get("title") == "Converting 3 of 6")
 
             self.app.new_page()
+            page = self.app.page
             for _ in range(5):
                 page.evaluate("() => 0")
                 self.app.step()
