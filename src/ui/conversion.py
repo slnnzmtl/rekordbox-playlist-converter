@@ -190,6 +190,7 @@ class Conversion(Part):
             # Only now is the folder the user's choice; it may stand in for the
             # saved one, which is on a drive that is not connected.
             order = run.order
+            self.app.settings.instead_of = None
             self.app.prefs.save(
                 library_dir=order.folder, output_format=order.output_format,
                 bit_depth=order.bit_depth, sample_rate=order.sample_rate,

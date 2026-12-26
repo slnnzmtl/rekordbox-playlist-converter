@@ -8,9 +8,9 @@ import isolated_home  # noqa: F401  (must come first)
 import threading
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from test_ui_startup import DOCUMENTS, StartCase
+from test_ui_startup import DOCUMENTS, FALLBACK, StartCase
 from ui_app import App
 
 from gui_prefs import load_preferences, load_ui_state
@@ -96,6 +96,98 @@ class FileDialogTests(OpeningCase):
             waiting[0](self.xml("b"))
             app.settle()
         self.assertEqual(app.app.library.path, self.dir / "a.xml")
+
+
+class SavedFolderTests(OpeningCase):
+    """The user's output folder cannot be used now, so another one stands in."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.mine = self.dir / "USB" / "library"  # its drive is not connected
+
+    def saved(self) -> str:
+        return load_preferences()["library_dir"]
+
+    def note(self, app: App) -> str:
+        return app.state["convert"].get("outputNote", "")
+
+    def test_opening_an_xml_keeps_the_folder_on_a_drive_that_is_away(self) -> None:
+        def dialog(app: App) -> None:
+            self.open(app, self.xml("a"))
+
+        def recent(app: App) -> None:
+            app.app.prefs.change_layout(recent_xml=(str(self.xml("a")),))
+            app.do("openRecent", path=str(self.dir / "a.xml"))
+
+        def search(app: App) -> None:
+            app.host.exports = [self.xml("a")]
+            app.do("findLibrary")
+
+        for way in (dialog, recent, search):
+            with self.subTest(way.__name__):
+                app = self.app(library_dir=self.mine).start()
+                self.assertEqual(app.app.settings.output_dir, DOCUMENTS / "rekordbox-converter")
+                way(app)
+                self.assertEqual(app.app.library.path, self.dir / "a.xml")
+                self.assertEqual(load_preferences()["source_xml"], str(self.dir / "a.xml"))
+                self.assertEqual(self.saved(), str(self.mine))
+
+    def test_the_folder_is_used_again_once_the_drive_is_back(self) -> None:
+        self.open(self.app(library_dir=self.mine).start(), self.xml("a"))
+        self.mine.mkdir(parents=True)
+        app = App().start()
+        self.assertEqual(app.app.settings.output_dir, self.mine)
+        self.assertEqual(self.note(app), "")
+
+    def test_opening_an_xml_keeps_a_folder_that_macos_does_not_allow(self) -> None:
+        for broken in (False, True):
+            with self.subTest(broken=broken):
+                app = self.app(library_dir=DOCUMENTS / "mine")
+                app.host.documents = False
+                if broken:
+                    app.host.probe_documents = Mock(side_effect=OSError("no child"))
+                app.start()
+                self.assertEqual(app.app.settings.output_dir, FALLBACK)
+                self.open(app, self.xml("a"))
+                self.assertEqual(self.saved(), str(DOCUMENTS / "mine"))
+                self.assertIn("~/Documents/mine", self.note(app))
+                self.assertIn("macOS", self.note(app))
+
+    def test_the_window_says_why_another_folder_is_shown(self) -> None:
+        app = self.app(library_dir=self.mine).start()
+        self.assertIn(tidy(self.mine), self.note(app))
+        self.assertIn("drive", self.note(app))
+
+    def test_nothing_is_said_while_macos_asks_or_without_a_saved_folder(self) -> None:
+        app = self.app(library_dir=DOCUMENTS / "mine")
+        self.gate(app)
+        app.app.send("ready")
+        app.step()
+        self.assertEqual(self.note(app), "")
+        self.config.unlink()
+        self.assertEqual(self.note(self.app().start()), "")
+
+    def test_a_folder_that_is_chosen_is_stored(self) -> None:
+        """Also when it is the one that stands in."""
+        for folder in (self.dir, DOCUMENTS / "rekordbox-converter"):
+            with self.subTest(folder=folder.name):
+                app = self.app(library_dir=self.mine).start()
+                app.host.answers.append(folder)
+                app.do("changeOutput")
+                self.assertEqual(self.saved(), str(folder))
+                self.assertEqual(self.note(app), "")
+                self.open(app, self.xml("a"))
+                self.assertEqual(self.saved(), str(folder))
+
+    def test_a_link_from_the_old_place_to_the_default_is_no_stand_in(self) -> None:
+        default = DOCUMENTS / "rekordbox-converter"
+        default.mkdir()
+        app = self.app(library_dir=self.mine)
+        self.mine.parent.mkdir()
+        self.mine.symlink_to(default, target_is_directory=True)
+        app.start()
+        self.assertEqual(app.app.settings.output_dir, default)
+        self.assertEqual(self.note(app), "")
 
 
 class RecentTests(OpeningCase):

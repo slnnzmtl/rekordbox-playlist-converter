@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from ui_convert import DemoCase, Gate, make_tone, tick, until
 from ui_app import PageApp, PageTestCase
+from gui_prefs import save_preferences
 
 RADIO = ("", "Radio show")
 
@@ -123,6 +124,26 @@ class BarTests(ConvertPageCase):
         self.assertEqual(asked, ["change", "change"])
         self.app.page.set_viewport_size({"width": 720, "height": 560})
         self.assert_fits("#bottom")
+
+    def test_it_says_why_another_folder_is_shown_also_when_convert_is_ready(self) -> None:
+        asked = []
+        self.app = self.open()
+        self.app.app._actions["changeOutput"] = lambda: asked.append("change")
+        away = self.folder / "USB" / ("A folder with a long name " * 4).strip()
+        save_preferences(library_dir=away)
+        self.app.start()
+        self.app.app.library.load(self.xml)
+        self.app.settle()
+        for size in ((1120, 760), (720, 560)):
+            self.app.page.set_viewport_size(dict(zip(("width", "height"), size)))
+            for ticked in (True, False):
+                self.app.do("tickAllPlaylists" if ticked else "clearPlaylists")
+                with self.subTest(size=size, ticked=ticked):
+                    self.assertEqual(self.app.state["convert"]["enabled"], ticked)
+                    self.assertIn(str(away), self.app.text("#bottom"))
+                    self.assert_fits("#bottom")
+        self.press_button("Change…")
+        self.assertEqual(asked, ["change"])
 
     def test_the_converted_library_can_be_managed_without_the_other(self) -> None:
         self.convert()

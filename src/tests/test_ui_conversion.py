@@ -8,6 +8,7 @@ import isolated_home  # noqa: F401  (must come first)
 import contextlib
 import io
 import json
+import shutil
 import threading
 import unittest
 from pathlib import Path
@@ -17,7 +18,8 @@ from ui_convert import DemoCase, Gate, demo_selection, make_tone, tick, until
 import analytics
 import converter_manifest
 import rb_playlist_to_wav as cli
-from gui_prefs import load_preferences
+from ui_app import App
+from gui_prefs import load_preferences, save_preferences
 from library_lock import library_lock
 from rekordbox_xml import load_dj_playlists
 import ui.conversion
@@ -229,6 +231,25 @@ class PreviewTests(DemoCase):
         self.assertEqual(load_preferences()["library_dir"], "/Volumes/USB/library")
         self.convert()
         self.assertEqual(load_preferences()["library_dir"], str(self.output))
+
+    def test_a_stand_in_folder_becomes_the_users_once_they_convert(self) -> None:
+        shown = Path.home() / "Documents" / "rekordbox-converter"
+        shown.parent.mkdir(exist_ok=True)
+        self.addCleanup(shutil.rmtree, shown, ignore_errors=True)
+        save_preferences(library_dir=self.folder / "USB" / "library")
+        self.app = App().start()
+        self.app.app.library.load(self.xml)
+        self.app.settle()
+        self.app.do("tickAllPlaylists")
+        self.assertEqual(self.app.app.settings.output_dir, shown)
+        self.app.do("startConvert")
+        self.app.answer("back")
+        self.assertEqual(load_preferences()["library_dir"], str(self.folder / "USB" / "library"))
+        self.assertIn("USB", self.app.state["convert"].get("outputNote", ""))
+        self.convert()
+        self.assertEqual(self.app.dialog["kind"], "done")
+        self.assertEqual(load_preferences()["library_dir"], str(shown))
+        self.assertEqual(self.app.state["convert"]["outputNote"], "")
 
     def test_convert_waits_behind_a_dialog(self) -> None:
         self.app.app.dialogs.message("A choice", "that would change the library")

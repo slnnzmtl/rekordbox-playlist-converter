@@ -49,10 +49,12 @@ class Opening(Part):
         self.app.touch("library")
         if remember:
             # With the folder: a default that is in use must stay the same, also
-            # when access to Documents changes. Before the probe is back, the
-            # folder shown may only be a stand-in.
-            known = self.app.startup.folder_known
-            folder = {"library_dir": self.app.settings.output_dir} if known else {}
+            # when access to Documents changes. But never one that only stands in
+            # for the user's, as it may before the probe is back, or later when
+            # theirs cannot be used now.
+            settings = self.app.settings
+            known = self.app.startup.folder_known and settings.instead_of is None
+            folder = {"library_dir": settings.output_dir} if known else {}
             self.app.prefs.save(source_xml=path, **folder)
 
         def shown() -> None:

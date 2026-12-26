@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- An output folder on a drive that is not connected is kept. Before, opening an
+  XML without the drive stored the default folder over yours, so later
+  conversions went there even with the drive back. The same holds for a folder
+  in Documents that macOS does not let the app use.
+- While another folder stands in for yours, the window says so and why. It
+  becomes your folder only when you choose it or convert to it.
+
+## Unreleased
+
 The app has a new window, in light and dark. Output libraries and preferences
 from 2.x keep working, and the command line is unchanged. The app now needs
 macOS 12 or later.
