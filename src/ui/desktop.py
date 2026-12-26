@@ -220,7 +220,7 @@ class Bridge:
 def _watch_page(ended: Callable[[], object]) -> None:
     """Call *ended* when the process that draws the page has ended, as macOS may
     do when memory is short. Without this the window stays empty: pywebview does
-    not listen for it, and WebKit does not load the page again by itself.
+    not listen for it, and the most WebKit does by itself is load "about:blank".
 
     Before the window is made, as WebKit asks its delegate only once what it
     listens for.
