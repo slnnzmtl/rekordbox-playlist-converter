@@ -44,8 +44,9 @@ search hides are now converted too.
 - Every track shows Waiting, Converting or Done, and one progress bar runs
   from start to finish with the time left.
 - The preview starts with a plain summary, lists problems first, and filters
-  by what will happen. Files changed outside the app ask for **Keep my file**
-  or **Overwrite** in the list itself, and nothing is preselected.
+  by what will happen. The reason for each action is always there in full.
+  Files changed outside the app ask for **Keep my file** or **Overwrite** in
+  the list itself, and nothing is preselected.
 - Convert is greyed out while it cannot run, with the reason above it.
 - The report says what to do about each track with a problem, then shows the
   steps for Rekordbox with a **Copy path** button.

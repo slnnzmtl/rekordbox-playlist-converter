@@ -48,6 +48,18 @@ ON_TOP = """() => {
   return bad;
 }"""
 
+# Reasons and results in the preview that are cut, or that reach out of their row.
+CUT_REASONS = """() => [...document.querySelectorAll('#preview-list .reason, #preview-list .result > span')].filter((el) => {
+  const r = el.getBoundingClientRect(), row = el.closest('[role=row]').getBoundingClientRect();
+  return el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight || r.top < row.top || r.bottom > row.bottom;
+}).map((el) => el.textContent)"""
+
+# The rows are drawn, one below the other.
+ROWS_FIT = """() => {
+  const rows = [...document.querySelectorAll('#preview-list [role=row]')].map((el) => el.getBoundingClientRect());
+  return rows.length > 0 && rows.every((r, i) => !i || Math.abs(r.top - rows[i - 1].bottom) < 1);
+}"""
+
 
 class ConvertPageCase(DemoCase, PageTestCase):
     app: PageApp
@@ -350,6 +362,36 @@ class PreviewTests(ConvertPageCase):
         self.app.page.locator("#preview-list").focus()
         self.app.press("End")
         self.assertEqual(self.rows()[-1], "Track 4999")
+
+    def test_reasons_can_be_read_in_full(self) -> None:
+        self.press_button("Convert 7 tracks")
+        (first, *others) = self.app.dialog["props"]["rows"]
+        reasons = [
+            "Converted with another quality",
+            "You kept your version, but the source or the settings changed",
+            "Could not be read: " + "a longer explanation of what is wrong with this file, " * 4,
+            "invalid Rekordbox file URL: file://localhost/" + "a-folder-without-any-space" * 6,
+        ]
+        rows = [first, *({**row, "reason": reason} for row, reason in zip(others, reasons))]
+        rows[1]["note"] = "Reduced from 24-bit · 176.4 kHz"
+        rows += [{**row, "id": 100 + row["id"]} for row in rows]
+        self.app.app.dialogs.update(self.app.dialog["id"], {"rows": rows})
+        for size in ((1120, 760), (720, 560), (1120, 760)):  # also after the window has changed
+            self.app.page.set_viewport_size({"width": size[0], "height": size[1]})
+            self.app.settle()
+            self.app.page.wait_for_function(ROWS_FIT)
+            self.assertEqual(self.app.page.evaluate(CUT_REASONS), [], size)
+
+    def test_a_long_track_name_has_two_lines(self) -> None:
+        self.press_button("Convert 7 tracks")
+        rows = [dict(row) for row in self.app.dialog["props"]["rows"]]
+        rows[0]["track"] = "Some Records - An Artist & Another One - A Title That Goes On (Extended Mix)"
+        self.app.app.dialogs.update(self.app.dialog["id"], {"rows": rows})
+        self.app.settle()
+        cut = self.app.page.locator("#preview-list .track").first.evaluate(
+            "(el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight"
+        )
+        self.assertFalse(cut)
 
 
 class ReportTests(ConvertPageCase):

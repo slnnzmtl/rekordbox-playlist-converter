@@ -110,24 +110,45 @@
     document.getElementById("preview-list").scrollTop = 0;
   }
 
-  const rowHeight = (row) => (row.note ? 44 : 36);
+  // A row has two lines, and more when its reason needs them: a reason is never cut.
+  // They are measured in the page, all at once, as there can be thousands of rows.
+  let reasons = { width: 0, heights: new Map() };
+  const rowHeight = (row) => Math.max(52, 36 + reasons.heights.get(row.reason));
+
+  function measure(at, rows) {
+    if (reasons.width !== at.clientWidth) reasons = { width: at.clientWidth, heights: new Map() };
+    const fresh = new Map(rows.filter((row) => !reasons.heights.has(row.reason)).map((row) => [row.reason, row]));
+    if (!fresh.size) return;
+    const probe = document.createElement("div");
+    probe.className = "probe";
+    at.append(probe);
+    ui.draw(probe, [...fresh.values()].map((row) => previewRow(row)));
+    for (const el of probe.querySelectorAll(".reason")) reasons.heights.set(el.textContent, el.offsetHeight);
+    probe.remove();
+  }
+
+  function fillPreview(at, rows) {
+    measure(at, rows);
+    const head = 34;  // with the frame
+    at.parentElement.style.flexBasis = Math.min(460, rows.reduce((sum, row) => sum + rowHeight(row), head)) + "px";
+    at.$list.set(rows);
+  }
+
   const CHOICES = [["keep", "Keep my file"], ["overwrite", "Overwrite"]];
 
   function previewRow(row, answer) {
-    const cell = (name, text, more) => h("span", { class: `${name} clip`, role: "gridcell", title: text || undefined }, text, more);
     return h("div", { key: row.id, class: "line-row" + (row.problem ? " problem" : row.groups.includes("write") || row.choice ? "" : " idle"), role: "row" },
-      h("span", { class: "track clip", role: "gridcell", title: `${row.track}\n${row.path}` }, row.track),
-      cell("action", row.action),
-      cell("reason", row.reason),
+      h("span", { class: "track", role: "gridcell", title: `${row.track}\n${row.path}` }, row.track),
+      h("span", { class: "what", role: "gridcell" },
+        h("span", { class: "action" }, row.action), " ", h("span", { class: "reason small" }, row.reason)),
       row.choice
         ? h("span", { class: "choose", role: "gridcell" }, h("span", { class: "segments", role: "group", "aria-label": `Your file for ${row.track}` },
           CHOICES.map(([id, text]) => h("button", {
             type: "button", tabindex: -1, "aria-pressed": row.choice === id ? "true" : "false", onClick: () => answer(id, { rows: [row.id] }),
           }, text))))
-        : [h("span", { class: "result", role: "gridcell", title: row.result || undefined },
-            h("span", { class: "clip" }, row.result),
-            row.note && h("span", { class: "clip small tone-warn", title: row.note }, row.note)),
-          cell("size figures", row.size)]);
+        : [h("span", { class: "result", role: "gridcell" },
+            h("span", {}, row.result), " ", row.note && h("span", { class: "small tone-warn" }, row.note)),
+          h("span", { class: "size figures", role: "gridcell" }, row.size)]);
   }
 
   ui.dialog("preview", {
@@ -149,10 +170,10 @@
           p.filters.map((f) => h("button", {
             type: "button", key: f.id, class: "pill" + (f.id === "attention" ? " alert" : ""), "aria-pressed": f.id === filter ? "true" : "false", onClick: () => choose(d, f.id),
           }, f.text, " ", h("span", { class: "figures" }, f.count.toLocaleString("en-US"))))),
-        h("div", { class: "framed preview", style: { "flex-basis": Math.min(460, p.rows.reduce((sum, row) => sum + rowHeight(row), 36)) + "px" } },
+        h("div", { class: "framed preview" },
           h("div", { class: "line-row head", "aria-hidden": "true" },
-            [["track", "Track"], ["action", "Action"], ["reason", "Reason"], ["result", "Result"], ["size", "Size"]]
-              .map(([name, text]) => h("span", { class: `${name} clip` }, text))),
+            [["track", "Track"], ["what", "What happens"], ["result", "Result"], ["size", "Size"]]
+              .map(([name, text]) => h("span", { class: name }, text))),
           h("div", { id: "preview-list", class: "list", role: "grid", "aria-label": "Files", own: true,
             "data-default": !!p.block })),  // Convert is off, so the focus starts here
         line && h("p", { class: "muted order" }, line),
@@ -176,8 +197,12 @@
             return !!id;
           },
         });
+        // Another width wraps the reasons elsewhere. In the next frame, as this changes sizes.
+        new ResizeObserver(() => requestAnimationFrame(() => {
+          if (at.isConnected && at.clientWidth !== reasons.width) fillPreview(at, at.$list.items);
+        })).observe(at);
       }
-      at.$list.set(rowsOf(d));
+      fillPreview(at, rowsOf(d));
     },
   });
 
