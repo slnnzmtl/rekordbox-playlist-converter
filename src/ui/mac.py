@@ -288,6 +288,16 @@ def shortcuts() -> dict[str, str]:
     return found
 
 
+def bring_to_front(window: Any) -> bool:
+    """Is this the window that gets clicks and keys? If not, ask macOS for that,
+    which takes it a moment. Only for the self check: it takes the user's focus."""
+    if AppKit.NSApp.isActive() and window.isKeyWindow():
+        return True
+    AppKit.NSApp.activateIgnoringOtherApps_(True)
+    window.makeKeyAndOrderFront_(None)
+    return False
+
+
 def press(window: Any, key: str, code: int, *, shift: bool = False) -> None:
     """Send Command-*key* to the window, the way a real key press arrives."""
     flags = _COMMAND | (AppKit.NSEventModifierFlagShift if shift else 0)
