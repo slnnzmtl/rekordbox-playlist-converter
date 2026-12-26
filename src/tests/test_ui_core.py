@@ -5,13 +5,14 @@ from __future__ import annotations
 
 import isolated_home  # noqa: F401  (must come first)
 
+import queue
 import threading
 import unittest
 import unittest.mock
 
 from ui_app import App
 
-from ui.desktop import Bridge, combined
+from ui.desktop import Bridge, DesktopHost, combined
 from ui.geometry import centered, restored
 from ui.loop import Loop
 from ui.messages import MAPS, SECTIONS, apply_patch, map_changes
@@ -113,6 +114,34 @@ class BridgeTests(unittest.TestCase):
         bridge.send("old", 1, "late", {})
         bridge.send("new", 1, "new ready", {})
         self.assertEqual(seen, ["new ready", "new click"])
+
+
+class NewPageTests(unittest.TestCase):
+    def test_what_waits_for_the_old_page_does_not_reach_the_new_one(self) -> None:
+        scripts: queue.Queue[str] = queue.Queue()
+        busy = threading.Event()
+
+        class Window:
+            def run_js(self, script: str) -> None:
+                scripts.put(script)
+                busy.wait(10)
+
+            def load_html(self, html: str, _base: str) -> None:
+                scripts.put("new page")
+
+        host = DesktopHost(lambda _item: None, lambda: None)
+        host.window = Window()
+        host.push({"set": {"notice": "first"}})
+        self.assertIn("first", scripts.get(timeout=10))
+        host.push({"set": {"notice": "too late"}})
+        host.command("find")
+        host.new_page()
+        busy.set()
+        host.push({"set": {"notice": "for the new page"}})
+        self.assertEqual(scripts.get(timeout=10), "new page")
+        script = scripts.get(timeout=10)
+        self.assertIn("for the new page", script)
+        self.assertNotIn("find", script)
 
 
 class GeometryTests(unittest.TestCase):
