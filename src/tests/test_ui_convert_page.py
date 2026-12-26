@@ -407,8 +407,9 @@ class PreviewTests(ConvertPageCase):
             self.app.page.locator("#preview-list").focus()
             for start, key in (("Home", "PageDown"), ("End", "PageUp")):
                 self.app.press(start)
-                seen = set(self.app.page.evaluate(IN_VIEW))
-                for _ in range(30):
+                seen, at = set(self.app.page.evaluate(IN_VIEW)), None
+                # To the end; how many pages that takes depends on the system's font.
+                while at != (at := self.app.page.locator("#preview-list").get_attribute("aria-activedescendant")):
                     self.app.press(key)
                     seen.update(self.app.page.evaluate(IN_VIEW))
                 self.assertEqual({row["track"] for row in rows} - seen, set(), (size, key))
