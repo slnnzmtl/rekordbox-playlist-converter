@@ -183,7 +183,7 @@ class PageApp(App):
         page.on("pageerror", lambda e: self.errors.append(str(e)))
         page.on("console", lambda m: m.type == "error" and self.errors.append(m.text))
         page.on("request", lambda r: self.requests.append(r.url))
-        bridge = Bridge(self.app.send)
+        bridge = Bridge(lambda action, data: self.app.send(action, data))
         page.expose_function("rbSend", lambda *call: bridge.send(*call))
 
     def start(self) -> PageApp:
