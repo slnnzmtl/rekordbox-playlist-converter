@@ -22,7 +22,7 @@ python3 -m unittest discover -s src/tests -v
 ./scripts/build-macos-app.sh
 ```
 
-Check that the result opens and works (CI does the same on every push to `master` and every PR). The app opens, checks its own page, menu and close guard, and quits:
+Check that the result opens and works (CI does the same on every push to `master` and every PR). The app opens, checks its own page, menu and close guard, and quits. It takes the focus while it does:
 
 ```bash
 python3 scripts/smoke-macos-app.py

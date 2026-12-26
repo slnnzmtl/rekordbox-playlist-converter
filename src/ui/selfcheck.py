@@ -2,6 +2,7 @@
 
 Tests drive the page in a browser and the logic without one. This covers what is
 left: the packaged page, the bridge, menus with shortcuts, and the close guard.
+It brings its window to the front, as clicks and keys get lost behind another app.
 Writes ``{"problems": [...], "facts": {...}}`` to FILE.
 """
 
@@ -31,6 +32,7 @@ class SelfCheck:
         self.report = report
         self.problems: list[str] = []
         self.facts: dict[str, Any] = {}
+        self.stuck_behind = False  # another app; reported once
 
     def __call__(self, app: Controller, host: DesktopHost) -> None:
         self.app, self.host = app, host
@@ -134,6 +136,18 @@ class SelfCheck:
         self.problems.append(what)
         return False
 
+    def _in_front(self, native: Any) -> bool:
+        """Before every click and key: the user or another app can take the front
+        at any time. Without it, what gets lost says nothing about the app."""
+        from ui import mac
+
+        if not self.stuck_behind:
+            self.stuck_behind = not self._wait(
+                "the window could not be brought to the front",
+                lambda: self._on_main(lambda: mac.bring_to_front(native)), 10,
+            )
+        return not self.stuck_behind
+
     def _started(self) -> bool:
         """Close what a start can open: Welcome, a new version, several XMLs."""
         app = self.app
@@ -160,12 +174,13 @@ class SelfCheck:
             "b.addEventListener('click', () => $hits.push(y)); document.body.append(b); }"
         )
         for y in (3, 14, 34):
-            self._on_main(partial(mac.click, native, 330, y))
-            time.sleep(0.3)
+            if self._in_front(native):
+                self._on_main(partial(mac.click, native, 330, y))
+                time.sleep(0.3)
         hits = json.loads(self._js("JSON.stringify($hits)"))
         self._js("document.querySelectorAll('[class=\"$probe\"]').forEach((b) => b.remove())")
         self.facts["clicked"] = hits
-        if hits[-2:] != [14, 34]:  # the first pixels may belong to resizing
+        if hits[-2:] != [14, 34] and not self.stuck_behind:  # the first pixels may belong to resizing
             self.problems.append(f"of clicks near the top edge only {hits} arrived")
         picture = self.report.with_suffix(".png")
         number = self._on_main(native.windowNumber)
@@ -199,13 +214,14 @@ class SelfCheck:
             self.app._actions[name] = lambda name=name: seen.append(name)
         self._js("window.$seen = []; for (const n of ['find', 'selectAll']) ui.command(n, () => $seen.push(n));")
         for key, code, shift in (("o", 31, False), ("r", 15, False), ("f", 3, False), ("a", 0, False), ("?", 44, True)):
-            self._on_main(partial(mac.press, native, key, code, shift=shift))
-            time.sleep(0.5)
+            if self._in_front(native):
+                self._on_main(partial(mac.press, native, key, code, shift=shift))
+                time.sleep(0.5)
         seen += str(self._js("$seen.join(' ')")).split()
         self.app._actions.update(actions)
         self.facts["pressed"] = seen
         want = ["find", "openGuide", "openLibrary", "reloadLibrary", "selectAll"]
-        if sorted(seen) != want:
+        if sorted(seen) != want and not self.stuck_behind:
             self.problems.append(f"shortcuts did {sorted(seen)}, not {want}")
 
         self._drives()
@@ -219,6 +235,8 @@ class SelfCheck:
             ("Command-Q", lambda: mac.press(native, "q", 12)),
             ("Command-W", lambda: mac.press(native, "w", 13)),
         ):
+            if name == "Command-W" and not self._in_front(native):
+                continue  # the others work from behind too
             self._pretend_busy(True)
             mac.on_main(leave)  # not waited for: it could open its own dialog
             self._wait(f"{name} did not ask", lambda: self._js(question) == 1, 10)
