@@ -259,13 +259,23 @@ const ui = (() => {
       else if (this.tops[i + 1] > el.scrollTop + room) el.scrollTop = this.tops[i + 1] - room;
     }
 
+    /** The row one page below or above the cursor; the cursor's row stays in view. */
+    page(down) {
+      const { tops, cursor } = this;
+      const height = this.spec.el.clientHeight;
+      if (down) return Math.max(cursor + 1, this.indexAt(tops[cursor] + height) - 1);
+      const top = tops[cursor + 1] - height;
+      const at = this.indexAt(top);
+      return Math.min(cursor - 1, tops[at] < top ? at + 1 : at);
+    }
+
     key(e) {
       if (e.target !== this.spec.el) return;  // a button in the heads has its own keys
       if (e.metaKey || e.ctrlKey || e.altKey || !this.items.length) return;
-      const page = Math.max(1, Math.floor(this.spec.el.clientHeight / 36) - 1);
-      const steps = { ArrowUp: -1, ArrowDown: 1, PageUp: -page, PageDown: page };
+      const steps = { ArrowUp: -1, ArrowDown: 1 };
       if (this.spec.onKey && this.spec.onKey(e, this.items[this.cursor], this.cursor)) e.preventDefault();
       else if (e.key in steps) { this.move(this.cursor + steps[e.key]); e.preventDefault(); }
+      else if (e.key === "PageUp" || e.key === "PageDown") { this.move(this.page(e.key === "PageDown")); e.preventDefault(); }
       else if (e.key === "Home") { this.move(0); e.preventDefault(); }
       else if (e.key === "End") { this.move(this.items.length - 1); e.preventDefault(); }
     }
