@@ -194,8 +194,10 @@ USAGE = Guide(
             steps=(
                 GuideStep(
                     "Blocked by macOS",
-                    "Right-click the app → Open. If you do not allow access to Documents, "
-                    "the app uses the folder rekordbox-converter in your home folder.",
+                    "On macOS 15 or later, try to open the app, then click Open Anyway in "
+                    "System Settings → Privacy & Security. On macOS 12 to 14, right-click "
+                    "the app → Open. If you do not allow access to Documents, the app uses "
+                    "the folder rekordbox-converter in your home folder.",
                 ),
                 GuideStep(
                     "The preview does not let you convert",

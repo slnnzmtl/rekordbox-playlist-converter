@@ -214,4 +214,4 @@ printf '\nBuilt: %s\n' "$APP"
 printf '  app:     %s\n' "$(lipo -archs "$EXE")"
 printf '  ffmpeg:  %s\n' "$(lipo -archs "$BUNDLED_FFMPEG")"
 printf '  ffprobe: %s\n' "$(lipo -archs "$BUNDLED_FFPROBE")"
-printf '\nAd-hoc signed. First launch on another Mac: right-click → Open.\n'
+printf '\nAd-hoc signed. First launch on another Mac: try to open it, then\nSystem Settings → Privacy & Security → Open Anyway (macOS 12 to 14: right-click → Open).\n'

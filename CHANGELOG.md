@@ -9,11 +9,13 @@
 - While another folder stands in for yours, the window says so and why. It
   becomes your folder only when you choose it or convert to it.
 
-## Unreleased
+## 2.2.0
 
-The app has a new window, in light and dark. Output libraries and preferences
-from 2.x keep working, and the command line is unchanged. The app now needs
-macOS 12 or later.
+The app has a completely new window, in light and dark. It now needs **macOS 12
+or later**; on an older Mac, stay on 2.1.0. Output libraries and preferences
+from 2.x keep working, files are converted exactly as in 2.1.0, and the command
+line is unchanged. One thing to know before converting: ticked tracks that a
+search hides are now converted too.
 
 **New window**
 
@@ -34,11 +36,17 @@ macOS 12 or later.
   for again by themselves. Before, they stayed “File not found” until a reload.
 - Everything works from the keyboard: arrows, Space, Command-A, Command-O
   (open), Command-R (reload), Command-F (search playlists, then tracks).
-- File menu with Open…, Open Recent and Reload.
+- File menu with Open…, Open Recent and Reload (was **Refresh**).
 - The window's size and position, the divider and the sorting are kept after a
   restart.
 - The XML and the output folder are chosen in the file dialog; their paths can
   no longer be typed.
+- Welcome and **How to Use…** are a short guide in steps.
+- **Search for Rekordbox XML…** says so when it finds nothing.
+- **Send Anonymous Usage Statistics** in the Help menu is the new name of
+  **Share anonymous usage analytics**. Your choice is kept.
+- The guides say how to open the app on macOS 15 or later, where right-click →
+  Open no longer works: **Open Anyway** in System Settings → Privacy & Security.
 
 **Converting**
 
@@ -55,6 +63,8 @@ macOS 12 or later.
 
 - What you remove stays visible, struck through, with **Undo** until you save.
 - Buttons for removing playlists and tracks beside the right-click menu.
+- When a playlist lists the same track twice, the line you remove is the one
+  that goes. Before, it was always the first.
 - Return no longer confirms moving files to the Trash, and a file in several
   playlists is counted once.
 
