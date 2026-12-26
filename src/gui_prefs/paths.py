@@ -48,7 +48,8 @@ def resolve_startup_paths(
     """Restore library_dir from prefs; always derive import XML from library_dir.
 
     Reads ``library_dir`` first, then legacy ``wav_dir``. Legacy ``import_xml``
-    preference keys are ignored.
+    preference keys are ignored. When the saved folder cannot be used, the
+    result is the *default_wav_dir* object itself.
     """
     saved_lib = saved.get("library_dir") or saved.get("wav_dir")
     if not saved_lib:

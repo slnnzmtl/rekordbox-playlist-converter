@@ -53,7 +53,11 @@ class Startup(Part):
         prefs = self.app.prefs
         self.sync_menu()
         self._first_folder, self._stands_in = _folder_before_probe(prefs.saved)
-        self.app.settings.set_output_dir(self._first_folder)
+        saved = prefs.saved.get("library_dir")
+        self.app.settings.set_output_dir(
+            self._first_folder,
+            instead_of=Path(saved).expanduser() if saved and self._stands_in else None,
+        )
         self.app.opening.restore(prefs.saved.get("source_xml", ""))
         if prefs.statistics:
             flush_pending()
@@ -70,7 +74,9 @@ class Startup(Part):
         self.app.work(
             self._probe,
             lambda found: self._probed(*found),
-            lambda _error: self._probed(False, self._first_folder),
+            lambda _error: self._probed(
+                False, self._first_folder, self.app.settings.instead_of
+            ),
         )
 
     @property
@@ -84,26 +90,35 @@ class Startup(Part):
         self.slow = True
         self.app.touch("convert")
 
-    def _probe(self) -> tuple[bool, Path]:
-        """On a worker, as it lasts until the user has answered macOS."""
+    def _probe(self) -> tuple[bool, Path, Path | None]:
+        """On a worker, as it lasts until the user has answered macOS.
+
+        Returns also the saved folder when the other one only stands in for it.
+        """
         accessible = self.app.host.probe_documents(Path.home() / "Documents")
-        folder, xml = default_output_paths(documents_accessible=accessible)
+        default, xml = default_output_paths(documents_accessible=accessible)
+        prefs = load_preferences()  # read now: it may have changed meanwhile
         folder, _xml = resolve_startup_paths(
-            load_preferences(),  # read now: it may have changed meanwhile
-            default_wav_dir=folder,
+            prefs,
+            default_wav_dir=default,
             default_import_xml=xml,
             documents_accessible=accessible,
         )
-        return accessible, folder
+        saved = prefs.get("library_dir")
+        # Not ==, as the saved folder may be the default, or a link to it.
+        if saved and folder is default:
+            return accessible, folder, Path(saved).expanduser()
+        return accessible, folder, None
 
-    def _probed(self, accessible: bool, folder: Path) -> None:
+    def _probed(self, accessible: bool, folder: Path, instead_of: Path | None) -> None:
         self.documents_accessible = accessible
         self.folder_known = True
         settings = self.app.settings
         chosen_meanwhile = settings.output_dir != self._first_folder
         in_use = self.app.conversion.busy or self.app.manage.active
-        if folder != settings.output_dir and not (chosen_meanwhile or in_use):
-            settings.set_output_dir(folder)
+        shown = settings.output_dir, settings.instead_of
+        if (folder, instead_of) != shown and not (chosen_meanwhile or in_use):
+            settings.set_output_dir(folder, instead_of=instead_of)
         self.app.touch("convert")
         self.app.opening.documents_known()
 

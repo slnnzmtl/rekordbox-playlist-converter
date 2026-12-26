@@ -69,6 +69,12 @@ search hides are now converted too.
   unsaved changes.
 - On the first start, macOS asks about Documents before the app looks for your
   XML, so the search no longer misses it.
+- An output folder on a drive that is not connected is kept. Before, opening an
+  XML without the drive stored the default folder over yours, so later
+  conversions went there even with the drive back. The same holds for a folder
+  in Documents that macOS does not let the app use.
+- While another folder stands in for yours, the window says so and why. It
+  becomes your folder only when you choose it or convert to it.
 
 ## 2.1.0
 

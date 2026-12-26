@@ -21,6 +21,12 @@
       ways.map((way) => button(WAYS_OUT[way][0], () => ui.send(WAYS_OUT[way][1]), { key: way })));
   }
 
+  /** Why the folder is not the one the user has saved, also when Convert is ready. */
+  const standIn = (c, locked) => c.outputNote && h("div", { key: "stand-in", class: "why" },
+    h("p", { class: "small grow tone-warn path", role: "status" }, c.outputNote),
+    // With a bad folder the reason has this button already.
+    !c.outputError && button("Change…", () => ui.send("changeOutput"), { disabled: locked }));
+
   // By its own width: the sidebar can take much of the window.
   const bar = document.getElementById("bottom");
   const fit = () => bar.classList.toggle("narrow", bar.clientWidth < 640);
@@ -60,6 +66,7 @@
     }, icon("folder"), h("span", { class: "clip" }, c.output.split("/").pop() || c.output)), icon("down", 12)));
 
   const ready = (c, locked) => h("div", { key: "ready", class: "bar convert", tabindex: -1 },
+    standIn(c, !!locked),
     why(c, locked),
     h("div", { class: "controls" }, h("div", { class: "setup" }, choices(c, !!locked), target(c, !!locked)), start(c)));
 

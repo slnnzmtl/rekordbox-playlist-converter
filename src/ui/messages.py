@@ -107,6 +107,7 @@ class Convert(TypedDict):
     sampleRate: Literal["44100", "48000"]
     output: str  # shown with ~
     outputError: str  # details may follow on a second line, for the tooltip
+    outputNote: str  # why it is not the folder the user has saved
     importFile: str  # shown with ~
     canReveal: bool
     hasConverted: bool  # there is a converted library in it

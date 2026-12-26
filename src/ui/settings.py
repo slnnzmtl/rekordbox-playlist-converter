@@ -15,6 +15,7 @@ from convert.quality import (
 )
 from converter_manifest import OpenLibraryResult
 from gui_prefs import default_output_paths, import_xml_path
+from rekordbox_xml import path_is_under_documents
 from ui.library import Selection
 from ui.loop import Timer
 from ui.messages import Convert, Reason
@@ -30,6 +31,14 @@ UNREADABLE = "Converter manifest is invalid: "  # as open_library() says it
 LIST_UNREADABLE = "This app’s list of the files in this folder can’t be read. Choose another folder."
 CHECKING = "Checking the output folder…"
 WAITING = "Waiting until macOS lets the app use your Documents folder…"
+NOT_FOUND = (
+    "Your output folder {saved} was not found. Connect its drive and open the app "
+    "again, or go on with {shown}."
+)
+NOT_ALLOWED = (
+    "macOS does not let the app use your output folder {saved}. Allow it under "
+    "Privacy & Security in System Settings and open the app again, or go on with {shown}."
+)
 # A check is nearly always over before anyone could read that it runs.
 SAY_CHECKING_AFTER_S = 0.7
 
@@ -72,6 +81,9 @@ class Settings(Part):
         self.max_sample_rate: int = coerce_sample_rate(saved.get("sample_rate"))
         # A stand-in until startup.py sets the real one.
         self.output_dir: Path = default_output_paths(documents_accessible=False)[0]
+        # The user's saved folder, while output_dir only stands in for it because
+        # theirs cannot be used now. It must not be stored over theirs.
+        self.instead_of: Path | None = None
         self._check_number = 0  # only the newest check counts
         self._slow: Timer | None = None  # until the check is worth a word
         self._say_checking = False
@@ -88,8 +100,12 @@ class Settings(Part):
 
     # --- the output folder ----------------------------------------------------
 
-    def set_output_dir(self, folder: Path) -> None:
-        """Use *folder* and check it. Does not store it."""
+    def set_output_dir(self, folder: Path, *, instead_of: Path | None = None) -> None:
+        """Use *folder* and check it. Does not store it.
+
+        *instead_of*: the user's own folder, when this one only stands in for it.
+        """
+        self.instead_of = instead_of
         folder = folder.expanduser()
         self.output_dir = folder if folder.is_absolute() else Path.home() / folder
         self.error = ""
@@ -138,6 +154,17 @@ class Settings(Part):
         self._say_checking = False
         if self._slow is not None:
             self._slow.cancel()
+
+    def _note(self) -> str:
+        """Why another folder is shown than the user has saved."""
+        startup = self.app.startup
+        if self.instead_of is None or not startup.folder_known:
+            return ""  # before macOS has answered, theirs may still be used
+        forbidden = (
+            not startup.documents_accessible and path_is_under_documents(self.instead_of)
+        )
+        text = NOT_ALLOWED if forbidden else NOT_FOUND
+        return text.format(saved=tidy(self.instead_of), shown=tidy(self.output_dir))
 
     # --- actions ----------------------------------------------------------------
 
@@ -235,6 +262,7 @@ class Settings(Part):
             "sampleRate": str(self.max_sample_rate),  # type: ignore[typeddict-item]
             "output": tidy(self.output_dir),
             "outputError": self.error,
+            "outputNote": self._note(),
             "importFile": tidy(self.import_file),
             "canReveal": self._folder_exists,
             "hasConverted": self._can_manage,
